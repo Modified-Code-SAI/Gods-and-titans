@@ -88,6 +88,8 @@ export function updateSites(world) {
     }
     if (s.by < 0 || (!byHere && players[s.by].team === team)) s.by = byHere ? s.by : capturer;
     if (s.owner >= 0) {
+      // During the Decade of Peace, invincible worshippers cannot tear down a rival's held site.
+      if (world.peace) continue;
       // A rival holds it: tear their hold down first.
       s.prog += DT / SITE_NEUTRALIZE_TIME;
       if (s.prog >= 1 - 1e-9) {
@@ -113,9 +115,10 @@ export function accrueSiteFaith(world) {
   for (const s of world.sites) {
     if (s.owner < 0) continue;
     const p = world.players[s.owner];
-    p.faithRate += SITE_FAITH;
-    p.faith += SITE_FAITH * DT;
-    p.stats.faith += SITE_FAITH * DT;
+    const rate = SITE_FAITH * (p.handicap || 1);
+    p.faithRate += rate;
+    p.faith += rate * DT;
+    p.stats.faith += rate * DT;
   }
 }
 

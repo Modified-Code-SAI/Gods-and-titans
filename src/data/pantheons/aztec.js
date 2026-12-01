@@ -386,7 +386,9 @@ export default {
           description: 'Opens the heavens over a 4.5-tile area: a thunderclap stuns enemies for 1 second, then a torrential storm deals 55 damage per second and slows them by 35% for 7 seconds.',
         },
       ],
-      passives: [],
+      passives: [
+        { type: 'onHitSlow', pct: 0.2, duration: 2 },
+      ],
       visual: {
         body: 'humanoid',
         scale: 1.7,

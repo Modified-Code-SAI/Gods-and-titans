@@ -3,7 +3,7 @@
 // upgrade research, rally points and spawning at the footprint edge nearest
 // the rally. (Combining Houses into a Manor rides the same queues: sim/homes.js.)
 import { MAX_QUEUE, MAX_GODS, MAX_TITANS, GOD_SLOT_TIER, GOD_MAX_LEVEL, GOD_XP_LEVELS, DT, POP_MAX } from '../config.js';
-import { getUnitType, producibleAt } from '../data/index.js';
+import { BUILDINGS, getUnitType, producibleAt } from '../data/index.js';
 import { getUpgrade, buildingMods, reviveMult } from '../data/upgrades.js';
 import { wallUpgradeOf } from '../data/walls.js';
 import { researchHostOf } from '../data/houses.js';
@@ -192,6 +192,7 @@ export function issueResearch(world, player, b, upId) {
  */
 export function issueWallUpgrade(world, player, ids) {
   if (!Array.isArray(ids)) return;
+  const p = world.players[player];
   let short = null;
   let queued = 0;
   for (const id of ids) {
@@ -199,6 +200,11 @@ export function issueWallUpgrade(world, player, ids) {
     if (!b || b.dead || b.kind !== 'building' || b.owner !== player || !b.constructed) continue;
     const up = wallUpgradeOf(b.type);
     if (!up || b.queue.length) continue;
+    const toDef = BUILDINGS[up.to];
+    if (toDef && toDef.tier > p.tier) {
+      short = short || tierMessage(toDef.tier);
+      continue;
+    }
     const msg = world.affordError(player, up.cost);
     if (msg) {
       short = msg;
@@ -261,6 +267,9 @@ function followRally(world, b, u) {
     const t = world.entities.get(r.target);
     if (t && !t.dead) {
       if (worker && t.kind === 'mine') return world.setOrder(u, { type: 'gather', mine: t.id, phase: 'go', timer: 0 }, false);
+      if (worker && t.kind === 'building' && t.owner === u.owner && t.constructed && t.def.prayerSlots > 0) {
+        return world.setOrder(u, { type: 'pray', target: t.id }, false);
+      }
       if (t.kind === 'unit' && t.owner === u.owner) return world.setOrder(u, { type: 'follow', target: t.id }, false);
       if (t.kind === 'unit' || t.kind === 'building') {
         if (world.areEnemies(u.owner, t.owner)) return world.setOrder(u, { type: 'attackMove', x: t.x, y: t.y, group: null, target: 0 }, false);
@@ -269,6 +278,9 @@ function followRally(world, b, u) {
     }
   }
   if (worker && r.tree) return world.setOrder(u, { type: 'gather', tree: { tx: r.tree.tx, ty: r.tree.ty }, phase: 'go', timer: 0 }, false);
+  if (!worker && u.def.attack && !u.def.attack.buildingsOnly) {
+    return world.setOrder(u, { type: 'attackMove', x: r.x, y: r.y, group: null, target: 0 }, false);
+  }
   world.setOrder(u, { type: 'move', x: r.x, y: r.y, group: null }, false);
 }
 

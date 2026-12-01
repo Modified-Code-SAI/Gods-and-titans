@@ -203,8 +203,8 @@ test('Hindu Karma: every worshipper at work earns faith; idle ones do not', () =
   run(g, 12);
   const working = workers(w).filter((u) => ['gather', 'return', 'build'].includes(u.state)).length;
   assert.ok(working >= 2);
-  assert.ok(Math.abs(w.players[0].faithRate - 0.06 * working) < 1e-9, `${w.players[0].faithRate} vs ${working} workers`);
-  assert.ok(w.players[0].faith > 3, 'faith accumulates while they work');
+  assert.ok(Math.abs(w.players[0].faithRate - 0.045 * working) < 1e-9, `${w.players[0].faithRate} vs ${working} workers`);
+  assert.ok(w.players[0].faith > 2, 'faith accumulates while they work');
   assert.equal(g.players[0].faithRate, 0);
   assert.equal(g.players[0].faith, 0, 'nothing for another pantheon');
 

@@ -1152,8 +1152,32 @@ function buildMap(seed, n, pc, attempt, plan, landscape = 'classic') {
   };
   const onLanes = [];
   for (const lane of lanes) for (let f = 0.3; f <= 0.71; f += 0.1) onLanes.push(lane.path[Math.floor(lane.path.length * f)]);
+  let seaLand = null;
+  if (LS.sea) {
+    // On Islands, keep fallback Level-1 camps on the main islands/lanes so connect() never carves edge sand bridges to corner specks.
+    seaLand = new Uint8Array(N);
+    const q = [];
+    for (const b of L.bases) {
+      const idx = Math.floor(b.cy) * n + Math.floor(b.cx);
+      if (!seaLand[idx] && isOpen(T[idx])) { seaLand[idx] = 1; q.push(idx); }
+    }
+    for (let h = 0; h < q.length; h++) {
+      const cur = q[h];
+      const cx = cur % n;
+      const cy = (cur - cx) / n;
+      if (cx > 0 && !seaLand[cur - 1] && isOpen(T[cur - 1])) { seaLand[cur - 1] = 1; q.push(cur - 1); }
+      if (cx + 1 < n && !seaLand[cur + 1] && isOpen(T[cur + 1])) { seaLand[cur + 1] = 1; q.push(cur + 1); }
+      if (cy > 0 && !seaLand[cur - n] && isOpen(T[cur - n])) { seaLand[cur - n] = 1; q.push(cur - n); }
+      if (cy + 1 < n && !seaLand[cur + n] && isOpen(T[cur + n])) { seaLand[cur + n] = 1; q.push(cur + n); }
+    }
+  }
   const anywhere = [];
-  for (let y = 6; y < half; y += 2) for (let x = 6; x < n - 6; x += 2) if (sym.inDomain(x, y)) anywhere.push(y * n + x);
+  for (let y = 6; y < half; y += 2) {
+    for (let x = 6; x < n - 6; x += 2) {
+      const idx = y * n + x;
+      if (sym.inDomain(x, y) && (!seaLand || seaLand[idx])) anywhere.push(idx);
+    }
+  }
   const routeMax = order === 2 ? 2 : 1;
   for (let placed = 0; placed < routeMax; placed++) {
     let pick = null;
@@ -1708,6 +1732,7 @@ export function mapOptions(setup) {
   const together = setup && setup.survival === true;
   const opts = { seed: setup.seed, mapSize: setup.mapSize, playerCount: players.length, teams: players.map((p) => (together ? 1 : p.team)) };
   if (isLandscape(setup.landscape) && setup.landscape !== 'classic') opts.landscape = setup.landscape;
+  if (setup && Number.isFinite(setup.peaceMinutes) && setup.peaceMinutes > 0) opts.peaceMinutes = setup.peaceMinutes;
   return opts;
 }
 
@@ -1715,12 +1740,12 @@ export function mapOptions(setup) {
  * Generate a melee map (DESIGN.md 6.7). Pure and deterministic.
  * `teams` (team of each player, optional) groups teammates (startPlan).
  * `landscape` (src/data/landscapes.js) picks the ground between the bases; unknown ids give the classic map.
- * @param {{ seed: number|string, mapSize?: 'small'|'medium'|number, playerCount?: number, teams?: Array<number|string>, landscape?: string }} opts
+ * @param {{ seed: number|string, mapSize?: 'small'|'medium'|number, playerCount?: number, teams?: Array<number|string>, landscape?: string, peaceMinutes?: number }} opts
  * @returns {{ width:number, height:number, seed:number|string, terrain:Uint8Array, heights:Float32Array,
  *   wood:Uint16Array, starts:{x:number,y:number}[], mines:{tx:number,ty:number,amount:number}[],
  *   camps:{x:number,y:number,level:number}[], decor:{x:number,y:number,kind:string,rot:number,scale:number}[] }}
  */
-export function generateMap({ seed = 1, mapSize = 'small', playerCount = 2, teams = null, landscape = 'classic' } = {}) {
+export function generateMap({ seed = 1, mapSize = 'small', playerCount = 2, teams = null, landscape = 'classic', peaceMinutes = 0 } = {}) {
   const pc = Math.min(RING_SLOTS, Math.max(1, Math.floor(Number(playerCount)) || 2));
   const n = resolveSize(mapSize, pc);
   const plan = startPlan(pc, teams);
@@ -1740,6 +1765,10 @@ export function generateMap({ seed = 1, mapSize = 'small', playerCount = 2, team
     fallback = fallback || next;
   }
   if (fallback) built = fallback;
+  if (peaceMinutes >= 30) {
+    const mult = peaceMinutes >= 45 ? 3 : 2;
+    for (const m of built.map.mines) m.amount = Math.round(m.amount * mult);
+  }
   addRenderData(built.map, built.layout);
   return built.map;
 }

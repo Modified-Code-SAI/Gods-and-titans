@@ -126,7 +126,9 @@ export default {
           description: 'Ra\'s golden barque of the sun descends on the target, dealing 350 damage to enemies within 4 tiles and leaving them burning for 15 damage per second for 4 seconds.',
         },
       ],
-      passives: [],
+      passives: [
+        { type: 'aura', radius: 6, stat: 'damage', amount: 0.1, affects: 'allies', name: 'Solar Radiance', description: 'Allies within 6 tiles deal 10% more attack damage.' },
+      ],
       visual: {
         body: 'humanoid',
         scale: 1.8,
@@ -218,7 +220,9 @@ export default {
           description: 'Calls 4 mummy warriors out of the Duat at the target point to fight for 35 seconds, their ancient curse burning every foe they strike.',
         },
       ],
-      passives: [],
+      passives: [
+        { type: 'lifesteal', pct: 0.2, name: 'Devourer of Souls', description: 'Heals for 20% of the attack damage he deals.' },
+      ],
       visual: {
         body: 'humanoid',
         scale: 1.75,
@@ -311,7 +315,9 @@ export default {
           description: 'Spreads her great wings over her children, healing allies within 4.5 tiles for 150 and making them impossible to harm for 2.5 seconds.',
         },
       ],
-      passives: [],
+      passives: [
+        { type: 'aura', radius: 6, stat: 'regen', amount: 3, affects: 'allies', name: 'Breath of Life', description: 'Allies within 6 tiles regenerate 3 health per second.' },
+      ],
       visual: {
         body: 'humanoid',
         scale: 1.6,
@@ -407,7 +413,9 @@ export default {
           description: 'Unleashes the strength that guards Ra\'s barque each night, dealing 150 damage within 3 tiles and gaining +50% damage, +30% attack speed, +4 armor and 25% lifesteal for 12 seconds.',
         },
       ],
-      passives: [],
+      passives: [
+        { type: 'onHitDot', dps: 10, duration: 3, name: 'Venom of the Red Land', description: 'Attacks sear enemies for 10 damage per second over 3 seconds.' },
+      ],
       visual: {
         body: 'humanoid',
         scale: 1.8,

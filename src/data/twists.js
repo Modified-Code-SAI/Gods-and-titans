@@ -15,6 +15,7 @@ export const TWISTS = [
   { id: 'humble', name: 'Humble Beginnings', icon: '🌾', desc: 'Every city starts with two worshippers and half the gold and wood.', start: { gold: 0.5, wood: 0.5, workers: 2 } },
   { id: 'crowded', name: 'Crowded Hearths', icon: '🏘️', desc: 'Every city starts with ten worshippers.', start: { workers: 10 } },
   { id: 'worthy', name: 'A Worthy Foe', icon: '⚔️', desc: 'One rival, and a Hard one.', enemies: ['hard'] },
+  { id: 'undaunted', name: 'Undaunted', icon: '💀', desc: 'One rival, and a Brutal one.', enemies: ['brutal'] },
   { id: 'outnumbered', name: 'Outnumbered', icon: '🐺', desc: 'Two rivals, allied against you.', enemies: ['normal', 'easy'], mapSize: 'medium' },
   { id: 'brothers', name: 'Brothers in Arms', icon: '🤝', desc: 'You and an AI ally against two rivals.', allies: 1, enemies: ['normal', 'normal'], mapSize: 'medium' },
   { id: 'holy', name: 'Holy Ground', icon: '⛩️', desc: 'Sacred Victory is on: hold every sacred site for 8 minutes to win.', sacred: true },

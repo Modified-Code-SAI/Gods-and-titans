@@ -380,7 +380,9 @@ export default {
           description: 'Draws the full harvest moon down onto the battlefield; after 1 second it crashes into a 4-tile area for 400 damage and slows survivors by 50% for 4 seconds.',
         },
       ],
-      passives: [],
+      passives: [
+        { type: 'aura', stat: 'speed', amount: 0.1, radius: 6, affects: 'allies' },
+      ],
       visual: {
         body: 'humanoid',
         scale: 1.55,

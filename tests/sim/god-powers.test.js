@@ -136,7 +136,7 @@ test('a faith boon doubles prayer, a heal rain heals allies, a caravan pays at o
   const g = wa.players[0].gold;
   power(wa, 0, 0);
   run(wa, 0.1);
-  assert.equal(wa.players[0].gold, g + 400);
+  assert.equal(wa.players[0].gold, g + 500);
 });
 
 test('a cataclysm hurts buildings and kills count for the caster', () => {

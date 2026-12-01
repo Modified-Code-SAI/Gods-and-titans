@@ -7,7 +7,7 @@ export function workerJob(u) {
   const o = u.order;
   if (!o) return u.orders.length ? 'busy' : 'idle';
   switch (o.type) {
-    case 'gather': return o.mine ? 'gold' : 'wood';
+    case 'gather': return o.phase === 'return' && u.state === 'idle' ? 'idle' : (o.mine ? 'gold' : 'wood');
     case 'return': return o.resume ? (o.resume.mine ? 'gold' : 'wood') : 'busy';
     case 'pray': return 'pray';
     case 'build':

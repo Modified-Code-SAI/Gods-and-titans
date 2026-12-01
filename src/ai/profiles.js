@@ -142,13 +142,16 @@ export const PROFILES = {
   },
 };
 
-// Brutal: Hard's play, thinking faster and raiding more often; fair, like every AI (no bonus).
-// Sharper fair timings (earlier tiers, more workers, bolder waves, pickier casts) were measured
-// and made no difference, so it keeps Hard's numbers.
+// Brutal: strictly fair (zero resource bonuses), but plays sharper than Hard — invests in economic and
+// military upgrades earlier (up to 2 concurrent researches), reaches Town/City faster, and raids relentlessly.
 PROFILES.brutal = {
   ...PROFILES.hard,
   think: AI_THINK_INTERVAL.brutal,
-  raids: { from: 270, every: 80, pop: 12, minArmy: 12 },
+  tier2At: 185,
+  tier3At: 360,
+  researchFrom: { t: 150, gold: 260, wood: 140 },
+  maxResearch: 2,
+  raids: { from: 250, every: 75, pop: 12, minArmy: 12 },
 };
 
 

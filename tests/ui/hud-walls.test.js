@@ -32,7 +32,7 @@ function viewOf(world, me = 0, { seeAll = true } = {}) {
 const ids = (list) => list.map((e) => e.id);
 const slotsOf = (card) => card.map((b, i) => (b ? `${i}:${b.id}` : null)).filter(Boolean);
 const byId = (card, id) => card.find((b) => b && b.id === id) || null;
-const rich = (world, p = 0) => Object.assign(world.players[p], { gold: 5000, wood: 5000, faith: 5000 });
+const rich = (world, p = 0) => Object.assign(world.players[p], { gold: 5000, wood: 5000, faith: 5000, tier: 2 });
 const row = (world, type, x0, n, y, p = 0, constructed = true) => Array.from({ length: n }, (_, i) => place(world, p, type, x0 + i, y, constructed));
 
 // ---------------------------------------------------------------- placement check
@@ -98,14 +98,14 @@ test('a wall line leaves out the tiles farther than WALL_PLACE_RANGE from every 
   const vs = viewOf(world);
   const near = { x: 10, y: 12 };
   const line = checkWallLine(vs, 0, 'wooden_wall', 4, 12, 47, 12, null, [near]);
-  assert.deepEqual(line.tiles.map((t) => t.state), line.tiles.map((t) => (t.tx <= 33 ? 'build' : 'blocked')));
-  assert.equal(line.build, 30);
-  assert.deepEqual(line.cost, { gold: 0, wood: 360, faith: 0 });
+  assert.deepEqual(line.tiles.map((t) => t.state), line.tiles.map((t) => (t.tx <= 25 ? 'build' : 'blocked')));
+  assert.equal(line.build, 22);
+  assert.deepEqual(line.cost, { gold: 0, wood: 264, faith: 0 });
   assert.equal(line.message, null);
   assert.equal(line.tiles.at(-1).message, WALL_TOO_FAR);
   assert.equal(line.tiles[0].message, null);
   // Any worshipper in reach is enough, and with no worshippers given the range is left out.
-  assert.equal(checkWallLine(vs, 0, 'wooden_wall', 4, 12, 47, 12, null, [near, { x: 44, y: 12 }]).build, 44);
+  assert.equal(checkWallLine(vs, 0, 'wooden_wall', 4, 12, 47, 12, null, [near, { x: 36, y: 12 }]).build, 44);
   assert.equal(checkWallLine(vs, 0, 'wooden_wall', 4, 12, 47, 12).build, 44);
   // A line wholly out of reach says why.
   const far = checkWallLine(vs, 0, 'wooden_wall', 40, 12, 47, 12, null, [near]);
@@ -165,11 +165,17 @@ test('wall card: upgrade with the total cost and a badge for those upgrading, di
   assert.deepEqual(slotsOf(card), ['1:wall-dismantle']);
 });
 
-test('wall card: what the purse covers, and an unaffordable upgrade', () => {
+test('wall card: Village tier locks Stone Wall upgrade; Town tier shows what the purse covers and unaffordable state', () => {
   const world = makeWorld();
   const walls = row(world, 'wooden_wall', 12, 3, 16);
-  Object.assign(world.players[0], { gold: 45, wood: 500 });
+  Object.assign(world.players[0], { gold: 500, wood: 500 });
   let up = byId(getCommandCard({ ids: ids(walls) }, viewOf(world)), 'wall-upgrade');
+  assert.equal(up.state, 'locked', 'Stone Wall requires Town tier');
+  assert.equal(up.reason, 'Requires Town.');
+  assert.equal(up.enabled, false);
+
+  Object.assign(world.players[0], { gold: 45, wood: 500, tier: 2 });
+  up = byId(getCommandCard({ ids: ids(walls) }, viewOf(world)), 'wall-upgrade');
   assert.equal(up.state, 'ready', 'two of the three can be paid');
   assert.match(up.description, /You can pay for 2 of the 3 right now\./);
   world.players[0].gold = 5;
@@ -213,9 +219,9 @@ test('a selection of only wall segments may hold many; any mix is capped at 24',
 
 // ---------------------------------------------------------------- input
 
-function inputScene({ wood = 1000, gold = 1000 } = {}) {
+function inputScene({ wood = 1000, gold = 1000, tier = 2 } = {}) {
   const world = makeWorld();
-  Object.assign(world.players[0], { wood, gold });
+  Object.assign(world.players[0], { wood, gold, tier });
   const vs = new ViewState({ setup: world.setup, mapData: world.mapData, myIndex: 0 });
   push(world, vs);
   vs.explored.fill(1);
@@ -296,15 +302,15 @@ test('drag a wall past the worshippers\' reach: the ghost and the tip leave that
   const { world, workers, input, sent, errors, lines, move, down, up } = inputScene();
   input.setMode({ kind: 'place', building: 'wooden_wall' });
   const reach = (t) => workers.some((u) => Math.hypot(u.x - (t.tx + 0.5), u.y - (t.ty + 0.5)) <= WALL_PLACE_RANGE);
-  move(10.5, 30.5);
-  down(10.5, 30.5);
-  move(44.5, 30.5);
+  move(10.5, 22.5);
+  down(10.5, 22.5);
+  move(44.5, 22.5);
   const tiles = lines.at(-1).tiles;
   const inReach = tiles.filter(reach).length;
   assert.ok(inReach > 0 && inReach < tiles.length, 'the near end of the line is in reach and the far end is not');
   assert.deepEqual(tiles.map((t) => t.state), tiles.map((t) => (reach(t) ? 'build' : 'blocked')));
   assert.ok(input.wallTip.textContent.startsWith(`${inReach} × Wooden Wall`), input.wallTip.textContent);
-  up(44.5, 30.5);
+  up(44.5, 22.5);
   assert.equal(sent.length, 1);
   run(world, 0.1);
   assert.equal(world.buildingList.filter((b) => b.type === 'wooden_wall' && !b.dead).length, inReach, 'the sim raises what the ghost showed');

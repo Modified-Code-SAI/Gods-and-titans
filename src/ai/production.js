@@ -280,13 +280,17 @@ export const RESEARCH_ORDER = [
 ];
 const RESEARCH_FROM = { t: 300, gold: 500, wood: 300 };
 
-/** Want the next building upgrade on the list when the bank is full and nothing threatens. */
+/** Want the next building upgrade on the list when the bank is ready and nothing threatens. */
 export function planResearch(ai, s, wants) {
   const p = s.p;
-  if (ai.threat || s.t < RESEARCH_FROM.t || p.gold < RESEARCH_FROM.gold || p.wood < RESEARCH_FROM.wood) return;
+  const from = (ai.prof && ai.prof.researchFrom) || RESEARCH_FROM;
+  const limit = (ai.prof && ai.prof.maxResearch) || 1;
+  if (ai.threat || s.t < from.t || p.gold < from.gold || p.wood < from.wood) return;
+  let active = 0;
   for (const list of s.done.values()) {
-    for (const b of list) if (b.queue.some((q) => Object.hasOwn(UPGRADES, q.u))) return;
+    for (const b of list) if (b.queue.some((q) => Object.hasOwn(UPGRADES, q.u))) active++;
   }
+  if (active >= limit) return;
   for (const id of RESEARCH_ORDER) {
     const up = UPGRADES[id];
     if (!up || p.upgrades[id] || up.tier > p.tier || (up.after && !p.upgrades[up.after])) continue;

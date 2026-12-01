@@ -117,7 +117,9 @@ function pullWounded(ai, s) {
     }
     // Stand just behind the Priest, on the side away from the enemy; a soldier that turned to fight again is called back.
     const spot = behind(ai, healer, w.from);
-    if (Math.hypot(u.x - spot.x, u.y - spot.y) > 1.5 || !u.order || u.order.type !== 'move') ai.issue({ type: 'move', units: [u.id], x: spot.x, y: spot.y });
+    const far = Math.hypot(u.x - spot.x, u.y - spot.y) > 1.5;
+    const fighting = u.order && (u.order.type === 'attack' || u.order.type === 'attackMove');
+    if (far || fighting) ai.issue({ type: 'move', units: [u.id], x: spot.x, y: spot.y });
   }
   if (ai.thinks % 2 !== 0) return;
   const priests = [];

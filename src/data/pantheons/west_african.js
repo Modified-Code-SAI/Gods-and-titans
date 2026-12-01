@@ -118,7 +118,9 @@ export default {
           description: 'Raises his double-headed axe and calls down the thunder: lightning strikes an enemy for 300 damage and leaps to 7 more foes within 5 tiles, losing 12% with each leap.',
         },
       ],
-      passives: [],
+      passives: [
+        { type: 'onHitDot', dps: 8, duration: 3 },
+      ],
       visual: {
         body: 'humanoid',
         scale: 1.8,
@@ -556,7 +558,7 @@ export default {
       radius: 0.5,
       sight: 10,
       air: true,
-      attack: { damage: 24, range: 1.2, cooldown: 1.5, canHitAir: false, projectile: null, element: 'shadow', splash: 0, buildingMult: 1 },
+      attack: { damage: 24, range: 1.2, cooldown: 1.5, canHitAir: true, projectile: null, element: 'shadow', splash: 0, buildingMult: 1 },
       abilities: [
         {
           id: 'west_african_sasabonsam_hook_foot_snatch',
@@ -718,16 +720,16 @@ export default {
     pop: 2,
     buildTime: 26,
     producedAt: 'barracks',
-    hp: 280,
+    hp: 330,
     armor: 0,
     speed: 3,
     radius: 0.33,
     sight: 9,
     air: false,
-    attack: { damage: 11, range: 5.5, cooldown: 1.15, canHitAir: true, projectile: 'arrow', element: 'poison', splash: 0, buildingMult: 1 },
+    attack: { damage: 15, range: 6, cooldown: 1.15, canHitAir: true, projectile: 'arrow', element: 'poison', splash: 0, buildingMult: 1 },
     abilities: [],
     passives: [
-      { type: 'onHitDot', dps: 6, duration: 4, name: 'Poison Darts', description: 'Darts poison the target for 6 damage per second for 4 seconds.' },
+      { type: 'onHitDot', dps: 6, duration: 4, name: 'Poison Darts', description: 'Darts poison the target for 6 damage per second for 4 seconds (stacks up to 3 times).' },
     ],
     visual: {
       body: 'humanoid',
@@ -741,6 +743,6 @@ export default {
       aura: null,
     },
     icon: '🌿',
-    description: 'Hunter who tips his darts with savanna poison. Each hit does little damage on its own but leaves the target burning for 6 per second, and he can strike flyers. Requires Town.',
+    description: 'Hunter who tips his darts with savanna poison. Each hit poisons the target for 6 damage per second (stacking up to 3 times), and he can strike flyers. Requires Town.',
   },
 };

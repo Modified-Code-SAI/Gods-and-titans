@@ -331,7 +331,7 @@ export const BUILDINGS = {
     armor: 6,
     cost: { gold: 20, wood: 22, faith: 0 },
     buildTime: 6,
-    tier: 1,
+    tier: 2,
     requires: [],
     produces: [],
     popProvided: 0,
@@ -343,7 +343,7 @@ export const BUILDINGS = {
     upgrades: [],
     icon: '🧱',
     hotkey: 'W',
-    description: 'Masonry that shrugs off blades. Upgraded from a Wooden Wall; only siege engines and large armies bring it down quickly.',
+    description: 'Masonry that shrugs off blades. Upgraded from a Wooden Wall at Town tier; only siege engines and large armies bring it down quickly.',
   },
 
   titan_gate: {

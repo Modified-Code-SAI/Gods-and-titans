@@ -297,7 +297,9 @@ export default {
           description: 'Drums up a thunderstorm over a 4-tile area that strikes three times over 2 seconds for 140 damage each (420 total) and slows enemies by 30%.',
         },
       ],
-      passives: [],
+      passives: [
+        { type: 'critical', chance: 0.18, mult: 1.65 },
+      ],
       visual: {
         body: 'humanoid',
         scale: 1.7,
@@ -384,7 +386,9 @@ export default {
           description: 'Opens a path of a thousand vermilion gates from which three celestial Tenko foxes (400 health, ranged) leap into battle for 35 seconds, and allies within 6 tiles attack 20% faster for 12 seconds.',
         },
       ],
-      passives: [],
+      passives: [
+        { type: 'aura', stat: 'regen', amount: 3, radius: 6, affects: 'allies' },
+      ],
       visual: {
         body: 'humanoid',
         scale: 1.6,

@@ -607,6 +607,9 @@ function wallCard(card, vs, group, buildings) {
     if (!n) {
       state = 'disabled';
       reason = 'Already being upgraded.';
+    } else if (to.tier > ((me && me.tier) || 1)) {
+      state = 'locked';
+      reason = `Requires ${to.tier === 2 ? 'Town' : 'City'}.`;
     } else if (afford < 1) {
       state = 'unaffordable';
       reason = affordReason(me, up.cost);

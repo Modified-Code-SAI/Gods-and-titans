@@ -19,8 +19,8 @@ export default {
         id: 'hindu_karma',
         name: 'Karma',
         icon: '☸️',
-        description: 'Every worshipper at work (mining, chopping, building or repairing) earns 0.06 faith per second.',
-        effects: [{ type: 'perk', stat: 'karma', amount: 0.06 }],
+        description: 'Every worshipper at work (mining, chopping, building or repairing) earns 0.045 faith per second (up to 1.2/s).',
+        effects: [{ type: 'perk', stat: 'karma', amount: 0.045 }],
       },
       {
         id: 'hindu_samsara',
@@ -118,7 +118,9 @@ export default {
           description: 'Opens his third eye, whose fire once burned Kama to ash, searing a beam 10 tiles long and 2 wide that deals 450 damage to every enemy in its path.',
         },
       ],
-      passives: [],
+      passives: [
+        { type: 'critical', chance: 0.2, mult: 1.75, name: 'Tandava Strike', description: '20% chance on attack to deal 1.75x damage.' },
+      ],
       visual: {
         body: 'humanoid',
         scale: 1.8,
@@ -212,7 +214,9 @@ export default {
           description: 'Reveals his universal form, healing every ally within 6 tiles for 180 and granting each a 200-point shield and +3 armor for 10 seconds.',
         },
       ],
-      passives: [],
+      passives: [
+        { type: 'aura', radius: 6, stat: 'armor', amount: 2, affects: 'allies', name: 'Preserver\'s Ward', description: 'Allies within 6 tiles gain +2 armor.' },
+      ],
       visual: {
         body: 'humanoid',
         scale: 1.8,
@@ -306,7 +310,9 @@ export default {
           description: 'Channels the combined power of all the gods, granting allies within 8 tiles +30% damage and +25% attack speed for 12 seconds while Durga gains a 300-point shield.',
         },
       ],
-      passives: [],
+      passives: [
+        { type: 'cleave', pct: 0.25, radius: 1.2, name: 'Ten-Armed Strike', description: 'Each attack strikes enemies within 1.2 tiles for 25% damage.' },
+      ],
       visual: {
         body: 'humanoid',
         scale: 1.75,
@@ -402,7 +408,9 @@ export default {
           description: 'Hurls the mountain of healing herbs he once carried to save Lakshmana, dealing 300 damage and a 1.25-second stun to enemies within 4 tiles while allies there heal 200.',
         },
       ],
-      passives: [],
+      passives: [
+        { type: 'regen', amount: 5, name: 'Immortal Vigor', description: 'Regenerates 5 health per second.' },
+      ],
       visual: {
         body: 'humanoid',
         scale: 1.7,
@@ -648,7 +656,7 @@ export default {
     attack: { damage: 17, range: 0.5, cooldown: 1.4, canHitAir: false, projectile: null, element: 'physical', splash: 0, buildingMult: 1 },
     abilities: [],
     passives: [
-      { type: 'cleave', pct: 0.5, radius: 1.5, name: 'Sweeping Mace', description: 'Each attack also strikes enemies within 1.5 tiles of the target for 50% damage.' },
+      { type: 'cleave', pct: 0.28, radius: 1.2, name: 'Sweeping Mace', description: 'Each attack also strikes enemies within 1.2 tiles of the target for 28% damage.' },
     ],
     visual: {
       body: 'humanoid',

@@ -32,15 +32,27 @@ export function campaignOn(setup) {
   return !!missionOf(setup);
 }
 
+const DIFF_LADDER = ['tutorial', 'easy', 'normal', 'hard', 'brutal'];
+function scaleCampaignDiff(base, mode) {
+  const b = base || 'normal';
+  if (!mode || mode === 'normal') return b;
+  const idx = DIFF_LADDER.indexOf(b);
+  if (idx < 0) return b;
+  if (mode === 'story') return DIFF_LADDER[Math.max(0, idx - 1)];
+  if (mode === 'hard') return DIFF_LADDER[Math.min(DIFF_LADDER.length - 1, idx + 1)];
+  return b;
+}
+
 /**
  * The GameSetup of a mission: the hero (player 0) and the mission's computer players.
  * @param {string} id mission id
- * @param {{ name?: string, version?: string }} [o]
+ * @param {{ name?: string, version?: string, difficulty?: 'story'|'normal'|'hard' }} [o]
  */
-export function campaignSetup(id, { name = 'Player', version = '0.1.0' } = {}) {
+export function campaignSetup(id, { name = 'Player', version = '0.1.0', difficulty = 'normal' } = {}) {
   const m = MISSION_BY_ID[id];
   if (!m) throw new Error(`No such mission: ${id}`);
-  return {
+  const heroTeam = m.players[0].team;
+  const setup = {
     version,
     seed: m.seed,
     mapSize: m.mapSize,
@@ -52,9 +64,11 @@ export function campaignSetup(id, { name = 'Player', version = '0.1.0' } = {}) {
       pantheon: p.pantheon,
       color: PLAYER_COLORS[i],
       kind: i === HERO ? 'human' : 'ai',
-      difficulty: i === HERO ? null : p.difficulty || 'normal',
+      difficulty: i === HERO ? null : (p.team === heroTeam ? (p.difficulty || 'normal') : scaleCampaignDiff(p.difficulty, difficulty)),
     })),
   };
+  if (m.landscape && m.landscape !== 'classic') setup.landscape = m.landscape;
+  return setup;
 }
 
 /** A player's Town Center (or any building of theirs while it stands), or null. */
