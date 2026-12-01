@@ -24,7 +24,14 @@ const bundle = !args.includes('--no-bundle');
 
 rmSync(out, { recursive: true, force: true });
 mkdirSync(out, { recursive: true });
-for (const p of ['index.html', 'manifest.webmanifest', 'sw.js', 'style.css', 'src', 'vendor', 'assets']) cpSync(join(root, p), join(out, p), { recursive: true });
+const copyList = bundle
+  ? ['index.html', 'manifest.webmanifest', 'sw.js', 'style.css', 'assets', 'src/ui/hud.css', 'src/ui/intro.css', 'vendor/fonts', 'vendor/peerjs.min.js']
+  : ['index.html', 'manifest.webmanifest', 'sw.js', 'style.css', 'src', 'vendor', 'assets'];
+for (const p of copyList) {
+  const dst = join(out, p);
+  mkdirSync(dirname(dst), { recursive: true });
+  cpSync(join(root, p), dst, { recursive: true });
+}
 writeFileSync(join(out, '.nojekyll'), '');
 
 const hashOf = (file) => createHash('sha256').update(readFileSync(file)).digest('hex').slice(0, 10);
@@ -73,7 +80,7 @@ if (bundle) {
 }
 writeFileSync(join(out, 'index.html'), html);
 // What the service worker (sw.js) fetches on install so the next start works offline: the page, everything its
-// <link>s and <script>s name (the bundle's entry and chunks, the stylesheets with their ?v=, fonts, PeerJS),
+// <link>s and <script>s name (the bundle's entry and chunks, the stylesheets with their ?v=, fonts),
 // the rest of the bundle (its lazily loaded chunks) and the manifest's icons. Sounds and the narration are
 // cached as they are first played.
 const precache = new Set(['index.html', 'manifest.webmanifest']);

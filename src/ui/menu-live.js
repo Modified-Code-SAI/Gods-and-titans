@@ -44,7 +44,11 @@ export function liveWanted({ search = '', webdriver = false } = {}) {
 export function canRunLive(doc = globalThis.document) {
   try {
     const c = doc.createElement('canvas');
-    return !!(c.getContext && c.getContext('webgl2'));
+    const gl = c.getContext && c.getContext('webgl2');
+    if (!gl) return false;
+    const lose = gl.getExtension && gl.getExtension('WEBGL_lose_context');
+    if (lose) lose.loseContext();
+    return true;
   } catch {
     return false;
   }

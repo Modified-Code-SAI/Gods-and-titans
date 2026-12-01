@@ -139,3 +139,17 @@ test('the title screen replays the intro film and lands back on the title; witho
   assert.deepEqual(asked, ['title']);
   assert.ok(!titleWith({}).root.all('button').some((b) => b.textContent.includes('Intro Film')));
 });
+
+test('the title screen includes a standalone Pantheons Codex button and supports hidden boot', () => {
+  const { root } = titleWith({});
+  const panBtn = root.all('button').find((b) => b.textContent === 'Pantheons');
+  assert.ok(panBtn, 'Pantheons button is on the title screen');
+  panBtn.click();
+  const modal = root.find('mw-modal');
+  assert.ok(modal && modal.className.includes('is-browse'), 'opens in read-only Codex mode');
+  assert.equal(modal.findAll('mw-pcard--random').length, 0, 'no Random card in Codex browse mode');
+
+  const hiddenRoot = document.createElement('div');
+  menu.createMenu({ root: hiddenRoot, onStart: () => {}, hidden: true });
+  assert.equal(hiddenRoot.hidden, true, 'starts hidden when intro film runs first');
+});

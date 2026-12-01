@@ -1645,8 +1645,12 @@
 .hud-ch-award-text small { color: var(--mw-ink-mute); font-size: max(0.78em, var(--mw-min-text)); }
 @keyframes hud-ch-in { from { opacity: 0; transform: translateY(0.4em); } }
 .hud-ch-metrics { margin-top: 1em; }
-.hud-ch-chartbox { margin-top: 0.6em; }
-.hud-ch-chart { display: block; width: 100%; height: auto; }
+.hud-ch-chartbox { position: relative; margin-top: 0.6em; }
+.hud-ch-chart { display: block; width: 100%; height: auto; cursor: crosshair; }
+.hud-ch-guide { stroke: rgba(227, 184, 79, 0.7); stroke-width: 1.25; stroke-dasharray: 4 3; pointer-events: none; }
+.hud-ch-readout { display: flex; flex-wrap: wrap; align-items: center; gap: 0.5em 1em; margin-top: 0.4em; padding: 0.35em 0.7em; font-size: max(0.78em, var(--mw-min-text)); color: var(--mw-ink); background: rgba(12, 16, 30, 0.85); border: 1px solid rgba(196, 146, 72, 0.35); border-radius: 5px; }
+.hud-ch-rd-time { color: var(--mw-gold-hi); font-variant-numeric: tabular-nums; }
+.hud-ch-rd-item { display: inline-flex; align-items: center; gap: 0.35em; font-variant-numeric: tabular-nums; }
 .hud-ch-grid { stroke: rgba(196, 146, 72, 0.16); stroke-width: 1; }
 .hud-ch-axis { fill: var(--mw-ink-mute); font: 11px var(--mw-font-ui); }
 .hud-ch-line { stroke-width: 2; stroke-linejoin: round; stroke-linecap: round; opacity: 0.9; }

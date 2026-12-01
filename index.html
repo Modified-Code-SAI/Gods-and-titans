@@ -2,10 +2,22 @@
 <html lang="en">
 <head>
   <meta charset="utf-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
   <title>Mythic War — Gods, Titans &amp; Worshippers</title>
   <meta name="description" content="A browser real-time strategy game: lead worshippers, raise a city, and summon the gods, titans and mythical creatures of ten mythologies. Play co-op against AI or battle friends online.">
+  <meta property="og:type" content="website">
+  <meta property="og:title" content="Mythic War — Gods, Titans &amp; Worshippers">
+  <meta property="og:description" content="Free browser 3D RTS: lead worshippers, raise cities, and summon 40 gods, 10 titans and 30 mythical creatures across 10 mythologies. 50 campaign missions, skirmish and online co-op/PvP.">
+  <meta property="og:image" content="https://modified-code-sai.github.io/Gods-and-titans/assets/og-card.jpg">
+  <meta property="og:image:width" content="1200">
+  <meta property="og:image:height" content="630">
+  <meta property="og:url" content="https://modified-code-sai.github.io/Gods-and-titans/">
+  <meta name="twitter:card" content="summary_large_image">
+  <meta name="twitter:title" content="Mythic War — Gods, Titans &amp; Worshippers">
+  <meta name="twitter:description" content="Free browser 3D RTS across 10 mythologies: 40 gods, 10 titans, 50 campaign missions, and online play.">
+  <meta name="twitter:image" content="https://modified-code-sai.github.io/Gods-and-titans/assets/og-card.jpg">
   <link rel="icon" href="assets/icons/icon.svg" type="image/svg+xml">
+  <link rel="icon" href="assets/icons/icon-192.png" type="image/png" sizes="192x192">
   <!-- installable on a phone or tablet: home-screen icon, full screen, landscape (manifest.webmanifest) -->
   <link rel="manifest" href="manifest.webmanifest">
   <link rel="apple-touch-icon" href="assets/icons/apple-touch-icon.png">
@@ -29,7 +41,6 @@
   <link rel="stylesheet" href="style.css">
   <link rel="stylesheet" href="src/ui/hud.css">
   <link rel="stylesheet" href="src/ui/intro.css">
-  <script src="vendor/peerjs.min.js" defer></script>
   <noscript><style>#boot-text { display: none; }</style></noscript>
 </head>
 <body>
@@ -46,7 +57,7 @@
     // If the game never starts (a blocked or failed download, a browser too old for modules), say so instead of "Loading…" forever.
     setTimeout(function () {
       var t = document.getElementById('boot-text');
-      if (t) t.textContent = 'Still loading… If nothing changes, reload the page (Ctrl+Shift+R). Mythic War needs a current desktop browser.';
+      if (t) t.textContent = 'Still loading… If nothing changes, reload the page (Ctrl+Shift+R). Mythic War needs a current browser with WebGL 2.';
     }, 12000);
   </script>
 </body>

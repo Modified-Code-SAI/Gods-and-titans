@@ -48,18 +48,19 @@ export function campaignScreen({ go, onBegin, mission = null, makeVoice = (m) =>
   let map = null;
   const tabs = CHAPTERS.map((c) => {
     const open = chapterUnlocked(c.id, progress);
-    const done = wonCount(progress, c.id) === c.missions.length;
+    const won = wonCount(progress, c.id);
+    const done = won === c.missions.length;
     return h('button.mw-chapter-tab', {
       type: 'button',
       class: [open ? '' : 'is-locked', done ? 'is-won' : ''].join(' '),
       disabled: !open,
       'aria-pressed': 'false',
-      title: open ? `${c.chapter}: ${c.title}` : `Finish ${CHAPTERS[c.n - 2].chapter} to open this chapter`,
+      title: open ? `${c.chapter}: ${c.title} (${won}/${c.missions.length} won)` : `Finish ${CHAPTERS[c.n - 2].chapter} to open this chapter`,
       onclick: () => {
         const first = c.missions.find((m) => isUnlocked(m.id, progress) && !progress.won[m.id]) || c.missions[0];
         choose(first, true);
       },
-    }, h('span.mw-chapter-tab-n', open ? c.chapter : `🔒 ${c.chapter}`), h('span.mw-chapter-tab-title', c.title));
+    }, h('span.mw-chapter-tab-n', done ? `✓ ${c.chapter}` : open ? c.chapter : `🔒 ${c.chapter}`), h('span.mw-chapter-tab-title', c.title));
   });
 
   /** The mission list, heading and blurb of the selected mission's chapter (rebuilt when the chapter changes). */

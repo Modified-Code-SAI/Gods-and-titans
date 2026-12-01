@@ -50,10 +50,15 @@ test('unread until opened; an update added later is unread again', () => {
   if (NEWS.length > 1) assert.deepEqual(unreadNews(NEWS[1].id).map((n) => n.id), [NEWS[0].id], 'one behind: the newest only');
 });
 
-test('the title screen badges What\'s New until the screen is opened', () => {
+test('the title screen hides the What\'s New dot on a brand-new visit and badges returning players until opened', async () => {
+  const { resetCareer } = await import('../../src/game/career.js');
+  resetCareer({});
   showMenu('title');
   const btn = () => menuRoot.findAll('mw-news-btn')[0];
-  assert.ok(btn().find('mw-news-dot'), 'a dot for the unread update');
+  assert.equal(btn().find('mw-news-dot'), null, 'no unread dot before the first game');
+  resetCareer({ games: 1, wins: 1 });
+  showMenu('title');
+  assert.ok(btn().find('mw-news-dot'), 'a dot for the unread update once the player has played');
   btn().click();
   const panel = menuRoot.find('mw-news-panel');
   assert.equal(panel.findAll('mw-news').length, NEWS.length);
@@ -61,4 +66,5 @@ test('the title screen badges What\'s New until the screen is opened', () => {
   assert.equal(newsSeen(), NEWS[0].id);
   showMenu('title');
   assert.equal(btn().find('mw-news-dot'), null, 'read: no dot');
+  resetCareer({});
 });

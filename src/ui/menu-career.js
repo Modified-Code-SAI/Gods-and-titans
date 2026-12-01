@@ -76,7 +76,8 @@ function history(c) {
     const p = g.p ? PANTHEONS[g.p] : null;
     return h('li.mw-car-game', { class: `is-${g.r}`, title: `${text}${p ? ` as ${p.name}` : ''}, ${formatPlayTime(g.t)}` },
       h('span.mw-car-game-icon', { 'aria-hidden': 'true' }, icon),
-      h('span', p ? pantheonEmblem(p.id) : '✦'),
+      h('span.mw-car-game-res', text),
+      h('span.mw-car-game-pan', p ? `${pantheonEmblem(p.id)} ${p.name}` : '✦'),
       h('span.mw-car-game-time', formatPlayTime(g.t)));
   }));
 }
