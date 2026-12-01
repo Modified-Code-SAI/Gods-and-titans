@@ -55,9 +55,23 @@ export class CardView {
       const cd = el('span', 'hc-cd');
       const cdText = el('span', 'hc-cd-text');
       const auto = el('span', 'hc-auto');
+      const toggle = el('span', 'hc-toggle', '↻');
+      toggle.setAttribute('role', 'button');
+      toggle.setAttribute('aria-label', 'Toggle auto');
+      toggle.hidden = true;
+      toggle.addEventListener('pointerdown', (e) => {
+        e.stopPropagation();
+        clearTimeout(this.holdTimer);
+      });
+      toggle.addEventListener('click', (e) => {
+        e.stopPropagation();
+        e.preventDefault();
+        const b = this.card[i];
+        if (b && b.toggle && this.onToggle) this.onToggle(b);
+      });
       const lock = el('span', 'hc-lock', '🔒');
-      btn.append(icon, cd, cdText, auto, lock, queue, key);
-      const slot = { btn, icon, key, queue, cd, cdText, auto, lock, sig: null };
+      btn.append(icon, cd, cdText, auto, toggle, lock, queue, key);
+      const slot = { btn, icon, key, queue, cd, cdText, auto, toggle, lock, sig: null };
       btn.addEventListener('mousedown', (e) => e.preventDefault());
       // Touch (DESIGN 9 "Touch"): a finger held on a button shows its tooltip and does not press it; a tap presses it.
       btn.addEventListener('pointerdown', (e) => {
@@ -133,6 +147,7 @@ export class CardView {
           setText(s.key, '');
           setHidden(s.queue, true);
           setHidden(s.auto, true);
+          setHidden(s.toggle, true);
           setHidden(s.lock, true);
           btn.removeAttribute('aria-label');
           btn.removeAttribute('data-id');
@@ -147,6 +162,9 @@ export class CardView {
           setText(s.queue, b.queued > 0 ? String(b.queued) : '');
           setHidden(s.queue, !(b.queued > 0));
           setHidden(s.auto, !b.autocast);
+          setHidden(s.toggle, !b.toggle);
+          s.toggle.classList.toggle('is-on', !!b.autocast);
+          if (b.toggle) s.toggle.setAttribute('aria-label', b.toggle.kind === 'repeat' ? 'Toggle repeat training' : 'Toggle autocast');
           setHidden(s.lock, b.state !== 'locked');
         }
       }

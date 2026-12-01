@@ -4,7 +4,7 @@
 // action in exchange (key-bindings.js rebind), so nothing is ever left without a key.
 import { el } from './hud-dom.js';
 import { getSettings, saveSettings, onSettingsChange } from '../settings.js';
-import { KEY_ACTIONS, bindingsOf, rebind, normKey, isBindableKey, keyLabel, cameraLetterClashes } from './key-bindings.js';
+import { KEY_ACTIONS, WASD_PRESET, bindingsOf, cleanBindings, isWasdPreset, rebind, normKey, isBindableKey, keyLabel, cameraLetterClashes } from './key-bindings.js';
 
 const CAMERA = KEY_ACTIONS.filter((a) => a.group === 'camera');
 const CARD = KEY_ACTIONS.filter((a) => a.group === 'card');
@@ -55,6 +55,16 @@ export function buildKeyPanel({ win = typeof window !== 'undefined' ? window : n
   }));
   const noteEl = el('p', 'mw-field-note mw-key-note');
   noteEl.setAttribute('aria-live', 'polite');
+  const wasd = el('button', 'mw-btn mw-btn--small mw-btn--ghost mw-key-wasd', 'WASD Camera Preset');
+  wasd.type = 'button';
+  wasd.title = 'Bind W, A, S, D to camera movement and switch the command card to Grid keys around it';
+  wasd.addEventListener('click', (e) => {
+    e.stopPropagation();
+    waiting = null;
+    saveSettings({ cardKeys: 'grid', keyBindings: cleanBindings(WASD_PRESET) });
+    note = 'WASD moves the camera, with Grid command keys around it (Q E R T / F G H Y / Z X C V).';
+    render();
+  });
   const reset = el('button', 'mw-btn mw-btn--small mw-btn--ghost mw-key-reset', 'Reset keys to defaults');
   reset.type = 'button';
   reset.addEventListener('click', (e) => {
@@ -65,6 +75,7 @@ export function buildKeyPanel({ win = typeof window !== 'undefined' ? window : n
     render();
   });
   const gridNote = el('p', 'mw-field-note');
+  const actions = el('div', 'mw-key-actions', wasd, reset);
 
   root.append(
     el('div', 'mw-key-head', 'Camera'),
@@ -73,7 +84,7 @@ export function buildKeyPanel({ win = typeof window !== 'undefined' ? window : n
     gridNote,
     grid,
     noteEl,
-    reset,
+    actions,
   );
 
   function render() {
@@ -94,6 +105,7 @@ export function buildKeyPanel({ win = typeof window !== 'undefined' ? window : n
       if (clash.length) text = `${clash.map((c) => keyLabel(c.key)).join(', ')} now move${clash.length === 1 ? 's' : ''} the camera, so ${clash.length === 1 ? 'that command letter no longer works' : 'those command letters no longer work'} on the card. The Grid layout avoids this.`;
     }
     noteEl.textContent = text;
+    wasd.disabled = s.cardKeys === 'grid' && isWasdPreset(s.keyBindings);
     reset.disabled = Object.keys(s.keyBindings || {}).length === 0;
   }
 

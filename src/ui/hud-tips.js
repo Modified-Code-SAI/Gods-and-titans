@@ -8,6 +8,8 @@
 //   new TipsView(root, { viewState, onDismiss })      (DOM; update() ~2 Hz)
 import { UNITS, BUILDINGS } from '../data/index.js';
 import { el, setClass, setHidden, setText } from './hud-dom.js';
+import { isTouchOnly } from './menu-model.js';
+import { getSettings } from '../settings.js';
 
 /** Own entities of the local player, split by kind. */
 function own(vs) {
@@ -26,9 +28,10 @@ function own(vs) {
  * `keys` lists the hotkeys mentioned (drawn as <kbd>), `done` is true once the
  * player has done what the step asks.
  * @param {object} vs ViewState
+ * @param {{ touch?: boolean, grid?: boolean }} [opts]
  * @returns {{ id: string, icon: string, text: string, keys: string[], done: boolean }[]}
  */
-export function tipSteps(vs) {
+export function tipSteps(vs, { touch = false, grid = false } = {}) {
   const me = vs.me || null;
   const { units, buildings } = own(vs);
   const workers = units.filter((u) => UNITS[u.t] && UNITS[u.t].class === 'worker');
@@ -37,6 +40,24 @@ export function tipSteps(vs) {
   const gods = !!(me && ((me.gods && me.gods.length) || (me.fallen && Object.keys(me.fallen).length))) || queued('god');
   const mining = workers.some((u) => (u.st === 'gather' && u.tg) || u.c === 'g');
   const built = buildings.length > 1 || workers.some((u) => u.bo || u.st === 'build');
+  if (touch) {
+    return [
+      { id: 'mine', icon: '⛏️', text: 'Hold and drag around your Worshippers, then tap the gold mine.', keys: [], done: mining },
+      { id: 'build', icon: '🔨', text: 'Tap Build on the card. Houses raise your population limit.', keys: [], done: built },
+      { id: 'pray', icon: '🙏', text: 'Build a Shrine, then tap it with Worshippers selected to pray for Faith.', keys: [], done: !!(me && me.faithRate > 0) },
+      { id: 'god', icon: BUILDINGS.temple.icon, text: 'Build a Temple and tap it to summon your gods with Faith.', keys: [], done: gods },
+      { id: 'titan', icon: '🌀', text: 'Tap your Town Center to grow into a Town and City, then raise a Titan Gate for your Titan.', keys: [], done: has('titan_gate') || !!(me && me.titan) },
+    ];
+  }
+  if (grid) {
+    return [
+      { id: 'mine', icon: '⛏️', text: 'Select your Worshippers (drag a box around them) and right-click the gold mine.', keys: [], done: mining },
+      { id: 'build', icon: '🔨', text: 'Open the Build menu on the card. Houses raise your population limit.', keys: [], done: built },
+      { id: 'pray', icon: '🙏', text: 'Build a Shrine, then right-click it with Worshippers to pray for Faith.', keys: [], done: !!(me && me.faithRate > 0) },
+      { id: 'god', icon: BUILDINGS.temple.icon, text: 'A Temple summons your gods with Faith.', keys: [], done: gods },
+      { id: 'titan', icon: '🌀', text: 'Grow the Town Center into a Town, then a City, and raise a Titan Gate for your Titan.', keys: [], done: has('titan_gate') || !!(me && me.titan) },
+    ];
+  }
   return [
     { id: 'mine', icon: '⛏️', text: 'Select your Worshippers (drag a box around them) and right-click the gold mine.', keys: [], done: mining },
     { id: 'build', icon: '🔨', text: 'Press B to build. Houses (H) raise your population limit.', keys: ['B', 'H'], done: built },
@@ -83,6 +104,8 @@ export class TipsView {
     this.last = -Infinity;
     this.closed = false;
     this.rows = [];
+    this.touch = isTouchOnly();
+    this.grid = getSettings().cardKeys === 'grid';
     const close = el('button', 'hud-tips-close', '✕');
     close.type = 'button';
     close.tabIndex = -1;
@@ -94,7 +117,7 @@ export class TipsView {
     });
     const list = el('ol', 'hud-tips-list');
     this.doneIds = new Set(); // a step stays ticked once done
-    for (const s of tipSteps(viewState)) {
+    for (const s of tipSteps(viewState, { touch: this.touch, grid: this.grid })) {
       const check = el('span', 'hud-tips-check');
       const li = el('li', 'hud-tips-step', check, el('span', 'hud-tips-icon', s.icon), el('span', 'hud-tips-text', ...withKeys(s.text, s.keys)));
       li.dataset.step = s.id;
@@ -105,7 +128,7 @@ export class TipsView {
     this.el = el('section', 'hud-tips hud-panel',
       el('header', 'hud-tips-head', el('b', 'hud-tips-title', 'Getting started'), this.progress, close),
       list,
-      el('div', 'hud-tips-foot', 'Click a building for its commands; hover a button for details.'));
+      el('div', 'hud-tips-foot', this.touch ? 'Tap a building for its commands; hold a button for details.' : 'Click a building for its commands; hover a button for details.'));
     this.el.setAttribute('aria-label', 'Getting started tips');
     this.el.addEventListener('mousedown', (e) => e.preventDefault());
     this.el.addEventListener('contextmenu', (e) => e.preventDefault());

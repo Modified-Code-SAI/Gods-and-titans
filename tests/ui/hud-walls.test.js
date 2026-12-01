@@ -192,7 +192,7 @@ test('wall card: unfinished segments can only be cancelled, other players\' wall
 
 // ---------------------------------------------------------------- selection
 
-test('a selection of only wall segments may hold many; any mix is capped at 24', () => {
+test('a selection of only wall segments may hold many; any mix is capped at MAX_SELECTION', () => {
   const world = makeWorld();
   const walls = [];
   for (let y = 20; y < 26; y++) walls.push(...row(world, 'wooden_wall', 2, 44, y));
@@ -203,7 +203,7 @@ test('a selection of only wall segments may hold many; any mix is capped at 24',
   assert.equal(sel.size, 100);
   sel.set(ids(walls));
   assert.equal(sel.size, MAX_WALL_SELECTION, 'a very long wall stops at the wall limit');
-  sel.set([...ids(walls.slice(0, 60)), tc.id]);
+  sel.set([...ids(walls.slice(0, 70)), tc.id]);
   assert.equal(sel.size, MAX_SELECTION);
   sel.set(ids(walls.slice(0, 60)));
   assert.ok(sel.saveGroup(1));

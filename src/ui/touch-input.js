@@ -15,6 +15,7 @@
 //   tapButton(input, x, y)   → 0 (left) | 2 (right)   which button a tap at window point x, y stands for (pure)
 //   TouchInput               the listeners on the canvas (attach / dispose)
 import { POWERS } from '../data/powers.js';
+import { BUILDINGS } from '../data/buildings.js';
 
 /** px a finger may wander before a press stops being a tap. */
 export const TAP_SLOP = 10;
@@ -25,13 +26,31 @@ export const AIM_SLOP = 48;
 /** ms two fingers may rest and still be a two-finger tap (the deselect a tap on the ground cannot be). */
 export const TWO_TAP_MS = 320;
 
-/** Which mouse button a tap stands for: an order (2) with own units selected, unless it lands on an own unit. */
+/**
+ * Which mouse button a tap stands for: an order (2) with own units selected, unless it lands on an own
+ * unit or on an own completed building (which selects the building so touch players can train or grow
+ * without deselecting first; Worshippers still repair damaged buildings, finish sites, and pray at Shrines).
+ */
 export function tapButton(input, x, y) {
   if (!input || input.mode.kind !== 'normal') return 0;
-  if (!input.sel.ownUnitIds().length) return 0;
+  const units = input.sel.ownUnitIds();
+  if (!units.length) return 0;
   const p = input.canvasPoint(x, y);
   const e = input.pick(p.x, p.y);
-  if (e && e.k === 'u' && e.o === input.vs.myIndex) return 0;
+  if (!e) return 2;
+  if (e.o === input.vs.myIndex) {
+    if (e.k === 'u') return 0;
+    if (e.k === 'b') {
+      const workers = typeof input.ownWorkers === 'function' ? input.ownWorkers() : [];
+      const hasWorkers = workers.length > 0;
+      const incomplete = e.bp !== undefined && e.bp < 1;
+      const damaged = e.mhp > 0 && e.hp < e.mhp;
+      const praySite = !!(BUILDINGS[e.t] && BUILDINGS[e.t].prayerSlots > 0);
+      if (hasWorkers && (incomplete || damaged)) return 2;
+      if (hasWorkers && workers.length === units.length && praySite) return 2;
+      return 0;
+    }
+  }
   return 2;
 }
 

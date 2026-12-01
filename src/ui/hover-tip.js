@@ -196,8 +196,19 @@ export function installHoverTips(doc = document) {
     }
     heldAt = -Infinity;
   };
+  const onFocusIn = (e) => {
+    const from = e.target && e.target.closest ? e.target.closest('[title]:not([title=""]), [data-tip]') : null;
+    if (!from || from.closest('[data-native-tip]') || !tipText(from)) return;
+    target = from;
+    show(from);
+  };
+  const onFocusOut = (e) => {
+    if (target && (!e.relatedTarget || !target.contains(e.relatedTarget))) hide();
+  };
   doc.addEventListener('pointerover', over, true);
   doc.addEventListener('pointerout', out, true);
+  doc.addEventListener('focusin', onFocusIn, true);
+  doc.addEventListener('focusout', onFocusOut, true);
   doc.addEventListener('pointerdown', down, true);
   doc.addEventListener('pointerup', up, true);
   doc.addEventListener('pointercancel', up, true);
@@ -211,6 +222,8 @@ export function installHoverTips(doc = document) {
       hide();
       doc.removeEventListener('pointerover', over, true);
       doc.removeEventListener('pointerout', out, true);
+      doc.removeEventListener('focusin', onFocusIn, true);
+      doc.removeEventListener('focusout', onFocusOut, true);
       doc.removeEventListener('pointerup', up, true);
       doc.removeEventListener('pointercancel', up, true);
       doc.removeEventListener('click', click, true);

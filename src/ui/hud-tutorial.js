@@ -7,12 +7,22 @@ import { el, setClass, setHidden, setText } from './hud-dom.js';
 import { hintParts } from './hint-data.js';
 import { MarksLayer } from './hud-marks.js';
 import { TUTORIAL_STEPS } from '../game/tutorial.js';
+import { isTouchOnly } from './menu-model.js';
+import { getSettings } from '../settings.js';
+import { isWasdPreset } from './key-bindings.js';
 
 const UPDATE_MS = 500;
 const DONE_FLASH_MS = 1400; // the "done" glow on the panel when a step is finished
 
 function withKeys(text) {
   return hintParts(text).map((p) => (typeof p === 'string' ? p : el('kbd', null, p.key)));
+}
+
+/** Input-aware footer line for the guided first match. */
+export function tutorialFooterText({ touch = isTouchOnly(), wasd = isWasdPreset(getSettings().keyBindings) } = {}) {
+  if (touch) return 'Drag with one finger to pan; pinch to zoom; tap ☰ for the menu.';
+  if (wasd) return 'Move the view with WASD or the screen edges; scroll to zoom. F10 or Esc opens the menu.';
+  return 'Move the view with the arrow keys or the screen edges; scroll to zoom. F10 opens the menu.';
 }
 
 /** The objective panel: which step of how many, what to do, and how far along it is. */
@@ -40,13 +50,14 @@ export class TutorialView {
       this.dots.appendChild(d);
       return d;
     });
+    this.foot = el('div', 'hud-tips-foot', tutorialFooterText());
     this.el = el('section', 'hud-tips hud-guide hud-panel',
       el('header', 'hud-tips-head', el('b', 'hud-tips-title', 'Learn to Play'), this.count),
       el('div', 'hud-guide-step', this.icon, this.title),
       this.text,
       this.progress,
       this.dots,
-      el('div', 'hud-tips-foot', 'Move the view with the arrow keys or the screen edges; scroll to zoom. F10 opens the menu.'));
+      this.foot);
     this.el.setAttribute('aria-label', 'Objectives of the guided first match');
     this.el.setAttribute('aria-live', 'polite');
     this.el.addEventListener('mousedown', (e) => e.preventDefault());

@@ -88,12 +88,14 @@ export function optionPages(list) {
   const pages = [];
   const buttons = [];
   if (!list.some(([id]) => id === optionTab)) optionTab = list[0][0];
-  const pick = (id) => {
+  const pick = (id, focusTab = false) => {
     optionTab = id;
     for (const b of buttons) {
       const on = b.dataset.id === id;
       b.classList.toggle('is-active', on);
       b.setAttribute('aria-selected', on ? 'true' : 'false');
+      b.tabIndex = on ? 0 : -1;
+      if (on && focusTab && typeof b.focus === 'function') b.focus();
     }
     for (const pg of pages) pg.hidden = pg.dataset.id !== id;
   };
@@ -106,6 +108,20 @@ export function optionPages(list) {
       if (optionTab !== id) sfx.play('click');
       pick(id);
     });
+    b.addEventListener('keydown', (e) => {
+      const i = buttons.indexOf(b);
+      if (i < 0) return;
+      let next = -1;
+      if (e.key === 'ArrowRight') next = (i + 1) % buttons.length;
+      else if (e.key === 'ArrowLeft') next = (i - 1 + buttons.length) % buttons.length;
+      else if (e.key === 'Home') next = 0;
+      else if (e.key === 'End') next = buttons.length - 1;
+      if (next >= 0) {
+        e.preventDefault();
+        sfx.play('click');
+        pick(buttons[next].dataset.id, true);
+      }
+    });
     buttons.push(b);
     tabs.appendChild(b);
     const pg = el('div', 'hud-opage', ...rows.filter(Boolean));
@@ -115,6 +131,12 @@ export function optionPages(list) {
   }
   pick(optionTab);
   return { tabs, pages, pick };
+}
+
+function focusablesIn(node) {
+  if (!node || typeof node.querySelectorAll !== 'function') return [];
+  const list = node.querySelectorAll('button:not([disabled]), [href], input:not([disabled]), select:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex="-1"])');
+  return Array.from(list).filter((el) => !el.hidden && (typeof el.closest !== 'function' || !el.closest('[hidden]')));
 }
 
 function btn(text, cls, onClick) {
@@ -167,7 +189,7 @@ export class Overlays {
   constructor(root, game) {
     this.root = root;
     this.game = game;
-    this.current = null; // { name, el, onEscape }
+    this.current = null; // { name, el, onEscape, onHide, returnFocus }
     this.stack = [];
     this.gameOverShown = false;
     this.defeatShown = false;
@@ -182,21 +204,47 @@ export class Overlays {
   }
 
   show(name, node, onEscape = null) {
-    this.hide();
+    const prevFocus = this.current ? this.current.returnFocus : (typeof document !== 'undefined' ? document.activeElement : null);
+    this.hide(false);
     const wrap = el('div', `hud-overlay is-${name}`, node);
+    wrap.setAttribute('role', 'dialog');
+    wrap.setAttribute('aria-modal', 'true');
     wrap.addEventListener('mousedown', (e) => e.stopPropagation());
     wrap.addEventListener('contextmenu', (e) => e.preventDefault());
+    wrap.addEventListener('keydown', (e) => {
+      if (e.key !== 'Tab') return;
+      const items = focusablesIn(wrap);
+      if (!items.length) return;
+      const first = items[0];
+      const last = items[items.length - 1];
+      const active = typeof document !== 'undefined' ? document.activeElement : null;
+      if (e.shiftKey) {
+        if (active === first || !wrap.contains(active)) {
+          e.preventDefault();
+          if (typeof last.focus === 'function') last.focus();
+        }
+      } else if (active === last || !wrap.contains(active)) {
+        e.preventDefault();
+        if (typeof first.focus === 'function') first.focus();
+      }
+    });
     this.root.appendChild(wrap);
-    this.current = { name, el: wrap, onEscape };
+    this.current = { name, el: wrap, onEscape, returnFocus: prevFocus };
+    const first = focusablesIn(wrap)[0];
+    if (first && typeof first.focus === 'function') first.focus();
     return wrap;
   }
 
-  hide() {
-    if (this.current) {
-      this.current.el.remove();
-      if (this.current.onHide) this.current.onHide();
-    }
+  hide(restoreFocus = true) {
+    const cur = this.current;
     this.current = null;
+    if (cur) {
+      cur.el.remove();
+      if (cur.onHide) cur.onHide();
+      if (restoreFocus && cur.returnFocus && cur.returnFocus.isConnected && typeof cur.returnFocus.focus === 'function') {
+        try { cur.returnFocus.focus(); } catch { /* ignore */ }
+      }
+    }
   }
 
   /** Escape / F10 while an overlay is open. Returns true if handled. */
@@ -323,6 +371,18 @@ export class Overlays {
       this.closeMenu();
       game.photo.set(true);
     }));
+    if (typeof document !== 'undefined' && document.fullscreenEnabled && document.documentElement && typeof document.documentElement.requestFullscreen === 'function') {
+      const fsBtn = btn(document.fullscreenElement ? 'Exit Fullscreen' : 'Fullscreen', 'mw-btn--ghost', () => {
+        if (document.fullscreenElement) {
+          document.exitFullscreen?.().catch(() => {});
+          fsBtn.textContent = 'Fullscreen';
+        } else {
+          document.documentElement.requestFullscreen().catch(() => {});
+          fsBtn.textContent = 'Exit Fullscreen';
+        }
+      });
+      buttons.push(fsBtn);
+    }
     // ... and a saved game loaded in its place, like the title screen's Load Game.
     if (savable && typeof game.canLoad === 'function' && game.canLoad()) buttons.push(btn('Load Game', '', () => this.openLoads()));
     const replay = !!game.replay;

@@ -13,7 +13,7 @@ import { MARKS, DEFAULT_MARK } from '../data/marks.js';
 import { getSettings } from '../settings.js';
 import { sfx } from '../audio/sfx.js';
 import { unitBark, BarkGate } from '../audio/sfx-voices.js';
-import { checkPlacement, checkWallLine, footprintAt, peaceAnchors } from '../game/placement.js';
+import { checkPlacement, checkWallLine, footprintAt, peaceAnchors, snapHouseToManor } from '../game/placement.js';
 import { TouchInput } from './touch-input.js';
 import { GamepadInput } from './gamepad-input.js';
 import { HoverTag, hoverTagInfo, relicTagInfo, siteTagInfo, HOVER_TAG_DELAY } from './hover-tag.js';
@@ -489,6 +489,14 @@ export class InputController {
       const e = vs.entities.get(id);
       return e && e.k === 'u' && e.o === vs.myIndex;
     });
+    if (ids.length > 1) {
+      const combat = ids.filter((id) => {
+        const e = vs.entities.get(id);
+        const def = e && UNITS[e.t];
+        return def && def.class !== 'worker';
+      });
+      if (combat.length) ids = combat;
+    }
     let wallsOnly = false;
     if (!ids.length) {
       // No units: own buildings whose centre is inside the box. A box over a walled base takes
@@ -935,8 +943,14 @@ export class InputController {
     const m = this.mode;
     const p = this.ground(x, y);
     if (!p) return;
-    const { tx, ty } = footprintAt(m.building, p.x, p.y);
-    const chk = checkPlacement(this.vs, this.vs.myIndex, m.building, tx, ty, this.plannedBuilds(shift));
+    const planned = this.plannedBuilds(shift);
+    let { tx, ty } = footprintAt(m.building, p.x, p.y);
+    if (m.building === 'house') {
+      const snap = snapHouseToManor(this.vs, this.vs.myIndex, tx, ty, planned);
+      tx = snap.tx;
+      ty = snap.ty;
+    }
+    const chk = checkPlacement(this.vs, this.vs.myIndex, m.building, tx, ty, planned);
     if (!chk.valid) {
       this.error(chk.message || "Can't build there.");
       return;
@@ -1064,9 +1078,21 @@ export class InputController {
    * The tip beside the cursor says why the ghost is red (trees, a building, unexplored ground, the peace's
    * kept-clear ground…), in the words the sim refuses the order with; none while the ghost is green.
    */
-  placeTip(chk) {
+  placeTip(chk, note = '') {
     const tip = this.wallTip;
-    if (chk.valid || !chk.message) {
+    if (chk.valid) {
+      if (!note) {
+        tip.hidden = true;
+        return;
+      }
+      if (tip.textContent !== note) tip.textContent = note;
+      tip.classList.remove('is-bad');
+      tip.style.left = `${this.mx + 18}px`;
+      tip.style.top = `${this.my + 18}px`;
+      tip.hidden = false;
+      return;
+    }
+    if (!chk.message) {
       tip.hidden = true;
       return;
     }
@@ -1656,6 +1682,10 @@ export class InputController {
       if (blds.length) {
         const bq = blds[0];
         this.command({ type: 'cancelTrain', building: bq.id, index: bq.q.length - 1 });
+        return;
+      }
+      if (this.sel.size === 0 && !hud.chatOpen && hud.overlays && typeof hud.overlays.openMenu === 'function') {
+        hud.overlays.openMenu();
       }
       return;
     }
@@ -1805,13 +1835,24 @@ export class InputController {
           this.showPeaceZone(r);
           if (isWallType(this.mode.building)) this.previewWallLine(tx, ty);
           else {
-            const chk = checkPlacement(this.vs, this.vs.myIndex, this.mode.building, tx, ty, this.plannedBuilds(this.shiftHeld));
-            const sig = `${this.mode.building}|${tx}|${ty}|${chk.tiles.map((t) => (t ? 1 : 0)).join('')}`;
+            const planned = this.plannedBuilds(this.shiftHeld);
+            let px = tx;
+            let py = ty;
+            let note = '';
+            if (this.mode.building === 'house') {
+              const snap = snapHouseToManor(this.vs, this.vs.myIndex, tx, ty, planned);
+              px = snap.tx;
+              py = snap.ty;
+              if (snap.completesManor) note = 'Completes a 2×2 Manor!';
+              else if (snap.snapped) note = 'Aligned for a 2×2 Manor';
+            }
+            const chk = checkPlacement(this.vs, this.vs.myIndex, this.mode.building, px, py, planned);
+            const sig = `${this.mode.building}|${px}|${py}|${chk.tiles.map((t) => (t ? 1 : 0)).join('')}`;
             if (sig !== this.placeSig || now - this.placeAt > 400) {
               this.placeSig = sig;
-              r.showPlacement(this.mode.building, tx, ty, chk.valid, chk.tiles);
+              r.showPlacement(this.mode.building, px, py, chk.valid, chk.tiles);
             }
-            this.placeTip(chk);
+            this.placeTip(chk, note);
           }
           this.placeAt = now;
         }

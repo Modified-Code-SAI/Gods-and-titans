@@ -1,5 +1,5 @@
-// Selection state for the local player: the selected entity ids (WC3 rules:
-// up to 24 own units / buildings, or a single foreign entity for info), the
+// Selection state for the local player: the selected entity ids (modern RTS rules:
+// up to 64 own units / buildings, or a single foreign entity for info), the
 // active subgroup (Tab), and control groups 1–9. A selection of nothing but
 // wall segments may be longer (a wall is dozens of one-tile pieces), and so
 // may a whole-army selection (Ctrl+A, Shift+,): `army`. Pure logic over a ViewState.
@@ -7,7 +7,7 @@ import { MAX_WALL_SELECTION } from '../config.js';
 import { MAX_COMMAND_UNITS } from '../sim/commands.js';
 import { subgroups, subgroupRank, isWallEntity } from './hud-data.js';
 
-export const MAX_SELECTION = 24;
+export const MAX_SELECTION = 64;
 /** A whole-army selection holds every soldier: as many as one order carries (the sim keeps MAX_COMMAND_UNITS ids). */
 export const MAX_ARMY_SELECTION = MAX_COMMAND_UNITS;
 
