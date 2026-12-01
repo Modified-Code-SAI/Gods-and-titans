@@ -82,7 +82,7 @@ function makeHall(ctx, seconds = HALL_SECONDS) {
  * `bus` is the settings' volume, `duck` the stingers' dip, `stage` the intro film's mix (a voice speaking
  * over it) and `hide` the hidden tab's fade: four gains that never touch each other's automation.
  */
-function buildMusicGraph(ctx, out, { reverb = true } = {}) {
+function buildMusicGraph(ctx, out, { reverb = true, hall = null } = {}) {
   const hide = ctx.createGain();
   hide.connect(out);
   const stage = ctx.createGain();
@@ -92,21 +92,41 @@ function buildMusicGraph(ctx, out, { reverb = true } = {}) {
   const bus = ctx.createGain();
   bus.connect(duck);
   let reverbIn = null;
+  let wetChain = null;
   try {
     if (!reverb) throw new Error('no reverb');
-    const conv = ctx.createConvolver();
-    conv.channelCount = 1; // one convolution, not two: the reverb return is the same in both ears
-    conv.channelCountMode = 'explicit';
-    conv.buffer = makeHall(ctx);
-    const wet = ctx.createGain();
-    wet.gain.value = 0.9;
-    conv.connect(wet);
-    wet.connect(bus);
-    reverbIn = conv;
+    if (hall) {
+      // Share the SFX engine's single mono ConvolverNode to halve audio-thread FFT convolution cost,
+      // mirroring music's independent volume/duck/stage/hide gains ahead of the shared hall.
+      const wHide = ctx.createGain();
+      const wRet = ctx.createGain();
+      wRet.gain.value = 0.9;
+      wHide.connect(wRet);
+      wRet.connect(hall);
+      const wStage = ctx.createGain();
+      wStage.connect(wHide);
+      const wDuck = ctx.createGain();
+      wDuck.connect(wStage);
+      const wBus = ctx.createGain();
+      wBus.connect(wDuck);
+      reverbIn = wBus;
+      wetChain = { bus: wBus, duck: wDuck, stage: wStage, hide: wHide };
+    } else {
+      const conv = ctx.createConvolver();
+      conv.channelCount = 1; // one convolution, not two: the reverb return is the same in both ears
+      conv.channelCountMode = 'explicit';
+      conv.buffer = makeHall(ctx);
+      const wet = ctx.createGain();
+      wet.gain.value = 0.9;
+      conv.connect(wet);
+      wet.connect(bus);
+      reverbIn = conv;
+    }
   } catch {
     reverbIn = null;
+    wetChain = null;
   }
-  return { bus, duck, stage, hide, reverbIn };
+  return { bus, duck, stage, hide, reverbIn, wetChain };
 }
 
 /** One piece of music playing: a score, its layer buses, and the clock position of the next bar. */
@@ -331,39 +351,52 @@ export class MusicEngine {
     if (!sh) return false;
     if (this.ctx === sh.ctx) return true;
     this.ctx = sh.ctx;
-    const nodes = buildMusicGraph(sh.ctx, sh.out);
+    const nodes = buildMusicGraph(sh.ctx, sh.out, { hall: sh.hall || null });
     this.env = { ctx: sh.ctx, nodes, kit: makeKit(sh.ctx, sh.noise) };
     this.run = null;
     this.fading = [];
     this._applyVolume();
     this._applyHidden();
     nodes.stage.gain.value = this.stageGain; // a new graph starts where the film's mix is now
+    if (nodes.wetChain) nodes.wetChain.stage.gain.value = this.stageGain;
     return true;
   }
 
   _applyVolume() {
     if (!this.env) return;
     const g = this.muted ? 0 : MUSIC_GAIN * Math.pow(this.volume, 1.5);
-    const p = this.env.nodes.bus.gain;
-    try {
-      p.cancelScheduledValues(this.ctx.currentTime);
-      p.setTargetAtTime(g, this.ctx.currentTime, 0.04);
-    } catch {
-      p.value = g;
-    }
+    const apply = (node) => {
+      if (!node) return;
+      const p = node.gain;
+      try {
+        p.cancelScheduledValues(this.ctx.currentTime);
+        p.setTargetAtTime(g, this.ctx.currentTime, 0.04);
+      } catch {
+        p.value = g;
+      }
+    };
+    apply(this.env.nodes.bus);
+    if (this.env.nodes.wetChain) apply(this.env.nodes.wetChain.bus);
   }
 
   _applyHidden() {
     if (!this.env) return;
-    const p = this.env.nodes.hide.gain;
     const now = this.ctx.currentTime;
     this.hiddenSince = this.hidden ? (this.hiddenSince ?? now) : null;
-    try {
-      p.cancelScheduledValues(now);
-      p.setTargetAtTime(this.hidden ? 0 : 1, now, this.hidden ? 0.25 : 0.5);
-    } catch {
-      p.value = this.hidden ? 0 : 1;
-    }
+    const target = this.hidden ? 0 : 1;
+    const tc = this.hidden ? 0.25 : 0.5;
+    const apply = (node) => {
+      if (!node) return;
+      const p = node.gain;
+      try {
+        p.cancelScheduledValues(now);
+        p.setTargetAtTime(target, now, tc);
+      } catch {
+        p.value = target;
+      }
+    };
+    apply(this.env.nodes.hide);
+    if (this.env.nodes.wetChain) apply(this.env.nodes.wetChain.hide);
   }
 
   /**
@@ -425,17 +458,22 @@ export class MusicEngine {
   /** Lower the music by `depth` (0..1) for about `seconds`, then bring it back. */
   duck(depth = 0.5, seconds = 2) {
     if (!this.env || !(depth > 0)) return;
-    const p = this.env.nodes.duck.gain;
     const now = this.ctx.currentTime;
     const floor = Math.max(0.05, 1 - Math.min(1, depth));
-    try {
-      p.cancelScheduledValues(now);
-      p.setValueAtTime(p.value, now);
-      p.setTargetAtTime(floor, now, 0.05);
-      p.setTargetAtTime(1, now + Math.max(0.2, seconds * 0.6), Math.max(0.15, seconds * 0.25));
-    } catch {
-      p.value = 1;
-    }
+    const apply = (node) => {
+      if (!node) return;
+      const p = node.gain;
+      try {
+        p.cancelScheduledValues(now);
+        p.setValueAtTime(p.value, now);
+        p.setTargetAtTime(floor, now, 0.05);
+        p.setTargetAtTime(1, now + Math.max(0.2, seconds * 0.6), Math.max(0.15, seconds * 0.25));
+      } catch {
+        p.value = 1;
+      }
+    };
+    apply(this.env.nodes.duck);
+    if (this.env.nodes.wetChain) apply(this.env.nodes.wetChain.duck);
   }
 
   /**
@@ -448,16 +486,21 @@ export class MusicEngine {
     if (!Number.isFinite(gain)) return;
     this.stageGain = Math.min(4, Math.max(0, gain));
     if (!this.env) return;
-    const p = this.env.nodes.stage.gain;
     const now = this.ctx.currentTime;
-    const from = p.value; // read before the cancel: a running ease is dropped by it
-    try {
-      p.cancelScheduledValues(now);
-      p.setValueAtTime(from, now);
-      p.setTargetAtTime(this.stageGain, now + Math.max(0, delay || 0), Math.max(0.005, tc || 0));
-    } catch {
-      p.value = this.stageGain;
-    }
+    const apply = (node) => {
+      if (!node) return;
+      const p = node.gain;
+      const from = p.value; // read before the cancel: a running ease is dropped by it
+      try {
+        p.cancelScheduledValues(now);
+        p.setValueAtTime(from, now);
+        p.setTargetAtTime(this.stageGain, now + Math.max(0, delay || 0), Math.max(0.005, tc || 0));
+      } catch {
+        p.value = this.stageGain;
+      }
+    };
+    apply(this.env.nodes.stage);
+    if (this.env.nodes.wetChain) apply(this.env.nodes.wetChain.stage);
   }
 
   /** Whether the sound effects in DUCKS make the music step back (they do, except under the intro film, which mixes its own sounds). */

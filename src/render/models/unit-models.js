@@ -108,10 +108,11 @@ float unitNoise( vec3 x ) {
 // metal catches the light unevenly instead of reading as flat plastic. (A
 // derivative bump was tried: at unit size it shows the 2x2 pixel quads.)
 const UNIT_DETAIL = `
-float unitWear = unitNoise( vUnitP * 7.0 );
+float unitWear = 0.5;
 float unitGrain = 0.5;
 float unitDetailK = 1.0 - saturate( vUnitFx.x * 3.0 );
-{
+if ( uLite < 0.5 ) {
+  unitWear = unitNoise( vUnitP * 7.0 );
   // each octave fades to its mean once a noise cell gets near pixel size
   vec3 unitQ = vUnitP * 22.0;
   float unitFw = length( fwidth( unitQ ) );

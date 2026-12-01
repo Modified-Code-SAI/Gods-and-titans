@@ -17,7 +17,7 @@ import * as houses from '../data/houses.js';
 import * as score from '../data/score.js';
 import { packGraph, unpackGraph, staticTable } from '../sim/save-graph.js';
 import { World } from '../sim/world.js';
-import { generateMap, mapOptions } from '../sim/mapgen.js';
+import { generateMap, mapOptions, mapHash } from '../sim/mapgen.js';
 import { MapState } from '../sim/map-state.js';
 import { PathService, Pathfinder } from '../sim/pathfinding.js';
 import { SpatialHash } from '../sim/spatial.js';
@@ -28,6 +28,8 @@ import { GAME_VERSION } from '../config.js';
 
 /** Bumped when a save's layout changes in a way older saves cannot follow. */
 export const SAVE_FORMAT = 1;
+/** Schema version validated on load alongside SAVE_FORMAT and mapHash. */
+export const SAVE_SCHEMA_VERSION = 1;
 
 // The pathfinder's scratch buffers (a few hundred KB on a big map) hold nothing between searches.
 const PATHFINDER_SCRATCH = ['g', 'parent', 'openGen', 'closedGen', 'goalGen', 'heapIdx', 'heapF'];
@@ -83,7 +85,9 @@ export function packMatch(world, ais, extra = {}) {
   const graph = packGraph(root, { classes: CLASSES, statics: matchStatics(world.mapData) });
   return {
     format: SAVE_FORMAT,
+    schemaVersion: SAVE_SCHEMA_VERSION,
     version: GAME_VERSION,
+    mapHash: mapHash(world.mapData),
     setup: world.setup,
     tick: world.tickCount,
     graph,
@@ -93,8 +97,16 @@ export function packMatch(world, ais, extra = {}) {
 
 /** Rebuild a match from packMatch's data: { world, ais (Map index -> { ai, tick }), extra }. */
 export function unpackMatch(save) {
-  if (!save || save.format !== SAVE_FORMAT || !save.setup || !save.graph) throw new Error('This saved game is from another version of the game and cannot be loaded.');
+  if (!save || save.format !== SAVE_FORMAT || !save.setup || !save.graph) {
+    throw new Error('This saved game is from another version of the game and cannot be loaded.');
+  }
+  if (save.schemaVersion !== undefined && save.schemaVersion !== SAVE_SCHEMA_VERSION) {
+    throw new Error('This saved game is from another version of the game and cannot be loaded.');
+  }
   const mapData = generateMap(mapOptions(save.setup));
+  if (save.mapHash && mapHash(mapData) !== save.mapHash) {
+    throw new Error('This saved game\'s map no longer matches this version of the game and cannot be loaded.');
+  }
   const root = unpackGraph(save.graph, { classes: CLASSES, statics: matchStatics(mapData) });
   const world = root.world;
   if (!(world instanceof World)) throw new Error('This saved game is damaged.');

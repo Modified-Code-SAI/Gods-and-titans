@@ -106,7 +106,7 @@ class AmbienceEngine {
     out.gain.value = 1;
     out.connect(shared.master);
     this.out = out;
-    const loop = (type, f, q) => {
+    const loop = (type, f, q, dest = out, connectNow = true) => {
       const src = ctx.createBufferSource();
       src.buffer = shared.noise;
       src.loop = true;
@@ -118,20 +118,18 @@ class AmbienceEngine {
       g.gain.value = 0;
       src.connect(fl);
       fl.connect(g);
-      g.connect(out);
+      if (connectNow) g.connect(dest);
       src.start(ctx.currentTime, this.random() * 1.5);
-      return { src, fl, g };
+      return { src, fl, g, dest, connected: connectNow, idleAt: connectNow ? null : ctx.currentTime };
     };
     // wind: a low band of noise whose pitch and level drift in gusts; a thin whistle above it
     const wind = loop('bandpass', 380, 0.7);
     const whistle = loop('bandpass', 1500, 6);
-    // the shore: dull noise that the waves swell and draw back
-    const shore = loop('lowpass', 520, 0.6);
+    // the shore: dull noise that the waves swell and draw back (connected only when shore > 0.01)
     const wash = ctx.createGain(); // the waves' envelope, under the layer's level
     wash.gain.value = 0.25;
-    shore.g.disconnect();
-    shore.g.connect(wash);
     wash.connect(out);
+    const shore = loop('lowpass', 520, 0.6, wash, false);
     // birds and crickets are one-shots scheduled in update(); their buses carry the layer level
     const bus = () => {
       const g = ctx.createGain();
@@ -140,8 +138,8 @@ class AmbienceEngine {
       return g;
     };
     // rain: a broad hiss and a soft roar under it; drops patter on the rain bus (update)
-    const hiss = loop('bandpass', 2800, 0.45);
-    const roar = loop('lowpass', 650, 0.5);
+    const hiss = loop('bandpass', 2800, 0.45, out, false);
+    const roar = loop('lowpass', 650, 0.5, out, false);
     this.layers = { wind, whistle, shore, wash, hiss, roar, birds: bus(), insects: bus(), rain: bus() };
     const t = ctx.currentTime;
     this.nextBird = t + 1.5;
@@ -150,6 +148,28 @@ class AmbienceEngine {
     this.nextGust = t;
     this.nextDrop = t;
     return this;
+  }
+
+  _syncLoop(l, active, t) {
+    if (active) {
+      l.idleAt = null;
+      if (!l.connected) {
+        l.g.connect(l.dest);
+        l.connected = true;
+      }
+      return;
+    }
+    if (!l.connected) return;
+    if (l.idleAt === null) l.idleAt = t;
+    // Wait until the exponential glide to 0 has settled before disconnecting so there is no click.
+    if (t - l.idleAt >= GLIDE * 3.5) {
+      try {
+        l.g.disconnect();
+      } catch {
+        // already disconnected
+      }
+      l.connected = false;
+    }
   }
 
   /**
@@ -165,10 +185,15 @@ class AmbienceEngine {
     const set = (param, v) => param.setTargetAtTime(Math.max(0, v), t, GLIDE);
     set(L.wind.g.gain, mix.wind * AMBIENCE_LEVEL.wind);
     set(L.whistle.g.gain, mix.wind * AMBIENCE_LEVEL.wind * 0.12);
+    const shoreOn = (mix.shore || 0) >= 0.01;
+    this._syncLoop(L.shore, shoreOn, t);
     set(L.shore.g.gain, mix.shore * AMBIENCE_LEVEL.shore);
     set(L.birds.gain, mix.birds * AMBIENCE_LEVEL.birds);
     set(L.insects.gain, mix.insects * AMBIENCE_LEVEL.insects);
     const rain = mix.rain || 0;
+    const rainOn = rain >= 0.01;
+    this._syncLoop(L.hiss, rainOn, t);
+    this._syncLoop(L.roar, rainOn, t);
     set(L.hiss.g.gain, rain * AMBIENCE_LEVEL.rain);
     set(L.roar.g.gain, rain * AMBIENCE_LEVEL.rain * 0.7);
     set(L.rain.gain, rain * AMBIENCE_LEVEL.rain * 1.6);

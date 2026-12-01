@@ -63,7 +63,7 @@ export const MAX_CLIENT_BUFFER_BYTES = 128 * 1024;
 // Host migration (DESIGN 7): the host sends its heir the whole game this often (the first one sooner),
 // so a host who leaves costs the others at most that much play. The new host waits for the players a
 // while, paused; the others keep trying to reach the new host's room for HANDOFF_JOIN_MS.
-export const HANDOFF_EVERY_MS = 10000;
+export const HANDOFF_EVERY_MS = 20000;
 export const HANDOFF_FIRST_MS = 2000;
 export const HANDOFF_WAIT_MS = 30000;
 export const HANDOFF_JOIN_MS = 45000;
@@ -77,7 +77,7 @@ export const MAX_CHAT_LENGTH = 200;
 export const MAX_NAME_LENGTH = 20;
 // Untrusted input limits. Messages from a client are small (commands, chat, lobby
 // patches); the host's full snapshots can be a few hundred KB.
-export const MAX_CLIENT_MESSAGE_CHARS = 1 << 20; // 1 MB reassembled, on the host side
+export const MAX_CLIENT_MESSAGE_CHARS = 32 * 1024; // 32 KB reassembled, on the host side
 export const MAX_HOST_MESSAGE_CHARS = 32 << 20; // 32 MB reassembled, on the client side
 export const MAX_CHUNK_CHARS = 64 * 1024; // one chunk frame (we send CHUNK_SIZE)
 export const MAX_FRAME_ERRORS = 100; // malformed frames tolerated per ERROR_WINDOW_MS before closing

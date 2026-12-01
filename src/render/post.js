@@ -23,7 +23,7 @@ import * as THREE from 'three';
 /** Per quality: MSAA samples, bloom chain length, AO taps (0 = off). Low draws without post. */
 export const POST_QUALITY = {
   low: null,
-  medium: { samples: 4, bloomLevels: 5, aoTaps: 0 },
+  medium: { samples: 2, bloomLevels: 5, aoTaps: 0 },
   high: { samples: 4, bloomLevels: 6, aoTaps: 10 },
   ultra: { samples: 4, bloomLevels: 6, aoTaps: 16 },
 };

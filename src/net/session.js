@@ -18,11 +18,14 @@ import {
   RateLimiter, sanitizeChat, sanitizeName, sanitizeReason, normalizeRoomCode, isValidRoomCode,
 } from './protocol.js';
 import { sanitizeCommand, sanitizeMark, isValidSnapshot, sanitizeFelled } from './sanitize.js';
-import { sanitizePlan, sanitizeHandoff, randomProof } from './handoff.js';
+import { sanitizePlan, sanitizeHandoff, randomProof, encodeState, decodeState } from './handoff.js';
 import { Ticker } from './ticker.js';
 
 export const HOST_VIEW_DELAY_MS = 50;
 const END_CLOSE_DELAY_MS = 300;
+const REPLAY_DRAIN_MS = 1500; // max wait for compressed replay buffer to flush over WebRTC on game over
+const RECENT_CHAT_LIMIT = 20;
+const RECENT_MARK_MS = 15000;
 const RESYNC_RETRY_MS = 2000;
 // Per-client limits on the host (token buckets: rate per second, burst). A human
 // sends a few commands per second (a 24-unit cast spree is 24 at once).
@@ -265,6 +268,9 @@ export class HostSession extends SessionBase {
     this.pausesLeft = new Map();
     this.pauseTimer = null;
     this.waiting = new Set();
+    this.recentChat = []; // last RECENT_CHAT_LIMIT lines: { line, teamId } for rejoin & handoff
+    this.recentMarks = []; // active team marks within RECENT_MARK_MS: { from, team, kind, x, y, at }
+    this.replaySending = null;
     if (resumed) {
       this.world.events = [];
       this.world.felled = [];
@@ -480,6 +486,15 @@ export class HostSession extends SessionBase {
     if (typeof conn.setTimeoutMs === 'function') conn.setTimeoutMs(Math.max(REJOIN_GRACE_MS, this.connTimeoutMs));
     if (this.started) this.sendSnapshot(c, this.lastSnap);
     if (this.pause) conn.send(this.pauseMessage());
+    const team = this.teamOf(index);
+    for (const item of this.recentChat) {
+      if (item.teamId === null || item.teamId === team) conn.send({ t: MSG.CHAT, ...item.line });
+    }
+    const cutoff = now() - RECENT_MARK_MS;
+    this.recentMarks = this.recentMarks.filter((m) => m.at >= cutoff);
+    for (const m of this.recentMarks) {
+      if (m.team === team && m.from !== index) conn.send({ t: MSG.MARK, from: m.from, kind: m.kind, x: m.x, y: m.y });
+    }
     const name = this.playerName(index);
     // Everyone else hears it; the player who came back knows (no "<me> has rejoined" on their own screen).
     this.broadcastChat({ from: -1, name: '', text: tookOver ? `${name} has rejoined the game and takes back control from the AI.` : `${name} has rejoined the game.`, system: true }, index);
@@ -674,7 +689,16 @@ export class HostSession extends SessionBase {
       if (this.stopped && !force) return false;
       const cc = this.clients.get(heir);
       if (!cc || !cc.conn.open || !this.plan || this.plan.heir !== heir) return false;
-      cc.conn.send({ t: MSG.HANDOFF, room: h.room, tick, state, tokens: Object.fromEntries(h.tokens), present, pauses, proofs: Object.fromEntries(this.proofs) });
+      const heirTeam = this.teamOf(heir);
+      const chat = this.recentChat
+        .filter((item) => item.teamId === null || item.teamId === heirTeam)
+        .slice(-RECENT_CHAT_LIMIT)
+        .map((item) => item.line);
+      const cutoff = now() - RECENT_MARK_MS;
+      const marks = this.recentMarks
+        .filter((m) => m.at >= cutoff && m.team === heirTeam)
+        .map(({ from, kind, x, y }) => ({ from, kind, x, y }));
+      cc.conn.send({ t: MSG.HANDOFF, room: h.room, tick, state, tokens: Object.fromEntries(h.tokens), present, pauses, proofs: Object.fromEntries(this.proofs), chat, marks });
       h.sent++;
       return true;
     }, (err) => {
@@ -684,6 +708,30 @@ export class HostSession extends SessionBase {
       if (h.busy === done) h.busy = null;
     });
     return done;
+  }
+
+  /** Restore recent chat lines carried over from a host migration backup. */
+  restoreRecentChat(lines) {
+    this.recentChat = [];
+    for (const line of (lines || []).slice(-RECENT_CHAT_LIMIT)) {
+      const teamId = line.team ? this.teamOf(line.from) : null;
+      this.recentChat.push({ line, teamId });
+    }
+  }
+
+  /** Restore active team marks carried over from a host migration backup. */
+  restoreRecentMarks(marks) {
+    const t = now();
+    this.recentMarks = [];
+    for (const m of (marks || []).slice(-16)) {
+      const team = this.teamOf(m.from);
+      if (team !== null) this.recentMarks.push({ from: m.from, team, kind: m.kind, x: m.x, y: m.y, at: t });
+    }
+  }
+
+  _noteChat(line, teamId = null) {
+    this.recentChat.push({ line, teamId });
+    if (this.recentChat.length > RECENT_CHAT_LIMIT) this.recentChat.shift();
   }
 
   /** Can this host hand the game over if it leaves now (someone is there to take it)? */
@@ -745,6 +793,7 @@ export class HostSession extends SessionBase {
 
   /** A chat line for everyone (but the player `except`, when given: a line about that player meant for the others). */
   broadcastChat(line, except = null) {
+    if (except === null) this._noteChat(line, null);
     this.emitChat(line);
     const msg = { t: MSG.CHAT, ...line };
     for (const c of this.clients.values()) if (c.index !== except) c.conn.send(msg);
@@ -760,6 +809,7 @@ export class HostSession extends SessionBase {
     const team = this.teamOf(line.from);
     if (team === null) return;
     const out = { ...line, team: true };
+    this._noteChat(out, team);
     const msg = { t: MSG.CHAT, ...out };
     for (const c of this.clients.values()) {
       if (c.conn.open && this.teamOf(c.index) === team) c.conn.send(msg);
@@ -785,6 +835,11 @@ export class HostSession extends SessionBase {
     }
     const team = this.teamOf(from);
     if (team === null) return;
+    const t = now();
+    const cutoff = t - RECENT_MARK_MS;
+    this.recentMarks = this.recentMarks.filter((m) => m.at >= cutoff);
+    this.recentMarks.push({ from, team, kind: mark.kind, x: mark.x, y: mark.y, at: t });
+    if (this.recentMarks.length > 16) this.recentMarks.shift();
     const msg = { t: MSG.MARK, from, kind: mark.kind, x: mark.x, y: mark.y };
     for (const c of this.clients.values()) {
       if (c.index !== from && c.conn.open && this.teamOf(c.index) === team) c.conn.send(msg);
@@ -975,12 +1030,20 @@ export class HostSession extends SessionBase {
   sendReplay(record) {
     if (this.stopped || this.replaySent || !record || !(this.lastSnap && this.lastSnap.gameOver)) return 0;
     this.replaySent = true;
-    let n = 0;
-    for (const c of this.clients.values()) {
-      c.conn.send({ t: MSG.REPLAY, record });
-      n++;
-    }
-    return n;
+    const targets = [...this.clients.values()].filter((c) => c.conn.open);
+    if (!targets.length) return 0;
+    const sending = encodeState(JSON.stringify(record)).then(
+      (state) => {
+        for (const c of targets) if (c.conn.open) c.conn.send({ t: MSG.REPLAY, state });
+      },
+      () => {
+        for (const c of targets) if (c.conn.open) c.conn.send({ t: MSG.REPLAY, record });
+      },
+    ).finally(() => {
+      if (this.replaySending === sending) this.replaySending = null;
+    });
+    this.replaySending = sending;
+    return targets.length;
   }
 
   /**
@@ -1006,13 +1069,40 @@ export class HostSession extends SessionBase {
     if (this.pauseTimer) clearTimeout(this.pauseTimer);
     this.pauseTimer = null;
     const why = reason || (this.lastSnap && this.lastSnap.gameOver ? 'game-over' : REASONS.HOST_QUIT);
-    for (const c of this.clients.values()) {
+    const pendingReplay = this.replaySending;
+    const closing = [...this.clients.values()];
+    this.clients.clear();
+    const finishClient = (c) => {
       for (const off of c.offs) off();
       if (c.fullTimer) clearTimeout(c.fullTimer);
       c.conn.send(carry ? { t: MSG.END, reason: why, carry: true } : { t: MSG.END, reason: why });
-      setTimeout(() => c.conn.close('end'), END_CLOSE_DELAY_MS);
+      const closeAfterDrain = () => {
+        const deadline = now() + REPLAY_DRAIN_MS;
+        const wait = () => {
+          if (!c.conn.open) return;
+          if ((c.conn.buffered || 0) <= 0 || now() >= deadline) {
+            c.conn.close('end');
+            return;
+          }
+          const t = setTimeout(wait, 50);
+          if (t && typeof t.unref === 'function') t.unref();
+        };
+        const t = setTimeout(wait, END_CLOSE_DELAY_MS);
+        if (t && typeof t.unref === 'function') t.unref();
+      };
+      if (why === 'game-over') closeAfterDrain();
+      else {
+        const t = setTimeout(() => c.conn.close('end'), END_CLOSE_DELAY_MS);
+        if (t && typeof t.unref === 'function') t.unref();
+      }
+    };
+    if (pendingReplay && why === 'game-over') {
+      pendingReplay.finally(() => {
+        for (const c of closing) finishClient(c);
+      });
+    } else {
+      for (const c of closing) finishClient(c);
     }
-    this.clients.clear();
   }
 }
 
@@ -1162,8 +1252,18 @@ export class ClientSession extends SessionBase {
       }
       case MSG.REPLAY: {
         // Once, after the game is over: the host's recording of it (checked by the Game before it is kept).
+        if (!(this.snap && this.snap.gameOver) || this.gotReplay) return this.badMessage('replay');
+        if (msg.state && typeof msg.state === 'object' && !Array.isArray(msg.state)) {
+          this.gotReplay = true;
+          decodeState(msg.state).then((text) => {
+            const rec = JSON.parse(text);
+            if (!rec || typeof rec !== 'object' || Array.isArray(rec)) return this.badMessage('replay');
+            this.emitReplayRecord(rec);
+          }).catch(() => this.badMessage('replay'));
+          break;
+        }
         const rec = msg.record;
-        if (!(this.snap && this.snap.gameOver) || this.gotReplay || !rec || typeof rec !== 'object' || Array.isArray(rec)) return this.badMessage('replay');
+        if (!rec || typeof rec !== 'object' || Array.isArray(rec)) return this.badMessage('replay');
         this.gotReplay = true;
         this.emitReplayRecord(rec);
         break;

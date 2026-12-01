@@ -120,7 +120,7 @@ export function applyWeather(s, w) {
   // the haze closes in: mist most of all
   const close = clamp01(0.75 * mist + 0.3 * wet);
   s.hazeNear += (-22 - s.hazeNear) * close;
-  s.hazeFar += (30 - s.hazeFar) * close;
+  s.hazeFar = Math.max(45, s.hazeFar + (30 - s.hazeFar) * close);
   s.background.copy(s.haze).multiplyScalar(0.06);
   s.saturation *= 1 - 0.3 * over;
   s.contrast *= 1 - 0.1 * over;

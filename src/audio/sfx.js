@@ -478,17 +478,20 @@ export function makeNoiseBuffer(ctx) {
   return buf;
 }
 
-function makeImpulse(ctx, seconds = 2.2, decay = 3) {
+function makeImpulse(ctx, seconds = 2.0, decay = 2.6) {
   const len = Math.floor(ctx.sampleRate * seconds);
-  const buf = ctx.createBuffer(2, len, ctx.sampleRate);
-  for (let c = 0; c < 2; c++) {
-    const d = buf.getChannelData(c);
-    for (let i = 0; i < len; i++) d[i] = (Math.random() * 2 - 1) * Math.pow(1 - i / len, decay);
+  const buf = ctx.createBuffer(1, len, ctx.sampleRate);
+  const d = buf.getChannelData(0);
+  let lp = 0;
+  for (let i = 0; i < len; i++) {
+    const x = i / len;
+    lp += ((Math.random() * 2 - 1) - lp) * (1 - (0.3 + 0.55 * x));
+    d[i] = lp * Math.pow(1 - x, decay) * 1.4;
   }
   return buf;
 }
 
-/** Master chain on a context: voices → master gain → compressor → destination, plus a reverb bus. */
+/** Master chain on a context: voices → master gain → compressor → destination, plus a shared reverb hall. */
 function buildGraph(ctx) {
   const comp = ctx.createDynamicsCompressor();
   comp.threshold.value = -16;
@@ -508,19 +511,31 @@ function buildGraph(ctx) {
   voiceSend.gain.value = 0;
   voice.connect(voiceSend);
   let reverb = null;
+  let hall = null;
+  let reverbMaster = null;
   try {
     const conv = ctx.createConvolver();
+    conv.channelCount = 1; // one mono convolution shared by SFX, voices, and music
+    conv.channelCountMode = 'explicit';
     conv.buffer = makeImpulse(ctx);
+    conv.connect(comp);
+    const sfxIn = ctx.createGain();
     const wet = ctx.createGain();
     wet.gain.value = 0.32;
-    conv.connect(wet);
-    wet.connect(master);
-    voiceSend.connect(conv);
-    reverb = conv;
+    const revLevel = ctx.createGain();
+    sfxIn.connect(wet);
+    wet.connect(revLevel);
+    revLevel.connect(conv);
+    voiceSend.connect(sfxIn);
+    reverb = sfxIn;
+    hall = conv;
+    reverbMaster = revLevel;
   } catch {
     reverb = null;
+    hall = null;
+    reverbMaster = null;
   }
-  return { master, comp, reverb, voice, voiceSend, noise: makeNoiseBuffer(ctx) };
+  return { master, comp, reverb, hall, reverbMaster, voice, voiceSend, noise: makeNoiseBuffer(ctx) };
 }
 
 // The alert, tip and milestone sounds are written in sfx-alerts.js.
@@ -662,21 +677,19 @@ class SfxEngine {
   _applyVolume() {
     if (!this.graph) return;
     const g = this.muted ? 0 : Math.pow(this.volume, 1.5);
-    const p = this.graph.master.gain;
-    try {
-      p.cancelScheduledValues(this.ctx.currentTime);
-      p.setTargetAtTime(g, this.ctx.currentTime, 0.02);
-    } catch {
-      p.value = g;
-    }
-    const vg = Math.pow(this.voiceVolume, 1.5);
-    const vp = this.graph.voice.gain;
-    try {
-      vp.cancelScheduledValues(this.ctx.currentTime);
-      vp.setTargetAtTime(vg, this.ctx.currentTime, 0.02);
-    } catch {
-      vp.value = vg;
-    }
+    const apply = (node, v) => {
+      if (!node) return;
+      const p = node.gain;
+      try {
+        p.cancelScheduledValues(this.ctx.currentTime);
+        p.setTargetAtTime(v, this.ctx.currentTime, 0.02);
+      } catch {
+        p.value = v;
+      }
+    };
+    apply(this.graph.master, g);
+    apply(this.graph.reverbMaster, g);
+    apply(this.graph.voice, Math.pow(this.voiceVolume, 1.5));
   }
 
   /**
@@ -685,7 +698,7 @@ class SfxEngine {
    */
   get shared() {
     const g = this.graph;
-    return this.ctx && g ? { ctx: this.ctx, out: g.comp, master: g.master, reverb: g.reverb, voice: g.voice, voiceReverb: g.reverb ? g.voiceSend : null, noise: g.noise } : null;
+    return this.ctx && g ? { ctx: this.ctx, out: g.comp, master: g.master, reverb: g.reverb, hall: g.hall, voice: g.voice, voiceReverb: g.reverb ? g.voiceSend : null, noise: g.noise } : null;
   }
 
   /** Call cb(name, gain) each time a sound starts. Returns an unsubscribe function. */

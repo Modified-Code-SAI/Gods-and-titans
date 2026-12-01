@@ -54,8 +54,8 @@ export function difficultyNote(state, { online, suggested }) {
   return (state?.slots || []).some((s) => s && s.kind === 'ai' && s.difficulty === 'easy') ? EASY_SUGGESTED_NOTE : '';
 }
 
-/** Network params carried over into invite links (so test servers / TURN keep working). */
-const NET_PARAMS = ['transport', 'net', 'peerHost', 'peerPort', 'peerPath', 'peerSecure', 'turn', 'turnUser', 'turnPass', 'relay'];
+/** Network params carried over into invite links (never turnPass credentials). */
+const NET_PARAMS = ['transport', 'net', 'peerHost', 'peerPort', 'peerPath', 'peerSecure', 'turn', 'turnUser', 'relay'];
 
 /** Clean a typed or pasted room code (also accepts an invite link). '' when nothing usable. */
 /** With no network (DESIGN 11 "Offline"): what the online buttons say instead of trying for a minute. */

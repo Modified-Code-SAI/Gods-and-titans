@@ -10,9 +10,12 @@ import { HOST_VIEW_DELAY_MS } from '../net/session.js';
 import { Ticker } from '../net/ticker.js';
 import { ViewState } from './view-state.js';
 import { worldChecksum } from './replay.js';
+import { packMatch, unpackMatch } from './save-game.js';
 import { TICK_RATE } from '../config.js';
 
 export const REPLAY_SPEEDS = [0.5, 1, 2, 4, 8];
+export const KEYFRAME_INTERVAL = 3000; // 150 s at 20 ticks/s: in-memory keyframes for fast backward seeks
+export const MAX_KEYFRAMES = 20;
 const SEEK_SLICE_MS = 24; // run ticks of a jump for this long, then let the page breathe
 
 const now = () => (typeof performance !== 'undefined' ? performance.now() : Date.now());
@@ -58,30 +61,46 @@ export class ReplaySession {
    * @param {number} [o.speed] one of REPLAY_SPEEDS
    * @param {boolean} [o.autoTick] run the ticker on start() (tests step with step())
    * @param {boolean} [o.useWorker] allow the background-proof worker metronome
+   * @param {Array<object>} [o.keyframes] in-memory keyframes carried from a previous session
+   * @param {number} [o.keyframeInterval] ticks between captured keyframes (0 disables)
    */
-  constructor({ record, createWorld, startAt = 0, viewer = -1, speed = 1, autoTick = true, useWorker = true, viewDelayMs = HOST_VIEW_DELAY_MS }) {
+  constructor({
+    record, createWorld, startAt = 0, viewer = -1, speed = 1, autoTick = true, useWorker = true,
+    viewDelayMs = HOST_VIEW_DELAY_MS, keyframes = null, keyframeInterval = KEYFRAME_INTERVAL,
+  }) {
     if (!record || !record.setup) throw new Error('ReplaySession needs a replay record.');
     this.record = record;
     this.setup = record.setup;
+    this.createWorldFn = createWorld;
     this.isHost = true;
     this.isReplay = true;
     this.autoTick = autoTick;
-    this.world = createWorld(this.setup);
-    this.mapData = this.world.mapData;
     this.length = record.ticks;
+    this.keyframeInterval = Number.isFinite(keyframeInterval) && keyframeInterval >= 0 ? Math.floor(keyframeInterval) : KEYFRAME_INTERVAL;
+    this.keyframes = Array.isArray(keyframes) ? keyframes.slice() : [];
+    this.pendingStart = Math.max(0, Math.min(this.length, Math.floor(startAt) || 0));
+    this.pendingViewer = viewer;
+    this.cmdAt = 0;
+    this.chatAt = 0;
+    this.sumAt = 0;
+    this.checked = 0; // checksums that matched
+    this.chatLog = [];
+    this.restoredFromKeyframe = null;
+    const kf = this.pendingStart > 0 ? this.nearestKeyframe(this.pendingStart) : null;
+    if (kf && this.applyKeyframe(kf)) {
+      this.restoredFromKeyframe = kf.tick;
+    } else {
+      this.world = createWorld(this.setup);
+    }
+    this.mapData = this.world.mapData;
     this.speed = REPLAY_SPEEDS.includes(speed) ? speed : 1;
     this.clock = new PlaybackClock(this.speed);
     this.viewState = new ViewState({ setup: this.setup, mapData: this.mapData, myIndex: -1, interpDelayMs: viewDelayMs, clock: () => this.clock.now() });
     this.myIndex = -1;
-    this.chatLog = [];
     this.chatCbs = new Set();
     this.endCbs = new Set();
     this.changeCbs = new Set();
-    this.cmdAt = 0;
-    this.chatAt = 0;
-    this.sumAt = 0;
     this.drift = null; // the first tick at which this build's game parted from the recorded one
-    this.checked = 0; // checksums that matched
     this.started = false;
     this.stopped = false;
     this.ended = false; // the last recorded tick has played
@@ -92,9 +111,7 @@ export class ReplaySession {
     this.errors = 0;
     this.ticker = new Ticker({ onTick: () => this.tickOnce(), onBatch: () => this.afterTicks(), rate: TICK_RATE, maxCatchUp: this.catchUp(), useWorker });
     this.ticker.setSpeed(this.speed);
-    this.pendingStart = Math.max(0, Math.min(this.length, Math.floor(startAt) || 0));
-    this.pendingViewer = viewer;
-    this.takeSnapshot();
+    this.takeSnapshot(this.restoredFromKeyframe ? { felledAll: this.world.felledAll } : null);
   }
 
   /** The tick the replay has reached. */
@@ -155,7 +172,7 @@ export class ReplaySession {
     if (this.started || this.stopped) return;
     this.started = true;
     if (this.pendingViewer !== -1) this.setViewer(this.pendingViewer);
-    if (this.pendingStart > 0) this.seek(this.pendingStart);
+    if (this.pendingStart > this.world.tickCount) this.seek(this.pendingStart);
     else this.sync();
   }
 
@@ -235,6 +252,54 @@ export class ReplaySession {
     if (this.onRestart) this.onRestart(0);
   }
 
+  /** Find the latest keyframe at or before `target`, or null. */
+  nearestKeyframe(target) {
+    let best = null;
+    for (const kf of this.keyframes) {
+      if (kf && kf.tick <= target && (!best || kf.tick > best.tick)) best = kf;
+    }
+    return best;
+  }
+
+  /** Restore the world and cursors from a keyframe; returns true on success. */
+  applyKeyframe(kf) {
+    if (!kf || !kf.save) return false;
+    try {
+      const { world } = unpackMatch(kf.save);
+      this.world = world;
+      this.cmdAt = kf.cmdAt || 0;
+      this.chatAt = kf.chatAt || 0;
+      this.sumAt = kf.sumAt || 0;
+      this.checked = kf.checked || 0;
+      this.chatLog = [];
+      const lines = this.record.chat || [];
+      for (let i = 0; i < this.chatAt && i < lines.length; i++) {
+        const [, from, text, voice, system, team] = lines[i];
+        const line = { from, name: system ? '' : this.playerName(from), text, system: !!system, voice: !!voice };
+        if (team && !system) line.team = true;
+        this.chatLog.push(line);
+        if (this.chatLog.length > 100) this.chatLog.shift();
+      }
+      return true;
+    } catch {
+      return false;
+    }
+  }
+
+  /** Capture an in-memory keyframe at the current tick (bounded by MAX_KEYFRAMES). */
+  captureKeyframe() {
+    const w = this.world;
+    if (!w || !this.keyframeInterval || this.keyframes.some((k) => k.tick === w.tickCount)) return;
+    try {
+      const save = packMatch(w, null);
+      this.keyframes.push({ tick: w.tickCount, save, cmdAt: this.cmdAt, chatAt: this.chatAt, sumAt: this.sumAt, checked: this.checked });
+      this.keyframes.sort((a, b) => a.tick - b.tick);
+      while (this.keyframes.length > MAX_KEYFRAMES) this.keyframes.shift();
+    } catch {
+      // ignore keyframe pack errors; replay still works from tick 0
+    }
+  }
+
   tickOnce() {
     const w = this.world;
     if (w.tickCount >= this.length) {
@@ -256,6 +321,9 @@ export class ReplaySession {
       this.report(err);
     }
     this.check();
+    if (this.keyframeInterval > 0 && w.tickCount > 0 && w.tickCount % this.keyframeInterval === 0) {
+      this.captureKeyframe();
+    }
     this.ticksSinceSnap++;
     if (w.tickCount >= this.length) this.finish();
   }
@@ -330,12 +398,37 @@ export class ReplaySession {
   }
 
   /**
-   * Jump to a tick at or after the current one (the Game starts a new session for one before it).
-   * The ticks run in slices; the view gets one full snapshot at the end.
+   * Jump to a target tick. Seeking forward runs in slices; seeking backward restores the nearest
+   * prior in-memory keyframe (or tick 0) and steps forward from there.
    */
   seek(target) {
     if (this.stopped) return;
-    const to = Math.max(this.world.tickCount, Math.min(this.length, Math.floor(target)));
+    const raw = Math.max(0, Math.min(this.length, Math.floor(target)));
+    if (raw < this.world.tickCount) {
+      if (this.seeking && this.seeking.timer) clearTimeout(this.seeking.timer);
+      this.seeking = null;
+      this.ended = false;
+      this.drift = null;
+      const kf = this.nearestKeyframe(raw);
+      if (kf && this.applyKeyframe(kf)) {
+        this.restoredFromKeyframe = kf.tick;
+      } else {
+        this.world = this.createWorldFn(this.setup);
+        this.cmdAt = 0;
+        this.chatAt = 0;
+        this.sumAt = 0;
+        this.checked = 0;
+        this.chatLog = [];
+        this.restoredFromKeyframe = null;
+      }
+      if (raw <= this.world.tickCount) {
+        this.viewState.resetClock();
+        this.takeSnapshot({ felledAll: this.world.felledAll });
+        this.sync();
+        return;
+      }
+    }
+    const to = Math.max(this.world.tickCount, raw);
     if (this.seeking) {
       this.seeking.target = Math.max(this.seeking.target, to);
       return;

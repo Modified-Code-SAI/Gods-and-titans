@@ -151,33 +151,38 @@ test('loopback rooms: host endpoint accepts joins by room code; unknown codes ar
 
 test('local transport (BroadcastChannel) works between endpoints in one process', async () => {
   const ep = await hostRoom({ transport: 'local' });
-  const server = [];
-  ep.onConnection((c) => {
-    server.push(c);
-    c.onMessage((m) => c.send({ t: 'echo', n: m.n, big: m.big }));
-  });
-  const c1 = await joinRoom({ transport: 'local', roomCode: ep.roomCode });
-  const c2 = await joinRoom({ transport: 'local', roomCode: ep.roomCode });
-  const g1 = [];
-  const g2 = [];
-  c1.onMessage((m) => g1.push(m));
-  c2.onMessage((m) => g2.push(m));
-  const big = 'z'.repeat(70000);
-  c1.send({ t: 'x', n: 1, big });
-  c2.send({ t: 'x', n: 2 });
-  await waitFor(() => g1.length === 1 && g2.length === 1);
-  assert.equal(g1[0].n, 1);
-  assert.equal(g1[0].big.length, 70000);
-  assert.equal(g2[0].n, 2);
-  assert.equal(server.length, 2);
-  // A second host cannot take the same code.
-  await assert.rejects(hostRoom({ transport: 'local', roomCode: ep.roomCode }), /already hosted/);
-  await assert.rejects(joinRoom({ transport: 'local', roomCode: 'QQQQQ', timeoutMs: 200 }), /not found/);
-  let closed = 0;
-  c1.onClose(() => closed++);
-  c2.onClose(() => closed++);
-  ep.close();
-  await waitFor(() => closed === 2);
+  try {
+    const server = [];
+    const hostBig = 'z'.repeat(70000);
+    ep.onConnection((c) => {
+      server.push(c);
+      c.onMessage((m) => c.send({ t: 'echo', n: m.n, big: m.big ? hostBig : undefined }));
+    });
+    const c1 = await joinRoom({ transport: 'local', roomCode: ep.roomCode });
+    const c2 = await joinRoom({ transport: 'local', roomCode: ep.roomCode });
+    const g1 = [];
+    const g2 = [];
+    c1.onMessage((m) => g1.push(m));
+    c2.onMessage((m) => g2.push(m));
+    const clientBig = 'z'.repeat(24000); // chunked (> CHUNK_SIZE) within MAX_CLIENT_MESSAGE_CHARS (32 KB)
+    c1.send({ t: 'x', n: 1, big: clientBig });
+    c2.send({ t: 'x', n: 2 });
+    await waitFor(() => g1.length === 1 && g2.length === 1);
+    assert.equal(g1[0].n, 1);
+    assert.equal(g1[0].big.length, 70000);
+    assert.equal(g2[0].n, 2);
+    assert.equal(server.length, 2);
+    // A second host cannot take the same code.
+    await assert.rejects(hostRoom({ transport: 'local', roomCode: ep.roomCode }), /already hosted/);
+    await assert.rejects(joinRoom({ transport: 'local', roomCode: 'QQQQQ', timeoutMs: 200 }), /not found/);
+    let closed = 0;
+    c1.onClose(() => closed++);
+    c2.onClose(() => closed++);
+    ep.close();
+    await waitFor(() => closed === 2);
+  } finally {
+    ep.close();
+  }
 });
 
 test("'none' transport hosts without a room code; joining needs a code", async () => {

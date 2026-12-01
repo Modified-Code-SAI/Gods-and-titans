@@ -57,8 +57,8 @@ const SHADOW_LIFT = 8;
 // while frames are slow); `vfx` is the VFX tier (it has no 'ultra'); `detail` is
 // the building models' detail level (building-core.js Kit: 0 essential forms only).
 const QUALITY = {
-  low: { pixelRatio: 1, shadows: false, shadowSize: 0, shadowRadius: 1, clouds: 0, minScale: 1, vfx: 'low', detail: 0 },
-  medium: { pixelRatio: 1.5, shadows: true, shadowSize: 2048, shadowRadius: 2.2, clouds: 0.3, minScale: 0.6, vfx: 'medium', detail: 1 },
+  low: { pixelRatio: 1, shadows: false, shadowSize: 0, shadowRadius: 1, clouds: 0, minScale: 0.75, vfx: 'low', detail: 0 },
+  medium: { pixelRatio: 1.25, shadows: true, shadowSize: 2048, shadowRadius: 2.2, clouds: 0.3, minScale: 0.6, vfx: 'medium', detail: 1 },
   high: { pixelRatio: 2, shadows: true, shadowSize: 4096, shadowRadius: 2.6, clouds: 0.34, minScale: 0.6, vfx: 'high', detail: 1 },
   ultra: { pixelRatio: 2, shadows: true, shadowSize: 4096, shadowRadius: 3, clouds: 0.34, minScale: 0.7, vfx: 'high', detail: 1 },
 };
@@ -263,6 +263,7 @@ export class GameRenderer {
     const dom = this.ownsWebgl ? this.renderer.domElement : null;
     if (dom && typeof dom.addEventListener === 'function') dom.addEventListener('webglcontextrestored', this.onContextRestored);
     setCloudShadows(Q.clouds);
+    WORLD_UNIFORMS.uLite.value = this.quality === 'low' ? 1 : 0;
     this.updateLook(true);
 
     // Overlays that must keep their exact colors (health bars, selection rings,
@@ -390,7 +391,8 @@ export class GameRenderer {
 
   applyPixelRatio() {
     const dpr = typeof window !== 'undefined' ? window.devicePixelRatio || 1 : 1;
-    this.renderer.setPixelRatio(Math.min(dpr, QUALITY[this.quality].pixelRatio));
+    const scale = !this.post || !this.post.enabled ? (this.renderScale || 1) : 1;
+    this.renderer.setPixelRatio(Math.min(dpr, QUALITY[this.quality].pixelRatio) * scale);
   }
 
   /** Size the post-processing targets to the canvas' drawing buffer. */
@@ -568,41 +570,76 @@ export class GameRenderer {
   }
 
   /**
-   * Build every building (all tiers, plus a construction stage) and unit model
-   * each player can field once, in their colors, and compile their shader
-   * programs now (with the overlays' and the VFX pools'), so the first barracks,
-   * titan, nova or rally flag of a match does not hitch.
+   * Compile essential starting building/unit/overlay shader programs now so the match opens without a
+   * multi-second freeze, then warm remaining late-game buildings and units incrementally across idle frames.
    */
   warmUp() {
-    const group = new THREE.Group();
-    group.name = 'warmup';
-    const models = [];
-    const add = (m, fow) => {
-      models.push(m);
-      group.add(m.root);
-      if (fow) patchFowObject(m.root); // as touchBuilding does (units are not fogged)
-    };
     const players = (this.vs.players && this.vs.players.length ? this.vs.players : this.setup.players) || [];
-    try {
-      players.forEach((p, i) => {
-        if (!p) return;
-        const pantheon = PANTHEONS[p.pantheon] || null;
-        const color = this.colorOf(i);
-        for (const t of Object.keys(BUILDINGS)) {
-          const tiers = t === 'town_center' ? [1, 2, 3] : [1];
-          for (const tier of tiers) add(buildBuildingModel(t, pantheon, color, tier), true);
+    const STARTER_BLD = new Set(['town_center', 'house', 'barracks', 'wooden_wall']);
+    const STARTER_UNIT = new Set(['worshipper', 'warrior', 'archer']);
+    const compileBatch = (jobs, withOverlays = false) => {
+      if (this.disposed) return;
+      const group = new THREE.Group();
+      group.name = 'warmup';
+      const models = [];
+      const add = (m, fow) => {
+        models.push(m);
+        group.add(m.root);
+        if (fow) patchFowObject(m.root); // as touchBuilding does (units are not fogged)
+      };
+      try {
+        for (const job of jobs) job(add, group);
+        this.scene.add(group);
+        if (typeof this.renderer.compile === 'function') {
+          const target = this.post && this.post.enabled ? this.post.sceneTarget() : null;
+          const prevTone = this.renderer.toneMapping;
+          if (target) this.renderer.setRenderTarget(target);
+          else this.renderer.toneMapping = THREE.NeutralToneMapping;
+          this.renderer.compile(this.scene, this.threeCamera);
+          if (target) this.renderer.setRenderTarget(null);
+          if (withOverlays) {
+            this.flags.prewarm();
+            this.placement.prewarm();
+            this.renderer.toneMapping = THREE.NoToneMapping;
+            this.renderer.compile(this.overlayScene, this.threeCamera);
+          }
+          this.renderer.toneMapping = prevTone;
         }
+      } catch (err) {
+        console.error('[render] warm-up failed', err);
+      } finally {
+        group.removeFromParent();
+        for (const m of models) m.dispose();
+      }
+    };
+    const nowJobs = [];
+    const laterJobs = [];
+    players.forEach((p, i) => {
+      if (!p) return;
+      const pantheon = PANTHEONS[p.pantheon] || null;
+      const color = this.colorOf(i);
+      const isMe = i === this.vs.myIndex;
+      for (const t of Object.keys(BUILDINGS)) {
+        const tiers = t === 'town_center' ? [1, 2, 3] : [1];
+        for (const tier of tiers) {
+          const job = (add) => add(buildBuildingModel(t, pantheon, color, tier), true);
+          if (isMe && STARTER_BLD.has(t) && tier === 1) nowJobs.push(job);
+          else laterJobs.push(job);
+        }
+      }
+      nowJobs.push((add) => {
         const site = buildBuildingModel('barracks', pantheon, color, 1);
         site.setProgress(0.5);
         add(site, true);
-        const rel = this.vs.relation ? this.vs.relation(i) : 'enemy';
-        const fades = rel !== 'own' && rel !== 'ally' ? new Set() : null;
-        for (const u of Object.values(UNITS)) {
-          if (!u.visual || (u.pantheon && u.pantheon !== p.pantheon)) continue;
+      });
+      const rel = this.vs.relation ? this.vs.relation(i) : 'enemy';
+      const fades = rel !== 'own' && rel !== 'ally' ? new Set() : null;
+      for (const u of Object.values(UNITS)) {
+        if (!u.visual || (u.pantheon && u.pantheon !== p.pantheon)) continue;
+        const job = (add, group) => {
           const m = buildUnitModel(unitLook(u, p.pantheon), color, { detail: this.detailFor(p.pantheon) });
           add(m);
-          if (!fades) continue;
-          // the see-through variants enemy units use while fading at the vision edge
+          if (!fades) return;
           m.root.traverse((o) => {
             if (!o.isMesh || fades.has(o.material)) return;
             fades.add(o.material);
@@ -612,29 +649,23 @@ export class GameRenderer {
             f.position.copy(o.position);
             group.add(f);
           });
-        }
-      });
-      this.scene.add(group);
-      if (typeof this.renderer.compile === 'function') {
-        // compile for the target the world is drawn into (linear HDR) or the canvas (low)
-        const target = this.post && this.post.enabled ? this.post.sceneTarget() : null;
-        const prevTone = this.renderer.toneMapping;
-        if (target) this.renderer.setRenderTarget(target);
-        else this.renderer.toneMapping = THREE.NeutralToneMapping;
-        this.renderer.compile(this.scene, this.threeCamera);
-        if (target) this.renderer.setRenderTarget(null);
-        // the overlays (drawn to the canvas, untoned) make some materials on first use
-        this.flags.prewarm();
-        this.placement.prewarm();
-        this.renderer.toneMapping = THREE.NoToneMapping;
-        this.renderer.compile(this.overlayScene, this.threeCamera);
-        this.renderer.toneMapping = prevTone;
+        };
+        if (isMe && STARTER_UNIT.has(u.id)) nowJobs.push(job);
+        else laterJobs.push(job);
       }
-    } catch (err) {
-      console.error('[render] warm-up failed', err);
-    } finally {
-      group.removeFromParent();
-      for (const m of models) m.dispose();
+    });
+    compileBatch(nowJobs, true);
+    if (laterJobs.length && this.ownsWebgl && typeof setTimeout === 'function') {
+      let at = 0;
+      const BATCH = 6;
+      const next = () => {
+        this.warmUpTimer = 0;
+        if (this.disposed || at >= laterJobs.length) return;
+        compileBatch(laterJobs.slice(at, at + BATCH), false);
+        at += BATCH;
+        if (at < laterJobs.length && !this.disposed) this.warmUpTimer = setTimeout(next, 60);
+      };
+      this.warmUpTimer = setTimeout(next, 120);
     }
   }
 
@@ -747,6 +778,7 @@ export class GameRenderer {
       if (o.material) for (const m of Array.isArray(o.material) ? o.material : [o.material]) m.needsUpdate = true;
     });
     setCloudShadows(Q.clouds);
+    WORLD_UNIFORMS.uLite.value = q === 'low' ? 1 : 0;
     this.terrain.setQuality(q);
     this.weatherLayer.setQuality(q);
     this.forest.setQuality(q);
@@ -760,8 +792,7 @@ export class GameRenderer {
     patchFowObject(this.groundCover.object3d); // meshes built on the first non-low quality
     this.vfx.setQuality(Q.vfx);
     this.refreshBuildingDetail(Q.detail);
-    const cast = this.unitsCastShadows();
-    for (const v of this.units.values()) v.setCastShadow(cast);
+    for (const v of this.units.values()) v.setCastShadow(this.unitsCastShadows(v.def));
     this.refreshUnitDetail();
   }
 
@@ -816,17 +847,24 @@ export class GameRenderer {
     pruneBuildingCaches();
   }
 
-  /** Unit meshes cast real shadows on high and ultra; blob shadows ground them everywhere. */
-  unitsCastShadows() {
-    return (this.quality === 'high' || this.quality === 'ultra') && QUALITY[this.quality].shadows;
+  /** Unit meshes cast real shadows for all units on Ultra and for Gods & Titans on High; blob shadows ground mortals everywhere. */
+  unitsCastShadows(def = null) {
+    if (!QUALITY[this.quality].shadows) return false;
+    if (this.quality === 'ultra') return true;
+    if (this.quality === 'high') return !def || def.class === 'god' || def.class === 'titan';
+    return false;
   }
 
-  /** Scene resolution relative to the canvas (adaptive resolution; post-processed qualities only). */
+  /** Scene resolution relative to the canvas (adaptive resolution on post-processed and Low qualities). */
   setRenderScale(s) {
     const Q = QUALITY[this.quality];
     s = clamp(s, Q.minScale, 1);
     this.renderScale = s;
-    if (this.post) this.post.setRenderScale(s);
+    if (this.post && this.post.enabled) this.post.setRenderScale(s);
+    else if (this.viewW && this.viewH) {
+      this.applyPixelRatio();
+      this.renderer.setSize(this.viewW, this.viewH, !!(this.canvas && this.canvas.style));
+    }
   }
 
   /** Start adaptive resolution afresh (new quality: frame times measured before no longer apply). */
@@ -849,7 +887,8 @@ export class GameRenderer {
   adaptResolution(t) {
     const last = this.lastRenderAt;
     this.lastRenderAt = t;
-    if (!last || !this.post || !this.post.enabled) return;
+    const Q = QUALITY[this.quality];
+    if (!last || ((!this.post || !this.post.enabled) && Q.minScale >= 1)) return;
     const ms = t - last;
     if (!(ms > 0) || ms > 250) return; // tab was hidden, paused, or a long stall
     // The display's frame period: vsync holds frames at it however idle the GPU is.
@@ -865,7 +904,6 @@ export class GameRenderer {
       this.scaleHold--;
       return;
     }
-    const Q = QUALITY[this.quality];
     if (this.frameMs > slowMs && this.renderScale > Q.minScale + 0.01) {
       // undoing a step up made shortly before: wait longer before the next one
       this.upWaitNext = n - this.upAt < 1800 ? Math.min(this.upWaitNext * 2, SCALE_UP_WAIT_MAX) : SCALE_UP_WAIT;
@@ -1669,13 +1707,15 @@ export class GameRenderer {
     let model;
     try {
       const pantheon = this.pantheonOf(e.o);
-      model = buildUnitModel(unitLook(def, pantheon), this.colorOf(e.o), { detail: this.detailFor(pantheon) });
+      const isHero = def.class === 'god' || def.class === 'titan';
+      const detail = this.unitDetailMode === 'auto' && !isHero && this.camera && this.camera.distance >= 34 ? 'base' : this.detailFor(pantheon);
+      model = buildUnitModel(unitLook(def, pantheon), this.colorOf(e.o), { detail });
     } catch (err) {
       console.error('[render] unit model failed', e.t, err);
       return null;
     }
     const v = new UnitView(e, def, model, this.vs.relation(e.o));
-    v.setCastShadow(this.unitsCastShadows());
+    v.setCastShadow(this.unitsCastShadows(def));
     this.entityRoot.add(model.root);
     this.units.set(e.id, v);
     return v;
@@ -2621,6 +2661,8 @@ export class GameRenderer {
     this.portrait = null;
     if (this.sizeTimer) clearTimeout(this.sizeTimer);
     this.sizeTimer = 0;
+    if (this.warmUpTimer) clearTimeout(this.warmUpTimer);
+    this.warmUpTimer = 0;
     for (const off of this.unsub) off();
     this.unsub = [];
     for (const v of this.units.values()) v.dispose();

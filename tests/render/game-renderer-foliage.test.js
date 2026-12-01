@@ -78,16 +78,19 @@ function unfogged(r) {
 }
 
 test('switching the quality tier keeps the fog of war on the swapped foliage materials', () => {
-  const r = makeRenderer('medium');
-  const puffs = (q) => r.forest.object3d.children.filter((m) => m.name === 'forest-broadleaf').map((m) => m.material);
-  assert.deepEqual(unfogged(r), [], 'medium at the start');
+  const r = makeRenderer('high');
+  const puffs = () => r.forest.object3d.children.filter((m) => m.name === 'forest-broadleaf').map((m) => m.material);
+  assert.deepEqual(unfogged(r), [], 'high at the start');
+  const high = puffs()[0];
+  r.setQuality('medium');
   const medium = puffs()[0];
+  assert.notEqual(medium, high, 'medium draws puffs with the flat material (no gl_FragDepth)');
+  assert.deepEqual(unfogged(r), [], 'after switching to medium');
   r.setQuality('low');
-  const low = puffs()[0];
-  assert.notEqual(low, medium, 'low draws the puffs with their own material');
+  assert.equal(puffs()[0], medium, 'low shares the flat puff material');
   assert.deepEqual(unfogged(r), [], 'after switching to low');
   r.setQuality('high');
-  assert.equal(puffs()[0], medium, 'back to the first puff material');
+  assert.equal(puffs()[0], high, 'back to the sphere-depth puff material on high');
   assert.deepEqual(unfogged(r), [], 'after switching back up');
   r.dispose();
 });

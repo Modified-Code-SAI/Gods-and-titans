@@ -122,6 +122,7 @@ export const WORLD_UNIFORMS = {
   uNight: { value: INITIAL.night },
   uLamp: { value: INITIAL.lamp },
   uShaft: { value: INITIAL.shaft },
+  uLite: { value: 0 },
   uLampSpot: { value: Array.from({ length: LAMP_SPOTS }, () => new THREE.Vector4(0, 0, 0, 0)) },
 };
 
@@ -195,10 +196,12 @@ uniform vec3 uRimColor;
 uniform float uLamp;
 uniform float uNight;
 uniform float uShaft;
+uniform float uLite;
 uniform vec4 uLampSpot[ ${LAMP_SPOTS} ];
 // Warm light from the lit windows and lanterns of the buildings round about (irradiance):
 // a soft pool around each lamp, brighter on what faces it.
 vec3 lampLight( vec3 wp, vec3 n ) {
+  if ( uLamp <= 0.001 || uLite > 0.5 ) return vec3( 0.0 );
   vec3 acc = vec3( 0.0 );
   for ( int i = 0; i < ${LAMP_SPOTS}; i++ ) {
     vec4 s = uLampSpot[ i ];
