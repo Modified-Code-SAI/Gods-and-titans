@@ -677,12 +677,19 @@ function refusePeerConnection(dc) {
 }
 
 function wrapDataConnection(dc) {
+  let iceRestarted = false;
+  let iceTimer = null;
+  const clearIceTimer = () => {
+    if (iceTimer) clearTimeout(iceTimer);
+    iceTimer = null;
+  };
   const conn = new FramedConn({
     id: dc.peer,
     transport: 'peer',
     rawSend: (f) => dc.send(f),
     bufferedFn: () => (dc.dataChannel ? dc.dataChannel.bufferedAmount : 0),
     rawClose: () => {
+      clearIceTimer();
       try {
         dc.close();
       } catch {
@@ -691,14 +698,45 @@ function wrapDataConnection(dc) {
     },
   });
   dc.on('data', (d) => conn._receive(typeof d === 'string' ? d : String(d)));
-  dc.on('close', () => conn._closed('disconnected'));
+  dc.on('close', () => {
+    clearIceTimer();
+    conn._closed('disconnected');
+  });
   dc.on('error', (err) => {
+    clearIceTimer();
     console.warn('[net] data connection error', err);
     conn._closed('error');
   });
-  // 'disconnected' may recover by itself; 'failed' / 'closed' will not.
+  // 'disconnected' may recover by itself; on 'failed' try one ICE restart before tearing down.
   dc.on('iceStateChanged', (state) => {
-    if (state === 'failed' || state === 'closed') conn._closed('disconnected');
+    if (state === 'connected' || state === 'completed') {
+      clearIceTimer();
+      iceRestarted = false;
+      return;
+    }
+    if (state === 'failed') {
+      const pc = dc.peerConnection;
+      if (!iceRestarted && pc && typeof pc.restartIce === 'function') {
+        iceRestarted = true;
+        try {
+          pc.restartIce();
+          clearIceTimer();
+          iceTimer = setTimeout(() => {
+            iceTimer = null;
+            if (conn.open) conn._closed('disconnected');
+          }, 4000);
+          if (iceTimer && typeof iceTimer.unref === 'function') iceTimer.unref();
+          return;
+        } catch {
+          // fall through to close
+        }
+      }
+      clearIceTimer();
+      conn._closed('disconnected');
+    } else if (state === 'closed') {
+      clearIceTimer();
+      conn._closed('disconnected');
+    }
   });
   return conn;
 }

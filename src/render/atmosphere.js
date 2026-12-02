@@ -95,10 +95,10 @@ const LOOKS = [
     zenith: '#4a62c0', horizon: '#ffc080', ground: '#5a3a22',
     haze: '#ffcc88', hazeNear: -11, hazeFar: 85,
     exposure: 1.0,
-    bloom: 0.7, bloomThr: 0.3, bloomKnee: 0.5, bloomRad: 1.0,
+    bloom: 0.7, bloomThr: 0.85, bloomKnee: 0.5, bloomRad: 1.0,
     contrast: 1.2, saturation: 1.14,
     shadowTint: [0.8, 0.95, 1.25], highlightTint: [1.06, 1.0, 0.92],
-    vignette: 0.36, glow: 0.22, cloud: 1.1, rim: '#ffc98f', shaft: 0.8, lamp: 0, night: 0,
+    vignette: 0.32, glow: 0.22, cloud: 1.1, rim: '#ffc98f', shaft: 0.8, lamp: 0, night: 0,
   },
   {
     // bright day: the studio look the game started with (a soft white sun, clear sky fill), a touch more vivid
@@ -112,7 +112,7 @@ const LOOKS = [
     bloom: 0.55, bloomThr: 0.92, bloomKnee: 0.45, bloomRad: 0.82,
     contrast: 1.15, saturation: 1.2,
     shadowTint: [0.88, 0.97, 1.14], highlightTint: [1.02, 1.01, 0.97],
-    vignette: 0.34, glow: 0.1, cloud: 1.0, rim: '#a8c4f0', shaft: 0.25, lamp: 0, night: 0,
+    vignette: 0.3, glow: 0.1, cloud: 1.0, rim: '#a8c4f0', shaft: 0.25, lamp: 0, night: 0,
   },
   {
     // late afternoon: richer and redder than the morning
@@ -123,10 +123,10 @@ const LOOKS = [
     zenith: '#4a62c0', horizon: '#ff9a5e', ground: '#5a3820',
     haze: '#ffbe80', hazeNear: -11, hazeFar: 80,
     exposure: 1.02,
-    bloom: 0.7, bloomThr: 0.3, bloomKnee: 0.5, bloomRad: 1.0,
+    bloom: 0.7, bloomThr: 0.85, bloomKnee: 0.5, bloomRad: 1.0,
     contrast: 1.18, saturation: 1.14,
     shadowTint: [0.82, 0.94, 1.22], highlightTint: [1.08, 0.99, 0.9],
-    vignette: 0.38, glow: 0.24, cloud: 1.1, rim: '#ffb87a', shaft: 0.8, lamp: 0.06, night: 0.05,
+    vignette: 0.33, glow: 0.24, cloud: 1.1, rim: '#ffb87a', shaft: 0.8, lamp: 0.06, night: 0.05,
   },
   {
     // dusk: pink light over lilac, long shadows, the lamps come on
@@ -137,10 +137,10 @@ const LOOKS = [
     zenith: '#3d2a96', horizon: '#ff8fb0', ground: '#3e2038',
     haze: '#d8a0d0', hazeNear: -15, hazeFar: 75,
     exposure: 1.2,
-    bloom: 0.9, bloomThr: 0.4, bloomKnee: 0.55, bloomRad: 1.0,
+    bloom: 0.9, bloomThr: 0.85, bloomKnee: 0.55, bloomRad: 1.0,
     contrast: 1.12, saturation: 1.1,
     shadowTint: [0.88, 0.9, 1.15], highlightTint: [1.08, 0.98, 1.0],
-    vignette: 0.42, glow: 0.4, cloud: 0.9, rim: '#ff8cb0', shaft: 0.55, lamp: 0.75, night: 0.4,
+    vignette: 0.34, glow: 0.4, cloud: 0.9, rim: '#ff8cb0', shaft: 0.55, lamp: 0.75, night: 0.4,
   },
   {
     // the blue hour: no direct light at all, just the sky; the key light changes hands here
@@ -151,10 +151,10 @@ const LOOKS = [
     zenith: '#1c1f66', horizon: '#6a58b0', ground: '#1c1636',
     haze: '#8a70c0', hazeNear: -15, hazeFar: 70,
     exposure: 1.2,
-    bloom: 0.95, bloomThr: 0.4, bloomKnee: 0.5, bloomRad: 1.0,
+    bloom: 0.95, bloomThr: 0.85, bloomKnee: 0.5, bloomRad: 1.0,
     contrast: 1.12, saturation: 1.1,
     shadowTint: [0.85, 0.9, 1.22], highlightTint: [1.0, 0.97, 1.1],
-    vignette: 0.55, glow: 0.2, cloud: 0.6, rim: '#9fa4ff', shaft: 0, lamp: 1, night: 0.85,
+    vignette: 0.35, glow: 0.2, cloud: 0.6, rim: '#9fa4ff', shaft: 0, lamp: 1, night: 0.85,
   },
   {
     // moonlit night: cool blue-green, never black; the lamps and fires carry the colour
@@ -165,10 +165,10 @@ const LOOKS = [
     zenith: '#0a1442', horizon: '#1c3a78', ground: '#0c1830',
     haze: '#1a3a70', hazeNear: -15, hazeFar: 65,
     exposure: 1.15,
-    bloom: 1.0, bloomThr: 0.4, bloomKnee: 0.5, bloomRad: 1.0,
+    bloom: 1.0, bloomThr: 0.85, bloomKnee: 0.5, bloomRad: 1.0,
     contrast: 1.22, saturation: 1.0,
     shadowTint: [0.84, 0.95, 1.25], highlightTint: [0.94, 1.04, 1.14],
-    vignette: 0.5, glow: 0.1, cloud: 0.5, rim: '#7fd8ff', shaft: 0, lamp: 1, night: 1,
+    vignette: 0.35, glow: 0.1, cloud: 0.5, rim: '#7fd8ff', shaft: 0, lamp: 1, night: 1,
   },
   {
     // before dawn: the sky again, a first pink at the horizon; the key light passes back to the sun
@@ -179,10 +179,10 @@ const LOOKS = [
     zenith: '#1c2470', horizon: '#8a68b8', ground: '#241c40',
     haze: '#9a78c0', hazeNear: -15, hazeFar: 70,
     exposure: 1.2,
-    bloom: 0.95, bloomThr: 0.4, bloomKnee: 0.5, bloomRad: 1.0,
+    bloom: 0.95, bloomThr: 0.85, bloomKnee: 0.5, bloomRad: 1.0,
     contrast: 1.12, saturation: 1.1,
     shadowTint: [0.86, 0.9, 1.2], highlightTint: [1.02, 0.97, 1.08],
-    vignette: 0.52, glow: 0.25, cloud: 0.6, rim: '#b0a4ff', shaft: 0, lamp: 0.9, night: 0.8,
+    vignette: 0.35, glow: 0.25, cloud: 0.6, rim: '#b0a4ff', shaft: 0, lamp: 0.9, night: 0.8,
   },
   {
     // dawn: peach and rose over violet, long soft shadows
@@ -193,10 +193,10 @@ const LOOKS = [
     zenith: '#5a58c4', horizon: '#ffbc90', ground: '#583a3a',
     haze: '#ffc0a8', hazeNear: -13, hazeFar: 75,
     exposure: 1.15,
-    bloom: 0.7, bloomThr: 0.3, bloomKnee: 0.5, bloomRad: 1.0,
+    bloom: 0.7, bloomThr: 0.85, bloomKnee: 0.5, bloomRad: 1.0,
     contrast: 1.15, saturation: 1.12,
     shadowTint: [0.86, 0.94, 1.2], highlightTint: [1.08, 0.98, 0.94],
-    vignette: 0.4, glow: 0.28, cloud: 0.9, rim: '#ffb0a0', shaft: 0.7, lamp: 0.4, night: 0.25,
+    vignette: 0.34, glow: 0.28, cloud: 0.9, rim: '#ffb0a0', shaft: 0.7, lamp: 0.4, night: 0.25,
   },
 ];
 // the night holds until 03:30 and the day starts over: copies of the looks they repeat

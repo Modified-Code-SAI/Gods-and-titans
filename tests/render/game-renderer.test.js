@@ -260,18 +260,22 @@ test('GameRenderer: events become effects, deaths play out, quality changes live
   vs.fields = [];
   r.syncFields();
   assert.equal(r.fieldShown.size, 0);
-  // quality: unit shadows only on high and ultra
-  let casts = 0;
-  for (const v of r.units.values()) v.model.root.traverse((o) => {
-    if (o.isMesh && o.castShadow) casts++;
-  });
-  assert.ok(casts > 0);
+  // quality: on high only gods/titans cast shadows; on ultra all units do; on medium/low none do
+  const countCasts = () => {
+    let n = 0;
+    for (const v of r.units.values()) v.model.root.traverse((o) => {
+      if (o.isMesh && o.castShadow) n++;
+    });
+    return n;
+  };
+  assert.equal(countCasts(), 0, 'mortals do not cast shadows on high');
+  world.spawnUnit(0, 'greek_zeus', tc.x + 2, tc.y + 3, { silent: true });
+  step(0.2);
+  assert.ok(countCasts() > 0, 'gods cast shadows on high');
+  r.setQuality('ultra');
+  assert.ok(countCasts() > 0, 'all units cast shadows on ultra');
   r.setQuality('low');
-  casts = 0;
-  for (const v of r.units.values()) v.model.root.traverse((o) => {
-    if (o.isMesh && o.castShadow) casts++;
-  });
-  assert.equal(casts, 0);
+  assert.equal(countCasts(), 0);
   assert.equal(r.sun.castShadow, false);
   step(0.1);
   r.dispose();
@@ -358,7 +362,7 @@ test('GameRenderer: resize picks up a new devicePixelRatio (capped by quality); 
   const had = 'window' in globalThis;
   globalThis.window = { devicePixelRatio: 1 };
   try {
-    for (const [quality, cap] of [['low', 1], ['medium', 1.5], ['high', 2], ['ultra', 2]]) {
+    for (const [quality, cap] of [['low', 1], ['medium', 1.25], ['high', 2], ['ultra', 2]]) {
       const { r, webgl } = makeMatch({ quality });
       assert.equal(webgl.pixelRatio, 1);
       assert.equal(webgl.shadowMap.type, THREE.PCFShadowMap, 'PCFSoftShadowMap is gone from three');

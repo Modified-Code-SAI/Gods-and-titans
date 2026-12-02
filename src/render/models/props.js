@@ -861,8 +861,8 @@ function shared() {
 /** Material of a tree variant / decor kind, and whether it sways (needs the swaying shadow material). */
 const TREE_MAT = { pine: 'plantOpen', broadleaf: 'plantPuff', birch: 'plantPuff', palm: 'plantFern' };
 const DECOR_MAT = { rock: 'stone', bush: 'plantPuff', flowers: 'plant2', ruin: 'stone', stump: 'stone', grass: 'plant2', fern: 'plantFern' };
-/** The material of a key at a quality: leaf puffs are drawn flat (no sphere depth) on low. */
-const matAt = (S, key, quality) => S.mat[key === 'plantPuff' && quality === 'low' ? 'plantPuffFlat' : key];
+/** The material of a key at a quality: leaf puffs are drawn flat (no sphere depth) on low and medium. */
+const matAt = (S, key, quality) => S.mat[key === 'plantPuff' && (quality === 'low' || quality === 'medium') ? 'plantPuffFlat' : key];
 /** Shadow-map material of a color material (it must move the geometry the way the color pass does). */
 const DEPTH_OF = { plantOpen: 'depthPine', plantPuff: 'depthPuff', plantPuffFlat: 'depthPuff' };
 
@@ -1233,12 +1233,17 @@ export function createDecor(mapData, heightFn, { quality = 'medium' } = {}) {
   const hf = resolveHeightFn(mapData, heightFn);
   const group = new THREE.Group();
   group.name = 'decor';
+  const DECOR_CHUNK = 64;
+  const W = mapData.width || 64;
+  const cw = Math.max(1, Math.ceil(W / DECOR_CHUNK));
   const lists = new Map();
   for (const d of mapData.decor || []) {
     const variants = S.decor[d.kind];
     if (!variants) continue;
     const vi = variants.length > 1 ? Math.floor(ihash(Math.round(d.x * 100), Math.round(d.y * 100), 77) * variants.length) : 0;
-    const key = `${d.kind}|${vi}`;
+    const cx = Math.floor(Math.max(0, d.x) / DECOR_CHUNK);
+    const cy = Math.floor(Math.max(0, d.y) / DECOR_CHUNK);
+    const key = `${cy * cw + cx}|${d.kind}|${vi}`;
     let l = lists.get(key);
     if (!l) lists.set(key, (l = { kind: d.kind, geo: variants[vi], items: [], hidden: null }));
     l.items.push(d);
@@ -1248,7 +1253,7 @@ export function createDecor(mapData, heightFn, { quality = 'medium' } = {}) {
     const matKey = DECOR_MAT[l.kind] || 'stone';
     const mesh = new THREE.InstancedMesh(l.geo, matAt(S, matKey, quality), l.items.length);
     mesh.name = `decor-${l.kind}`;
-    mesh.castShadow = l.kind === 'rock' || l.kind === 'ruin' || l.kind === 'bush';
+    mesh.castShadow = l.kind === 'rock' || l.kind === 'ruin';
     mesh.receiveShadow = true;
     if (matKey !== 'stone') mesh.customDepthMaterial = S[DEPTH_OF[matKey] || 'depth'];
     const jit = DECOR_JITTER[l.kind] ?? 0.1;
@@ -1271,6 +1276,9 @@ export function createDecor(mapData, heightFn, { quality = 'medium' } = {}) {
     mesh.instanceMatrix.needsUpdate = true;
     if (mesh.instanceColor) mesh.instanceColor.needsUpdate = true;
     mesh.computeBoundingSphere();
+    mesh.computeBoundingBox();
+    mesh.boundingBox.expandByVector(CHUNK_BOX_PAD);
+    mesh.intersectsFrustum = chunkInFrustum;
     l.mesh = mesh;
     l.hidden = new Uint8Array(l.items.length);
     meshes.push(mesh);

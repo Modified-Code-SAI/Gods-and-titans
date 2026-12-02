@@ -24,7 +24,7 @@ const GAIN = 1; // the clips are at -20 LUFS; through the master at the default 
 const REVERB = 0.12; // send to the sound effects' hall
 const LEAD = 0.15; // seconds between the hand-over (the score starts stepping back) and the first word
 const GAP = 0.25; // seconds between two lines if one is handed over while the last is still being said
-const WAIT = 1.5; // seconds a line waits for its clip to arrive before the browser's voice says it instead
+const WAIT = 4.0; // seconds a line waits for its clip to arrive before the browser's voice says it instead
 const ALLOW = 0.4; // seconds a line waits for a suspended context to run before it counts as refused
 
 /** Where the clips are served from: assets/narration beside index.html. */
@@ -70,31 +70,32 @@ export class RecordedSpeech {
    * @param {{ synth: object, Utterance: Function }|null} [o.fallback] the browser's voice, for a line with no clip
    * @param {(fn: Function, ms: number) => unknown} [o.later] setTimeout (tests pass their own)
    * @param {number} [o.lead] seconds between the hand-over and the first word (a taunt waits for its drums)
+   * @param {boolean} [o.lazy] when true, fetch clips on demand instead of all at once
+   * @param {string[]|null} [o.preload] clip keys to fetch immediately even when `lazy` is true
+   * @param {number} [o.maxBuffers] LRU cap on decoded buffers kept in memory (Infinity = keep all)
    */
-  constructor({ audio = sfx, clips = VOICE_CLIPS, fetchClip = defaultFetch, fallback = browserSpeech(), later = (fn, ms) => setTimeout(fn, ms), lead = LEAD } = {}) {
+  constructor({
+    audio = sfx, clips = VOICE_CLIPS, fetchClip = defaultFetch, fallback = browserSpeech(),
+    later = (fn, ms) => setTimeout(fn, ms), lead = LEAD, lazy = false, preload = null, maxBuffers = Infinity,
+  } = {}) {
     this.audio = audio;
     this.lead = lead;
     this.fallback = fallback;
     this.later = later;
-    this.buffers = new Map(); // text → AudioBuffer, or null when it failed
+    this.clips = { ...clips };
+    this.fetchClip = fetchClip;
+    this.maxBuffers = maxBuffers;
+    this.buffers = new Map(); // text → AudioBuffer, or null when it failed (insertion order = LRU)
     this.loads = new Map(); // text → promise of the buffer (or null)
     this.playing = new Set(); // sources started or scheduled
     this.endsAt = 0; // context time the last scheduled line ends
     this.epoch = 0; // bumped by cancel(): a line still waiting for its clip or the context is dropped
-    const sh = audio && audio.shared;
-    for (const [text, file] of Object.entries(clips)) {
-      const load = sh
-        ? fetchClip(file)
-          .then((data) => decode(sh.ctx, data))
-          .catch((err) => {
-            console.warn('[voiceover] clip unavailable, the browser voice will say it', file, err);
-            return null;
-          })
-        : Promise.resolve(null);
-      this.loads.set(text, load.then((b) => {
-        this.buffers.set(text, b);
-        return b;
-      }));
+    if (lazy) {
+      if (Array.isArray(preload)) {
+        for (const text of preload) if (text in this.clips) this._load(text);
+      }
+    } else {
+      for (const text of Object.keys(this.clips)) this._load(text);
     }
     const self = this;
     this.Utterance = ClipUtterance;
@@ -104,15 +105,51 @@ export class RecordedSpeech {
     };
   }
 
-  /** Every clip has arrived (or failed); for tools and tests. */
+  _load(text) {
+    if (this.loads.has(text)) return this.loads.get(text);
+    const file = this.clips[text];
+    if (!file) return null;
+    const sh = this.audio && this.audio.shared;
+    const load = sh
+      ? this.fetchClip(file)
+        .then((data) => decode(sh.ctx, data))
+        .catch((err) => {
+          console.warn('[voiceover] clip unavailable, the browser voice will say it', file, err);
+          return null;
+        })
+      : Promise.resolve(null);
+    const tracked = load.then((b) => {
+      this._putBuffer(text, b);
+      return b;
+    });
+    this.loads.set(text, tracked);
+    return tracked;
+  }
+
+  _putBuffer(text, buf) {
+    this.buffers.delete(text);
+    this.buffers.set(text, buf);
+    while (this.buffers.size > this.maxBuffers) {
+      const oldest = this.buffers.keys().next().value;
+      this.buffers.delete(oldest);
+      this.loads.delete(oldest);
+    }
+  }
+
+  /** Every clip started so far has arrived (or failed); for tools and tests. */
   get loaded() {
     return Promise.all(this.loads.values());
   }
 
   speak(u) {
     const epoch = this.epoch;
-    if (this.buffers.has(u.text)) return this.play(u, epoch);
-    const load = this.loads.get(u.text);
+    if (this.buffers.has(u.text)) {
+      const b = this.buffers.get(u.text);
+      this.buffers.delete(u.text);
+      this.buffers.set(u.text, b);
+      return this.play(u, epoch);
+    }
+    const load = this.loads.get(u.text) || this._load(u.text);
     if (!load) return this.handOff(u);
     // Not here yet (the film can begin before a slow connection brings them): wait a little, then let the browser say it.
     let done = false;

@@ -99,7 +99,31 @@ export function sanitizeHandoff(msg, setup) {
       if (Number.isInteger(i) && setup.players[i] && Number.isInteger(v) && v >= 0 && v <= ONLINE_PAUSES) pauses.set(i, v);
     }
   }
-  return { room, tick: msg.tick, state: { enc: s.enc, data: s.data }, tokens, present, pauses, proofs: readProofs(msg.proofs, setup) };
+  const chat = [];
+  if (Array.isArray(msg.chat)) {
+    for (const l of msg.chat.slice(-20)) {
+      if (!isObject(l) || typeof l.text !== 'string' || !l.text.trim()) continue;
+      const from = Number.isInteger(l.from) && l.from >= -1 && l.from < setup.players.length ? l.from : -1;
+      const entry = {
+        from,
+        name: typeof l.name === 'string' ? l.name.slice(0, 32) : '',
+        text: l.text.slice(0, 200),
+        system: !!l.system,
+      };
+      if (l.voice) entry.voice = true;
+      if (l.team && !entry.system) entry.team = true;
+      chat.push(entry);
+    }
+  }
+  const marks = [];
+  if (Array.isArray(msg.marks)) {
+    for (const m of msg.marks.slice(-16)) {
+      if (!isObject(m) || !Number.isInteger(m.from) || !setup.players[m.from]) continue;
+      if (typeof m.kind !== 'string' || !Number.isFinite(m.x) || !Number.isFinite(m.y)) continue;
+      marks.push({ from: m.from, kind: m.kind.slice(0, 24), x: m.x, y: m.y });
+    }
+  }
+  return { room, tick: msg.tick, state: { enc: s.enc, data: s.data }, tokens, present, pauses, proofs: readProofs(msg.proofs, setup), chat, marks };
 }
 
 /**
@@ -121,6 +145,13 @@ export async function takeOver({ plan, backup, makeSession, transport = 'peer', 
   const session = makeSession(save);
   session.pausesLeft = new Map(backup.pauses || []);
   session.proofs = new Map(backup.proofs || []); // the seats' proofs: the others check them in my `start`
+  if (Array.isArray(backup.chat) && backup.chat.length) {
+    session.chatLog = backup.chat.slice(-20);
+    if (typeof session.restoreRecentChat === 'function') session.restoreRecentChat(backup.chat);
+  }
+  if (Array.isArray(backup.marks) && backup.marks.length && typeof session.restoreRecentMarks === 'function') {
+    session.restoreRecentMarks(backup.marks);
+  }
   let endpoint;
   try {
     endpoint = await hostRoom({ transport, roomCode: plan.room, params });

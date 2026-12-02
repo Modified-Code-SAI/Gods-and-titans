@@ -90,9 +90,17 @@ export class TauntVoice {
   }
 }
 
+export const TAUNT_LRU_LIMIT = 15;
+const PRELOAD_TRIGGERS = new Set(['greet', 'greetAlly']);
+const PRELOAD_PER_PANTHEON = 3;
+
 function defaultSpeech(pantheon) {
   if (!sfx.shared || typeof fetch !== 'function') return null;
   const clips = {};
-  for (const c of tauntClips(pantheon)) clips[c.file] = c.file; // (spoken by file name: a line naming the enemy has no fixed text)
-  return new RecordedSpeech({ clips, fallback: null, lead: TAUNT_LEAD });
+  const preload = [];
+  for (const c of tauntClips(pantheon)) {
+    clips[c.file] = c.file; // (spoken by file name: a line naming the enemy has no fixed text)
+    if (PRELOAD_TRIGGERS.has(c.trigger) && preload.length < PRELOAD_PER_PANTHEON) preload.push(c.file);
+  }
+  return new RecordedSpeech({ clips, fallback: null, lead: TAUNT_LEAD, lazy: true, preload, maxBuffers: TAUNT_LRU_LIMIT });
 }

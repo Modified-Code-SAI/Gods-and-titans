@@ -217,7 +217,8 @@ test('leaf puffs lose their sphere depth on low and get it back', () => {
   for (const m of puffs) assert.equal(m.material.name, 'props-plant-puff-flat');
   f.setQuality('medium');
   d.setQuality('ultra');
-  for (const m of puffs) assert.equal(m.material.name, 'props-plant-puff');
+  for (const m of instancedOf(f.object3d).filter((x) => /^forest-(broadleaf|birch)$/.test(x.name))) assert.equal(m.material.name, 'props-plant-puff-flat');
+  for (const m of instancedOf(d.object3d).filter((x) => x.name === 'decor-bush')) assert.equal(m.material.name, 'props-plant-puff');
   puffs.forEach((m, i) => assert.equal(m.customDepthMaterial, depth[i], 'shadows are the same either way'));
   for (const m of pines) assert.equal(m.material, pineMat, 'spruces are drawn alike on every quality');
   const low = createForest(map, null, { variants: ['broadleaf'], quality: 'low' });

@@ -14,8 +14,7 @@ import { createWorld } from '../sim/world.js';
 import { getSettings, onSettingsChange } from '../settings.js';
 import { SHAKE_SCALE } from '../ui/speed-options.js';
 import { sfx } from '../audio/sfx.js';
-import { impactSound, deathSound } from '../audio/sfx-impacts.js';
-import { ambience, ambienceMix, sampleLand } from '../audio/ambience.js';
+import { GameAudio, hearingScale, effectSound, playCombatSound, updateWorldAmbience, playAmbientWorkerSound } from './game-audio.js';
 import { GAME_SPEEDS, PEACE_NAME, UI_SCALES } from '../config.js';
 import { edgeName } from '../sim/survival.js';
 import { UNITS, BUILDINGS, buildingIcon, getPantheon } from '../data/index.js';
@@ -51,7 +50,6 @@ import { medalFor } from '../data/medals.js';
 import { missionOf } from '../sim/campaign.js';
 import { nextMission } from '../data/campaign.js';
 import { CampaignVoice } from './campaign-voice.js';
-import { TauntVoice } from './taunt-voice.js';
 import { recordMission, chaptersDone } from './campaign-progress.js';
 import { ReplayRecorder, sanitizeReplay, MAX_HANDOFF_REPLAY_COMMANDS } from './replay.js';
 import { saveReplay } from './replay-store.js';
@@ -62,13 +60,11 @@ import { AUTO_SLOT } from './save-store.js';
 import { buildMatchup, buildMissionCard, missionCardSpec, buildTutorialCard } from '../ui/match-loading.js';
 import { FallTracker, endingWords, ENDING_MS, ENDING_DISTANCE } from './match-end.js';
 
-const AMBIENT_MS = 800; // worker chop / mine / build sounds near the camera
+export { hearingScale, effectSound };
+
 const BREACH_MESSAGE_MS = 6000; // between two "wall breached" messages
-const AMBIENT_REACH = 16; // tiles from the camera target at the default zoom
 const MAX_DT = 0.1;
 const MAX_ERRORS = 20; // frame faults kept in game.errors (a fault that repeats every frame must not pile up)
-const SPELL_SOUNDS = { lightning: 'lightning', fire: 'fire', sun: 'fire' };
-const PROJECTILE_SOUNDS = { arrow: 'attack_ranged', spear: 'attack_ranged', rock: 'attack_ranged', feather: 'attack_ranged', leaf: 'attack_ranged', ice: 'attack_ranged', bolt: 'lightning', fireball: 'fire', sunray: 'fire' };
 
 /**
  * `?tod=night` (or golden, day, dusk, dawn, cycle, or an hour such as 18.5) on the page's
@@ -204,39 +200,6 @@ function nextPaint() {
       }, 0);
     });
   });
-}
-
-/**
- * How much farther sounds carry than at the default zoom: with the camera pulled
- * back, more of the map is on screen, so a fight at the top edge must stay audible
- * (it keeps growing past the old far limit, up to 4.5: sounds carry 135 tiles, across a whole medium map).
- */
-export function hearingScale(cam) {
-  const base = (cam && cam.opts && cam.opts.defaultDistance) || 25;
-  const k = cam && Number.isFinite(cam.distance) ? cam.distance / base : 1;
-  return Math.max(0.8, Math.min(4.5, k));
-}
-
-/**
- * Sound and volume for a spell effect. Heals, quakes, meteors and storms are told
- * apart by their shape (most abilities would otherwise share the sparkling 'magic'
- * chime); the rest by element. The healing bells are for heals, buffs and shields only.
- */
-export function effectSound(ev) {
-  switch (ev.shape) {
-    case 'heal':
-      return ['heal', 1];
-    case 'quake':
-      return ['lightning', 0.6]; // its low rumble, without the full crack
-    case 'meteor':
-      return ['fire', 1];
-    case 'storm':
-      return ['lightning', ev.el === 'lightning' ? 1 : 0.6];
-    default:
-      break;
-  }
-  if (ev.el === 'holy') return [ev.shape === 'buff' || ev.shape === 'shield' ? 'heal' : 'magic', 1];
-  return [SPELL_SOUNDS[ev.el] || 'magic', 1];
 }
 
 /** The career's id of an online game this client can rejoin (its token), or null. */
@@ -402,7 +365,7 @@ export class Game {
 
     if (!this.session && this.replay) {
       const r = this.replay;
-      this.session = new ReplaySession({ record: r.record, createWorld, startAt: r.startAt || 0, viewer: r.viewer ?? -1, speed: r.speed || 1 });
+      this.session = new ReplaySession({ record: r.record, createWorld, startAt: r.startAt || 0, viewer: r.viewer ?? -1, speed: r.speed || 1, keyframes: r.keyframes || null });
       if (r.paused) this.session.userPaused = true;
       this.session.onRestart = (tick) => this.replayFrom(tick);
     }
@@ -446,10 +409,11 @@ export class Game {
       this.voice = new CampaignVoice({ mission: this.mission, parts: ['victory', 'events'] });
       this.offs.push(() => this.voice.stop());
     }
-    // The computer players speak their lines (DESIGN 10.1), each in its pantheon's voice: their clips download now.
-    this.taunts = new TauntVoice();
-    this.taunts.preload((session.setup && session.setup.players || []).map((p, i) => p && p.kind === 'ai' && (this.viewState.players[i] || p).pantheon));
-    this.offs.push(() => this.taunts.stop());
+    // Event audio, ambience, and AI taunts (src/game/game-audio.js).
+    this.audio = new GameAudio(this);
+    this.taunts = this.audio.taunts;
+    this.audio.preloadTaunts(session.setup, this.viewState);
+    this.offs.push(() => this.audio.dispose());
 
     this.hud = new Hud({ root: this.hudRoot, game: this });
     // Photo mode (src/ui/photo-mode.js): the interface and the overlays out of the picture, P saves it.
@@ -517,6 +481,8 @@ export class Game {
     if (session.isHost && !this.tutorial && !this.replay && !this.mission) {
       this.saver = new MatchSaver(this, { resume: resumed });
       if (resumed) this.saver.restore(resumed);
+      // Preload save-game.js so visibilitychange/pagehide autosaves do not stall on a dynamic import.
+      if (this.saver.canSave()) loadSaveGame().catch(() => {});
     }
     // The daily challenge (DESIGN 9.3): its twist, said once at the start and kept on a chip in the top bar.
     if (this.launch && this.launch.daily) {
@@ -774,6 +740,11 @@ export class Game {
       };
       window.addEventListener('beforeunload', onLeave);
       this.offs.push(() => window.removeEventListener('beforeunload', onLeave));
+      const onPageHide = () => {
+        if (!this.disposed && !this.ended && this.saver) this.saver.saveOnLeave();
+      };
+      window.addEventListener('pagehide', onPageHide);
+      this.offs.push(() => window.removeEventListener('pagehide', onPageHide));
     }
     onChange(); // the tab may already be hidden: the player switched away while the match was loading
   }
@@ -1481,40 +1452,15 @@ export class Game {
             else if (vs.isAlly(ev.o)) hud.message(`Your ally ${this.playerName(ev.o)} has lost ${t.name}.`, 'alert', { icon: '💀' });
           }
         }
-        const [dName, dVol] = deathSound(ev, ev.k === 'b' ? BUILDINGS[ev.t] : UNITS[ev.t]);
-        this.worldSound(dName, ev.x, ev.y, dVol);
+        playCombatSound(this, ev);
         break;
       }
       case 'attack':
-        if (!ev.ranged) {
-          const p = this.entityPos(ev.src);
-          if (p) this.worldSound('attack_melee', p.x, p.y);
-        }
+      case 'projectile':
+      case 'hit':
+      case 'effect':
+        playCombatSound(this, ev);
         break;
-      case 'projectile': {
-        const name = PROJECTILE_SOUNDS[ev.kind] || 'magic';
-        this.worldSound(name, ev.fx, ev.fy, name === 'attack_ranged' ? 1 : 0.6);
-        break;
-      }
-      case 'hit': {
-        const p = this.entityPos(ev.dst);
-        if (p) {
-          const s = ev.src ? this.viewState.entities.get(ev.src) : null;
-          const srcDef = s ? (s.k === 'b' ? BUILDINGS[s.t] : UNITS[s.t]) : null;
-          const [hName, hVol] = impactSound({ kind: p.e.k, id: p.e.t, def: p.e.k === 'b' ? BUILDINGS[p.e.t] : UNITS[p.e.t] }, srcDef ? { def: srcDef } : null);
-          this.worldSound(hName, p.x, p.y, hVol);
-          const cam = this.renderer && this.renderer.camera;
-          if (cam && cam.target && Math.hypot(p.x - cam.target.x, p.y - cam.target.y) < 20 * hearingScale(cam)) this.battleHeat = (this.battleHeat || 0) + 1;
-        }
-        break;
-      }
-      case 'effect': {
-        const [name, volume] = effectSound(ev);
-        // A telegraphed effect (a god power's bolts, a delayed blast) sounds when it lands.
-        if (ev.delay > 0) setTimeout(() => !this.disposed && this.worldSound(name, ev.x, ev.y, volume), ev.delay * 1000);
-        else this.worldSound(name, ev.x, ev.y, volume);
-        break;
-      }
       case 'godPower': {
         const pw = Object.hasOwn(POWERS, ev.power) ? POWERS[ev.power] : null;
         if (!pw) break;
@@ -1618,64 +1564,14 @@ export class Game {
     if (p) this.worldSound(name, p.x, p.y, volume);
   }
 
-  /**
-   * The world's ambience (src/audio/ambience.js): the land around the camera is sampled twice a second,
-   * the hour comes from the renderer, and fighting in earshot (hits counted in `battleHeat`) quiets the birds.
-   */
+  /** The world's ambience (src/game/game-audio.js). */
   updateAmbience(now, cam) {
-    if (!ambience.running) {
-      if (!sfx.ready || !sfx.shared) return;
-      ambience.start(sfx.shared);
-    }
-    const last = this.ambienceAt || 0;
-    const dt = Math.min(1, Math.max(0, (now - last) / 1000));
-    this.ambienceAt = now;
-    this.battleHeat = (this.battleHeat || 0) * Math.exp(-dt / 4);
-    if (cam && cam.target && (!this.land || now - this.landAt > 500)) {
-      const vs = this.viewState;
-      const scale = hearingScale(cam);
-      this.land = sampleLand(vs.seenTerrain || vs.map.terrain, vs.width, vs.height, cam.target.x, cam.target.y, Math.round(10 * scale));
-      this.landAt = now;
-    }
-    const tod = this.renderer && this.renderer.timeOfDay;
-    const weather = this.renderer && this.renderer.weather;
-    const land = this.land || { water: 0, forest: 0 };
-    ambience.update(ambienceMix({
-      hour: tod ? tod.hour : 12,
-      water: land.water,
-      forest: land.forest,
-      zoom: hearingScale(cam),
-      battle: Math.min(1, this.battleHeat / 10),
-      rain: weather ? weather.rain : 0,
-      snow: weather ? weather.snow : 0,
-      hidden: typeof document !== 'undefined' && !!document.hidden,
-    }));
+    updateWorldAmbience(this, now, cam);
   }
 
   /** Occasional chop / mine / hammer / prayer sounds from own workers working near the camera. */
   ambientSounds(now) {
-    if (now - this.lastAmbient < AMBIENT_MS || !this.renderer || this.paused) return;
-    this.lastAmbient = now;
-    const cam = this.renderer.camera;
-    if (!cam || !cam.target) return;
-    const vs = this.viewState;
-    const reach = AMBIENT_REACH * hearingScale(cam);
-    const cands = [];
-    for (const e of vs.entities.values()) {
-      if (e.k !== 'u' || e.o !== vs.myIndex) continue;
-      if (e.st !== 'gather' && e.st !== 'build' && e.st !== 'pray') continue;
-      // A worker on its way to the tree or mine already has the 'gather' state; it is still
-      // moving while the drawn position (ix, iy) trails the newest one.
-      if (e.ix !== undefined && Math.abs(e.ix - e.x) + Math.abs(e.iy - e.y) > 0.08) continue;
-      const d = Math.hypot(e.x - cam.target.x, e.y - cam.target.y);
-      if (d < reach) cands.push(e);
-    }
-    if (!cands.length) return;
-    const e = cands[Math.floor(Math.random() * cands.length)];
-    if (e.st === 'pray') {
-      if (Math.random() < 0.25) sfx.play('pray', { x: e.x, y: e.y, volume: 0.5 });
-    } else if (e.st === 'build') sfx.play('build', { x: e.x, y: e.y, volume: 0.45 });
-    else sfx.play(e.tg ? 'mine' : 'chop', { x: e.x, y: e.y, volume: 0.5 });
+    playAmbientWorkerSound(this, now);
   }
 
   // ---------------------------------------------------------------- teardown
@@ -1684,7 +1580,7 @@ export class Game {
   dispose() {
     if (this.disposed) return;
     this.disposed = true;
-    ambience.stop();
+    if (this.audio) this.audio.dispose();
     cancelAnimationFrame(this.raf);
     if (this.photo) this.photo.dispose();
     if (this.ending) this.ending.dispose();
@@ -1796,7 +1692,7 @@ export class Game {
     if (!this.replay || this.disposed || typeof this.onReplay !== 'function') return;
     const s = this.session;
     const record = this.replay.record;
-    const opts = { startAt: tick, viewer: s.myIndex, speed: s.speed, paused: !!s.userPaused && !s.ended, camera: this.cameraState() };
+    const opts = { startAt: tick, viewer: s.myIndex, speed: s.speed, paused: !!s.userPaused && !s.ended, camera: this.cameraState(), keyframes: s.keyframes };
     const next = this.onReplay;
     this.dispose();
     next(record, opts);
