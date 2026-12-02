@@ -3,7 +3,7 @@
 import {
   DT, START_RESOURCES, START_WORKERS, POP_MAX, GOD_XP_LEVELS, GOD_MAX_LEVEL, GOD_LEVEL_HP, GOD_LEVEL_DAMAGE,
   GOD_LEVEL_ARMOR, XP_RANGE, UNDER_ATTACK_COOLDOWN, NEUTRAL, PLAYER_COLORS, MINE_SLOTS,
-  HANDICAPS,
+  HANDICAPS, CANCEL_BUILD_REFUND,
 } from '../config.js';
 import { BUILDINGS, GOLD_MINE, PANTHEONS, PANTHEON_LIST, getUnitType, xpValue } from '../data/index.js';
 import { NO_MODS, computeMods, buildingMods, unitMods } from '../data/upgrades.js';
@@ -595,7 +595,7 @@ export class World {
       if (e.camp) onCampMemberKilled(this, e, killer);
     } else if (e.kind === 'building') {
       this.emit({ type: 'death', id: e.id, t: e.type, o: e.owner, x: r2(e.x), y: r2(e.y), k: 'b' });
-      this.releaseBuilding(e);
+      this.releaseBuilding(e, true);
       if (e.constructed && !e.def.wall) {
         // A loss whoever (or whatever) brought it down, as for units: creatures, a surrender.
         const p = this.players[e.owner];
@@ -626,15 +626,24 @@ export class World {
     for (const g of gods) this.gainXp(g, share);
   }
 
-  releaseBuilding(b) {
+  releaseBuilding(b, refundQueue = false) {
     this.map.setOccupied(b.tx, b.ty, b.size, 0);
     const p = this.players[b.owner];
     if (p) {
-      for (const q of b.queue) {
-        if (q.group) cancelMerge(this, q.group); // a House of four being combined fell: the others stand, the price comes back
+      b.queue.forEach((q, idx) => {
+        if (q.group) {
+          cancelMerge(this, q.group); // a House of four being combined fell: the others stand, the price comes back
+          return;
+        }
+        if (refundQueue && q.cost) {
+          const mult = idx === 0 ? CANCEL_BUILD_REFUND : 1;
+          p.gold += Math.round((q.cost.gold || 0) * mult);
+          p.wood += Math.round((q.cost.wood || 0) * mult);
+          p.faith += Math.round((q.cost.faith || 0) * mult);
+        }
         if (q.revive) p.fallen[q.u] = { level: q.revive.level, xp: q.revive.xp };
         p.popUsed = Math.max(0, p.popUsed - q.pop);
-      }
+      });
     }
     b.queue = [];
     if (b.prayers) b.prayers.fill(0);
@@ -648,7 +657,7 @@ export class World {
   removeBuilding(b) {
     if (b.dead) return;
     b.dead = true;
-    this.releaseBuilding(b);
+    this.releaseBuilding(b, false);
   }
 
   completeBuilding(b) {

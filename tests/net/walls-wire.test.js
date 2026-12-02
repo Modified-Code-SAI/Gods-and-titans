@@ -23,6 +23,7 @@ test('a wall built and upgraded to stone reaches a client through deltas and its
   const tc = world.buildingsOf(0).find((b) => b.type === 'town_center');
   world.players[0].wood = 2000;
   world.players[0].gold = 2000;
+  world.players[0].tier = 2;
   const crew = world.unitsOf(0).filter((u) => u.type === 'worshipper').map((u) => u.id);
   let prev = world.getSnapshot();
   let client = json(prev);

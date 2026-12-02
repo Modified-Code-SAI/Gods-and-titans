@@ -8,6 +8,8 @@ import { DT } from '../config.js';
 
 /** Most Shrines and Temples that trickle faith for the shrineFaith perk. */
 export const SHRINE_FAITH_BUILDINGS = 4;
+/** Maximum faith per second earned from the Karma worker blessing. */
+export const KARMA_MAX_RATE = 1.2;
 
 /** Worshipper states that count as work for karma (a repairing worshipper is in 'build'). */
 const WORKING = new Set(['gather', 'return', 'build']);
@@ -55,7 +57,7 @@ export function accrueBlessedFaith(world) {
   }
   for (const p of players) {
     const { karma, shrineFaith } = p.mods.perks;
-    let rate = karma > 0 ? karma * workers[p.index] : 0;
+    let rate = karma > 0 ? Math.min(KARMA_MAX_RATE, karma * workers[p.index]) : 0;
     if (shrineFaith > 0) {
       let n = 0;
       for (const b of world.buildingList) {
@@ -64,6 +66,8 @@ export function accrueBlessedFaith(world) {
       rate += shrineFaith * n;
     }
     if (rate <= 0) continue;
+    const h = p.handicap || 1;
+    rate *= h;
     p.faithRate += rate;
     p.faith += rate * DT;
     p.stats.faith += rate * DT;

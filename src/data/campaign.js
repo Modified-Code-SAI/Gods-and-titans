@@ -41,6 +41,20 @@
 /** Units of a spawn list: [[type, count], ...]. */
 const U = (...pairs) => Object.freeze(pairs.map((p) => Object.freeze(p)));
 
+// Thematic map landscapes for missions whose setting names rivers, islands, mountains or groves.
+const MISSION_LANDSCAPES = {
+  pass: 'highlands', groves: 'forest',
+  hordaland: 'highlands', lyngvi: 'islands', naglfar: 'islands',
+  delta: 'rivers',
+  tara: 'highlands', samhain: 'forest', tory: 'islands',
+  izumo: 'rivers', fox_shrines: 'highlands', river_gates: 'rivers',
+  tenochtitlan: 'islands', star_hill: 'highlands', causeways: 'islands',
+  oyo: 'rivers', osun_grove: 'forest', stilt_towers: 'rivers', ninki_nanka: 'forest',
+  babylon: 'rivers', salt_sea: 'rivers',
+  kunlun: 'highlands', sea_gates: 'islands', east_sea: 'islands',
+  vrindavan: 'rivers', kadamba: 'forest', yamuna_night: 'rivers', naga_towers: 'rivers',
+};
+
 const LONG_WINTER = [
   {
     id: 'shore',
@@ -1764,7 +1778,7 @@ export const CHAPTERS = Object.freeze([
 ].map((c, ci) => Object.freeze({
   ...c,
   n: ci + 1,
-  missions: Object.freeze(c.missions.map((m, i) => Object.freeze({ ...m, n: i + 1, chapter: c.id }))),
+  missions: Object.freeze(c.missions.map((m, i) => Object.freeze({ ...m, ...(MISSION_LANDSCAPES[m.id] ? { landscape: MISSION_LANDSCAPES[m.id] } : {}), n: i + 1, chapter: c.id }))),
 })));
 
 export const CHAPTER_BY_ID = Object.freeze(Object.fromEntries(CHAPTERS.map((c) => [c.id, c])));

@@ -54,12 +54,12 @@ export const GOD_POWERS = {
     power('greek', 'earthquake', 3, {
       name: "Poseidon's Earthquake", icon: '🌋',
       effects: [
-        { type: 'damage', amount: 120, radius: 8, delay: 0.5 },
-        { type: 'stun', duration: 1, radius: 8, delay: 0.5 },
-        { type: 'field', duration: 10, radius: 8, dps: 58, slowPct: 0.3 },
+        { type: 'damage', amount: 120, radius: 8, delay: 1.5 },
+        { type: 'stun', duration: 1, radius: 8, delay: 1.5 },
+        { type: 'field', duration: 10, radius: 8, dps: 58, slowPct: 0.3, delay: 1.5 },
       ],
       vfx: { element: 'earth', shape: 'quake' }, ai: { use: 'damage' },
-      description: 'The Earth-Shaker splits the ground: a wide quake stuns and shakes every enemy unit and building in it for 10 seconds.',
+      description: 'The Earth-Shaker splits the ground after a brief tremor: a wide quake stuns and shakes every enemy unit and building in it for 10 seconds.',
     }),
   ],
   norse: [
@@ -81,12 +81,12 @@ export const GOD_POWERS = {
     power('norse', 'fimbulwinter', 3, {
       name: 'Fimbulwinter', icon: '❄️',
       effects: [
-        { type: 'damage', amount: 100, radius: 9 },
-        { type: 'stun', duration: 1.5, radius: 9 },
-        { type: 'field', duration: 15, radius: 9, dps: 32, slowPct: 0.5 },
+        { type: 'damage', amount: 100, radius: 9, delay: 1.5 },
+        { type: 'stun', duration: 1.5, radius: 9, delay: 1.5 },
+        { type: 'field', duration: 15, radius: 9, dps: 32, slowPct: 0.5, delay: 1.5 },
       ],
       vfx: { element: 'ice', shape: 'storm' }, ai: { use: 'damage' },
-      description: 'The great winter before Ragnarök: a blizzard batters and freezes every enemy in a wide area, then chills and slows them for 15 seconds.',
+      description: 'The great winter before Ragnarök: after a chilling warning, a blizzard batters and freezes every enemy in a wide area, then chills and slows them for 15 seconds.',
     }),
   ],
   egyptian: [
@@ -110,8 +110,8 @@ export const GOD_POWERS = {
         { type: 'buff', stat: 'damage', amount: 0.3, duration: 30, radius: 12, affects: 'allies' },
         { type: 'buff', stat: 'damage', amount: -0.3, duration: 30, radius: 12, affects: 'enemies' },
         { type: 'reveal', radius: 12, duration: 30 },
-        { type: 'damage', amount: 150, radius: 9, delay: 0.5 },
-        { type: 'field', duration: 12, radius: 9, dps: 32 },
+        { type: 'damage', amount: 150, radius: 9, delay: 1.5 },
+        { type: 'field', duration: 12, radius: 9, dps: 32, delay: 1.5 },
         { type: 'summon', unit: 'egyptian_mummy', count: 4, duration: 45 },
       ],
       vfx: { element: 'shadow', shape: 'nova' }, ai: { use: 'damage' },
@@ -132,8 +132,8 @@ export const GOD_POWERS = {
     power('hindu', 'tandava', 3, {
       name: "Shiva's Tandava", icon: '🔱',
       effects: [
-        { type: 'damage', amount: 260, radius: 7, delay: 1 },
-        { type: 'field', duration: 8, radius: 7, dps: 40 },
+        { type: 'damage', amount: 260, radius: 7, delay: 1.5 },
+        { type: 'field', duration: 8, radius: 7, dps: 40, delay: 1.5 },
       ],
       vfx: { element: 'fire', shape: 'nova' }, ai: { use: 'damage' },
       description: 'The dance that ends worlds: a great blast of fire, then the ground burns for 8 seconds.',
@@ -148,23 +148,22 @@ export const GOD_POWERS = {
     power('japanese', 'divine_wind', 2, {
       name: 'Divine Wind', icon: '🌀',
       effects: [
-        { type: 'damage', amount: 200, radius: 5 },
-        { type: 'knockback', distance: 3, radius: 5 },
-        { type: 'slow', pct: 0.5, duration: 6, radius: 5 },
+        { type: 'damage', amount: 250, radius: 5 },
+        { type: 'slow', pct: 0.55, duration: 7, radius: 5 },
       ],
       vfx: { element: 'wind', shape: 'storm' }, ai: { use: 'damage' },
-      description: 'The kamikaze of legend: a gale that batters enemies, scatters them and slows them for 6 seconds. The target must be in sight.',
+      description: 'The kamikaze of legend: a crushing gale batters enemies and pins them down with a 55% slow for 7 seconds. The target must be in sight.',
     }),
     power('japanese', 'tsunami', 3, {
       name: "Ryūjin's Tsunami", icon: '🌊',
       effects: [
-        { type: 'damage', amount: 220, radius: 8 },
-        { type: 'knockback', distance: 3, radius: 8 },
-        { type: 'slow', pct: 0.4, duration: 8, radius: 8 },
-        { type: 'damage', amount: 200, radius: 11, delay: 1.5 },
+        { type: 'damage', amount: 260, radius: 8.5, delay: 1.5 },
+        { type: 'stun', duration: 1.2, radius: 8.5, delay: 1.5 },
+        { type: 'slow', pct: 0.45, duration: 8, radius: 8.5, delay: 1.5 },
+        { type: 'damage', amount: 260, radius: 11, delay: 3.0 },
       ],
       vfx: { element: 'water', shape: 'wave' }, ai: { use: 'damage' },
-      description: 'The dragon king of the sea sends a great wave that smashes and sweeps away everything in a wide area, and its backwash strikes them again.',
+      description: 'The dragon king of the sea sends a towering wave that stuns, batters and slows enemies across a wide area, and its backwash strikes them again.',
     }),
   ],
   chinese: [
@@ -180,9 +179,9 @@ export const GOD_POWERS = {
     }),
     power('chinese', 'great_flood', 3, {
       name: 'The Great Flood', icon: '🌊',
-      effects: [{ type: 'field', duration: 18, radius: 9, dps: 32, slowPct: 0.45 }],
+      effects: [{ type: 'field', duration: 18, radius: 9, dps: 32, slowPct: 0.45, delay: 1.5 }],
       vfx: { element: 'water', shape: 'wave' }, ai: { use: 'damage' },
-      description: 'The flood Yu the Great had to tame: a wide area drowns for 18 seconds, hurting and slowing every enemy in it.',
+      description: 'The flood Yu the Great had to tame: after the waters swell, a wide area drowns for 18 seconds, hurting and slowing every enemy in it.',
     }),
   ],
   aztec: [
@@ -203,12 +202,12 @@ export const GOD_POWERS = {
     power('aztec', 'nahui_ollin', 3, {
       name: 'Nahui Ollin', icon: '🌋',
       effects: [
-        { type: 'damage', amount: 100, radius: 8 },
-        { type: 'stun', duration: 1, radius: 8 },
-        { type: 'field', duration: 10, radius: 8, dps: 44 },
+        { type: 'damage', amount: 100, radius: 8, delay: 1.5 },
+        { type: 'stun', duration: 1, radius: 8, delay: 1.5 },
+        { type: 'field', duration: 10, radius: 8, dps: 44, delay: 1.5 },
       ],
       vfx: { element: 'earth', shape: 'quake' }, ai: { use: 'damage' },
-      description: 'Four Movement, the earthquake fated to end the Fifth Sun: a wide quake stuns and shakes every enemy unit and building for 10 seconds.',
+      description: 'Four Movement, the earthquake fated to end the Fifth Sun: after a warning tremor, a wide quake stuns and shakes every enemy unit and building for 10 seconds.',
     }),
   ],
   celtic: [
@@ -232,7 +231,7 @@ export const GOD_POWERS = {
       name: "Taranis's Wrath", icon: '⛈️',
       effects: [
         barrage(20, 160, 0.18, { spread: 7, radius: 2.2, stun: 0.6 }),
-        { type: 'field', duration: 8, radius: 7, dps: 20 },
+        { type: 'field', duration: 8, radius: 7, dps: 20, delay: 1.5 },
       ],
       vfx: { element: 'lightning', shape: 'strike' }, ai: { use: 'damage' },
       description: 'The wheel-god of thunder unleashes a storm: twenty thunderbolts over a wide area, each blasting and stunning, and the storm rages on for 8 seconds.',
@@ -255,16 +254,16 @@ export const GOD_POWERS = {
     }),
     power('mesopotamian', 'deluge', 3, {
       name: 'The Deluge', icon: '🌊',
-      effects: [{ type: 'field', duration: 15, radius: 10, dps: 35, slowPct: 0.4 }],
+      effects: [{ type: 'field', duration: 15, radius: 10, dps: 35, slowPct: 0.4, delay: 1.5 }],
       vfx: { element: 'water', shape: 'wave' }, ai: { use: 'damage' },
-      description: 'The flood the gods sent in the days of Atrahasis: a very wide area drowns for 15 seconds, hurting and slowing every enemy in it.',
+      description: 'The flood the gods sent in the days of Atrahasis: after the skies break, a very wide area drowns for 15 seconds, hurting and slowing every enemy in it.',
     }),
   ],
   west_african: [
     power('west_african', 'gold_road', 1, {
-      name: 'Caravan of the Gold Road', icon: '🐪', target: 'none', effects: [{ type: 'resource', gold: 400, wood: 200 }],
+      name: 'Caravan of the Gold Road', icon: '🐪', target: 'none', effects: [{ type: 'resource', gold: 500, wood: 250 }],
       vfx: { element: 'sun', shape: 'buff' }, ai: { use: 'economy' },
-      description: 'A caravan arrives laden with gifts: 400 gold and 200 wood at once.',
+      description: 'A caravan arrives laden with gifts: 500 gold and 250 wood at once.',
     }),
     power('west_african', 'thunderstones', 2, {
       name: "Shango's Thunderstones", icon: '⚡', effects: [barrage(12, 130, 0.3, { stun: 0.5 })],
@@ -274,7 +273,7 @@ export const GOD_POWERS = {
     power('west_african', 'oyas_tempest', 3, {
       name: "Oya's Tempest", icon: '🌪️',
       effects: [
-        { type: 'field', duration: 12, radius: 8, dps: 48, slowPct: 0.3 },
+        { type: 'field', duration: 12, radius: 8, dps: 48, slowPct: 0.3, delay: 1.5 },
         barrage(14, 140, 0.25, { spread: 7 }),
       ],
       vfx: { element: 'wind', shape: 'storm' }, ai: { use: 'damage' },

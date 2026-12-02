@@ -214,7 +214,9 @@ export default {
           description: 'Calls down the full fury of the storm on enemies within 4 tiles, dealing 300 damage, stunning them for 1.5 seconds and slowing them by 30% for 4 seconds.',
         },
       ],
-      passives: [],
+      passives: [
+        { type: 'cleave', pct: 0.25, radius: 1.2, name: 'Storm Hammer', description: 'Mjölnir strikes enemies within 1.2 tiles for 25% damage.' },
+      ],
       visual: {
         body: 'humanoid',
         scale: 1.8,
@@ -307,7 +309,9 @@ export default {
           description: 'Opens her blessed field of Fólkvangr over 5 tiles for 10 seconds, healing allies inside 40 health per second and granting those present +3 armor.',
         },
       ],
-      passives: [],
+      passives: [
+        { type: 'aura', radius: 6, stat: 'speed', amount: 0.1, affects: 'allies', name: 'Valkyrie Pace', description: 'Allies within 6 tiles move 10% faster.' },
+      ],
       visual: {
         body: 'humanoid',
         scale: 1.6,
@@ -402,7 +406,9 @@ export default {
           description: 'Casts the net he himself invented, dragging enemies within 4.5 tiles up to 2.5 tiles inward, dealing 200 damage and trapping them (stunned) for 2 seconds.',
         },
       ],
-      passives: [],
+      passives: [
+        { type: 'evasion', chance: 0.18, name: 'Trickster\'s Blur', description: '18% chance to evade incoming attacks.' },
+      ],
       visual: {
         body: 'humanoid',
         scale: 1.65,

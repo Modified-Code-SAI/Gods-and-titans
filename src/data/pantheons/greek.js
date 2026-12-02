@@ -120,7 +120,9 @@ export default {
           description: 'Summons the storm of Olympus over 4 tiles: 160 damage on impact, then lightning deals 45 damage per second and slows enemies by 25% for 6 seconds.',
         },
       ],
-      passives: [],
+      passives: [
+        { type: 'critical', chance: 0.2, mult: 1.75, name: 'Thunderstrike', description: '20% chance on attack to deal 1.75x damage.' },
+      ],
       visual: {
         body: 'humanoid',
         scale: 1.8,
@@ -214,7 +216,9 @@ export default {
           description: 'Athena\'s battle wisdom marshals every ally within 8 tiles into a phalanx, granting +4 armor, +25% damage and +20% attack speed for 12 seconds.',
         },
       ],
-      passives: [],
+      passives: [
+        { type: 'aura', radius: 6, stat: 'armor', amount: 2, affects: 'allies', name: 'Aegis Aura', description: 'Allies within 6 tiles gain +2 armor.' },
+      ],
       visual: {
         body: 'humanoid',
         scale: 1.7,
@@ -307,7 +311,9 @@ export default {
           description: 'Unleashes a tidal wave 11 tiles long and 3 wide that deals 380 damage, then floods the target area, slowing enemies within 3 tiles by 40% for 4 seconds.',
         },
       ],
-      passives: [],
+      passives: [
+        { type: 'cleave', pct: 0.25, radius: 1.2, name: 'Tidal Sweep', description: 'Each trident strike hits enemies within 1.2 tiles for 25% damage.' },
+      ],
       visual: {
         body: 'humanoid',
         scale: 1.8,
@@ -400,7 +406,9 @@ export default {
           description: 'Throws open the gates of the dead, releasing three-headed Cerberus and 3 Shades at the target point to fight for 40 seconds.',
         },
       ],
-      passives: [],
+      passives: [
+        { type: 'lifesteal', pct: 0.2, name: 'Soul Drain', description: 'Heals for 20% of the attack damage he deals.' },
+      ],
       visual: {
         body: 'humanoid',
         scale: 1.75,

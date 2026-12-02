@@ -159,8 +159,16 @@ export function updateGather(world, u, o) {
   if (o.phase === 'return') {
     u.state = 'return';
     const r = returnStep(world, u);
-    if (r === 'done') o.phase = 'go';
-    else if (r === 'none') u.state = 'idle';
+    if (r === 'done') {
+      o.phase = 'go';
+      o.noDrop = 0;
+    } else if (r === 'none') {
+      u.state = 'idle';
+      o.noDrop = (o.noDrop || 0) + 1;
+      if (o.noDrop >= 100) return true; // no drop-off reachable for 5s: stop holding the worker stuck
+    } else {
+      o.noDrop = 0;
+    }
     if (r !== 'done') return false;
   }
   if (o.mine) return gatherGold(world, u, o);

@@ -42,7 +42,7 @@ test('stone comes only from the upgrade: a build command for a Stone Wall, singl
   assert.equal(w.players[0].wood, 1000);
   assert.equal(w.players[0].gold, 1000);
   assert.ok(ws.every((u) => !u.order || u.order.type !== 'build'), 'and no worshipper was sent');
-  buildLine(w, ws, 'wooden_wall', 14, 20, 20, 20);
+  buildLine(w, ws, 'wooden_wall', 14, 16, 20, 16);
   w.tick();
   assert.equal(walls(w).length, 7, 'the wooden wall is still built');
 });
@@ -57,11 +57,11 @@ test('a dragged wall goes up only within WALL_PLACE_RANGE of an ordered worshipp
   assert.deepEqual(errorsOf(w.events), [], 'part of the line is raised, so there is no refusal');
   const xs = walls(w).map((b) => b.tx).sort((p, q) => p - q);
   assert.equal(xs[0], 4);
-  assert.equal(xs.at(-1), 33, 'the last segment is the one whose centre is still 23.5 tiles from the worshipper');
-  assert.equal(xs.length, 30);
-  assert.equal(w.players[0].wood, 1000 - 30 * BUILDINGS.wooden_wall.cost.wood, 'only the segments raised are paid for');
+  assert.equal(xs.at(-1), 25, 'the last segment is the one whose centre is still 15.5 tiles from the worshipper');
+  assert.equal(xs.length, 22);
+  assert.equal(w.players[0].wood, 1000 - 22 * BUILDINGS.wooden_wall.cost.wood, 'only the segments raised are paid for');
   // The reach is measured from the worshipper where it stands, not from the end of the line.
-  assert.ok(Math.hypot(33.5 - 10, 0.5) <= WALL_PLACE_RANGE && Math.hypot(34.5 - 10, 0.5) > WALL_PLACE_RANGE);
+  assert.ok(Math.hypot(25.5 - 10, 0.5) <= WALL_PLACE_RANGE && Math.hypot(26.5 - 10, 0.5) > WALL_PLACE_RANGE);
 });
 
 test('a wall line wholly out of reach is refused: nothing is placed, paid, or ordered', () => {
@@ -85,7 +85,7 @@ test('any one of the ordered worshippers can bring a stretch of the line into re
   const w = makeWorld();
   clearUnits(w, 0);
   const near = spawn(w, 0, 'worshipper', 10, 12);
-  const far = spawn(w, 0, 'worshipper', 44, 12);
+  const far = spawn(w, 0, 'worshipper', 36, 12);
   w.players[0].wood = 1000;
   buildLine(w, [near, far], 'wooden_wall', 4, 12, 47, 12);
   w.tick();
@@ -95,11 +95,11 @@ test('any one of the ordered worshippers can bring a stretch of the line into re
   const w2 = makeWorld();
   clearUnits(w2, 0);
   const one = spawn(w2, 0, 'worshipper', 10, 12);
-  spawn(w2, 0, 'worshipper', 44, 12);
+  spawn(w2, 0, 'worshipper', 36, 12);
   w2.players[0].wood = 1000;
   buildLine(w2, [one], 'wooden_wall', 4, 12, 47, 12);
   w2.tick();
-  assert.equal(walls(w2).length, 30);
+  assert.equal(walls(w2).length, 22);
 });
 
 test('wallLine: eight directions, the start tile first, diagonals joined edge to edge, capped', () => {
@@ -133,15 +133,15 @@ test('a dragged wall pays for every segment at once, places them all, and the wo
   const w = makeWorld();
   const ws = workers(w).slice(0, 3);
   w.players[0].wood = 500;
-  buildLine(w, ws, 'wooden_wall', 14, 20, 29, 20);
+  buildLine(w, ws, 'wooden_wall', 6, 16, 21, 16);
   w.tick();
   assert.deepEqual(errorsOf(w.events), []);
   assert.equal(walls(w).length, 16);
   assert.equal(w.players[0].wood, 500 - 16 * BUILDINGS.wooden_wall.cost.wood);
   assert.equal(w.players[0].gold, 400, 'wooden walls cost no gold');
   assert.ok(walls(w).every((b) => !b.constructed), 'sites at first');
-  assert.ok(!w.map.isPassable(20, 20), 'an unfinished segment already blocks the way');
-  assert.ok(w.map.isPassable(20, 21));
+  assert.ok(!w.map.isPassable(14, 16), 'an unfinished segment already blocks the way');
+  assert.ok(w.map.isPassable(14, 17));
   const t = runUntil(w, () => done(w).length === 16, 120);
   assert.ok(t > 0, 'all 16 segments get built');
   run(w, 1);
@@ -154,7 +154,7 @@ test('a dragged wall raises no completion messages and no population', () => {
   const ws = workers(w).slice(0, 2);
   w.players[0].wood = 500;
   const cap = w.players[0].popCap;
-  buildLine(w, ws, 'wooden_wall', 14, 20, 19, 20);
+  buildLine(w, ws, 'wooden_wall', 10, 16, 15, 16);
   const ev = runCollect(w, 60);
   assert.equal(done(w).length, 6);
   assert.equal(eventsOf(ev, 'buildingComplete').length, 0);
@@ -166,8 +166,8 @@ test('more worshippers build a dragged wall faster, each taking a stretch', () =
   const solo = makeWorld();
   const crew = makeWorld();
   solo.players[0].wood = crew.players[0].wood = 500;
-  buildLine(solo, workers(solo).slice(0, 1), 'wooden_wall', 14, 20, 25, 20);
-  buildLine(crew, workers(crew).slice(0, 4), 'wooden_wall', 14, 20, 25, 20);
+  buildLine(solo, workers(solo).slice(0, 1), 'wooden_wall', 8, 16, 19, 16);
+  buildLine(crew, workers(crew).slice(0, 4), 'wooden_wall', 8, 16, 19, 16);
   const t1 = runUntil(solo, () => done(solo).length === 12, 200);
   const t2 = runUntil(crew, () => done(crew).length === 12, 200);
   assert.ok(t1 > 0 && t2 > 0);
@@ -176,7 +176,7 @@ test('more worshippers build a dragged wall faster, each taking a stretch', () =
   const w = makeWorld();
   w.players[0].wood = 500;
   const four = workers(w).slice(0, 4);
-  buildLine(w, four, 'wooden_wall', 14, 20, 25, 20);
+  buildLine(w, four, 'wooden_wall', 8, 16, 19, 16);
   w.tick();
   const firstSites = four.map((u) => u.order.site);
   assert.equal(new Set(firstSites).size, 4, 'four different segments to start on');
@@ -186,7 +186,7 @@ test('a worshipper that finishes its stretch walks on to the unfinished segments
   const w = makeWorld();
   w.players[0].wood = 500;
   const [a, b] = workers(w).slice(0, 2);
-  buildLine(w, [a, b], 'wooden_wall', 14, 20, 25, 20);
+  buildLine(w, [a, b], 'wooden_wall', 8, 16, 19, 16);
   w.tick();
   assert.notEqual(a.order.site, b.order.site, 'two stretches');
   b.dead = true; // the second stretch's builder is lost: nobody is assigned to it any more
@@ -195,10 +195,10 @@ test('a worshipper that finishes its stretch walks on to the unfinished segments
 });
 
 test('wall placement: unaffordable lines pay nothing, held tiles are skipped, bad tiles left out', () => {
-  const w = makeWorld({ map: { water: [{ x: 18, y: 20, w: 2, h: 1 }] } });
+  const w = makeWorld({ map: { water: [{ x: 12, y: 16, w: 2, h: 1 }] } });
   const ws = workers(w).slice(0, 2);
   w.players[0].wood = 30;
-  buildLine(w, ws, 'wooden_wall', 14, 20, 25, 20);
+  buildLine(w, ws, 'wooden_wall', 8, 16, 19, 16);
   w.tick();
   assert.deepEqual(errorsOf(w.events), ['Not enough wood.']);
   assert.equal(walls(w).length, 0);
@@ -206,15 +206,15 @@ test('wall placement: unaffordable lines pay nothing, held tiles are skipped, ba
 
   w.players[0].wood = 500;
   w.events.length = 0;
-  buildLine(w, ws, 'wooden_wall', 14, 20, 25, 20);
+  buildLine(w, ws, 'wooden_wall', 8, 16, 19, 16);
   w.tick();
   const placed = walls(w).map((b) => b.tx).sort((a, b) => a - b);
-  assert.deepEqual(placed, [14, 15, 16, 17, 20, 21, 22, 23, 24, 25], 'the two water tiles are left out');
+  assert.deepEqual(placed, [8, 9, 10, 11, 14, 15, 16, 17, 18, 19], 'the two water tiles are left out');
   assert.equal(w.players[0].wood, 500 - 10 * BUILDINGS.wooden_wall.cost.wood);
 
   // Dragging over what is already there pays only for the new segments.
   const before = w.players[0].wood;
-  buildLine(w, ws, 'wooden_wall', 22, 20, 28, 20);
+  buildLine(w, ws, 'wooden_wall', 16, 16, 22, 16);
   w.tick();
   assert.equal(walls(w).length, 13);
   assert.equal(w.players[0].wood, before - 3 * BUILDINGS.wooden_wall.cost.wood);
@@ -222,7 +222,7 @@ test('wall placement: unaffordable lines pay nothing, held tiles are skipped, ba
   // Nothing left to build: say so, pay nothing.
   w.events.length = 0;
   const after = w.players[0].wood;
-  buildLine(w, ws, 'wooden_wall', 22, 20, 28, 20);
+  buildLine(w, ws, 'wooden_wall', 16, 16, 22, 16);
   w.tick();
   assert.deepEqual(errorsOf(w.events), ['The wall is already there.']);
   assert.equal(w.players[0].wood, after);
@@ -249,12 +249,19 @@ test('a wall segment cannot be placed on enemy units or other buildings', () => 
   assert.equal(w.placementError(0, 'wooden_wall', 25, 25), null);
 });
 
-test('upgrading to stone: every segment pays and builds its own upgrade and stays a wall meanwhile', () => {
+test('upgrading to stone requires Town tier; at Town tier every segment pays and builds its own upgrade and stays a wall meanwhile', () => {
   const w = makeWorld();
   w.players[0].wood = 500;
   w.players[0].gold = 500;
   const mine = [place(w, 0, 'wooden_wall', 20, 20), place(w, 0, 'wooden_wall', 21, 20), place(w, 0, 'wooden_wall', 22, 20)];
   mine[0].hp = 100; // damaged
+  w.issueCommand(0, { type: 'upgradeWall', walls: mine.map((b) => b.id) });
+  w.tick();
+  assert.deepEqual(errorsOf(w.events), ['Requires Town.']);
+  assert.ok(mine.every((b) => b.queue.length === 0));
+  assert.equal(w.players[0].gold, 500);
+  w.events.length = 0;
+  w.players[0].tier = 2;
   const up = BUILDINGS.wooden_wall.wallUpgrade;
   w.issueCommand(0, { type: 'upgradeWall', walls: mine.map((b) => b.id) });
   w.tick();
@@ -283,6 +290,7 @@ test('upgrading to stone: every segment pays and builds its own upgrade and stay
 
 test('upgrading with too little money upgrades what it can and says so; other players\' and unfinished walls are left alone', () => {
   const w = makeWorld();
+  w.players[0].tier = 2;
   const own = [20, 21, 22, 23].map((x) => place(w, 0, 'wooden_wall', x, 20));
   const enemy = place(w, 1, 'wooden_wall', 30, 30);
   const site = place(w, 0, 'wooden_wall', 24, 20, false);
@@ -300,6 +308,7 @@ test('upgrading with too little money upgrades what it can and says so; other pl
 
 test('cancelling a wall upgrade refunds it', () => {
   const w = makeWorld();
+  w.players[0].tier = 2;
   w.players[0].gold = 100;
   w.players[0].wood = 100;
   const s = place(w, 0, 'wooden_wall', 20, 20);
@@ -373,6 +382,7 @@ test('taking a finished wall segment down returns half its cost; only the owner 
 
 test('taking down a segment that is being upgraded refunds the upgrade in full', () => {
   const w = makeWorld();
+  w.players[0].tier = 2;
   w.players[0].gold = 100;
   w.players[0].wood = 100;
   const s = place(w, 0, 'wooden_wall', 20, 20);
@@ -566,9 +576,9 @@ test('a worshipper that cannot reach a segment of a dragged wall builds the othe
   const w = makeWorld();
   w.players[0].wood = 1000;
   const ws = workers(w).slice(0, 3);
-  buildLine(w, ws, 'wooden_wall', 14, 20, 25, 20);
+  buildLine(w, ws, 'wooden_wall', 8, 16, 19, 16);
   w.tick();
-  buildLine(w, ws, 'wooden_wall', 14, 21, 25, 21, { queue: true });
+  buildLine(w, ws, 'wooden_wall', 8, 17, 19, 17, { queue: true });
   w.tick();
   assert.equal(walls(w).length, 24);
   assert.ok(runUntil(w, () => done(w).length === 24, 300) > 0);

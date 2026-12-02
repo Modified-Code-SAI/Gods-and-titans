@@ -333,7 +333,7 @@ test('every pantheon trains its own soldier at the Barracks with E once it is a 
 test('train and summon tooltips carry the unit\'s combat stats, compactly', () => {
   const U = (id) => UNITS[id];
   assert.deepEqual(unitStats(U('warrior')), ['420 HP · 13 melee damage · 2 armor · speed 2.7', 'Cannot hit flyers']);
-  assert.deepEqual(unitStats(U('archer')), ['290 HP · 16 ranged damage, range 6 · 0 armor · speed 2.7', 'Hits flyers']);
+  assert.deepEqual(unitStats(U('archer')), ['310 HP · 18 ranged damage, range 6 · 0 armor · speed 2.7', 'Hits flyers']);
   assert.deepEqual(unitStats(U('battering_ram'))[1], 'Attacks buildings only · ×3 damage vs buildings');
   assert.match(unitStats(U('greek_cyclops'))[1], /×2 damage vs buildings · splash 1\.5 tiles/);
   assert.match(unitStats(U('greek_pegasus'))[1], /^Flying · hits flyers$/);
@@ -465,7 +465,7 @@ test('god card: abilities Q W R in the bottom row with level locks and cooldowns
   rich(world);
   const zeus = spawn(world, 0, 'greek_zeus', 12, 16);
   let card = getCommandCard([zeus.id], viewOf(world));
-  assert.deepEqual(slotsOf(card), ['0:move', '1:stop', '2:hold', '3:attack', '7:patrol',
+  assert.deepEqual(slotsOf(card), ['0:move', '1:stop', '2:hold', '3:attack', '4:passive:0', '7:patrol',
     '8:ability:greek_zeus_thunderbolt', '9:ability:greek_zeus_chain_lightning', '11:ability:greek_zeus_wrath_of_olympus']);
   const [q, w, r] = [card[8], card[9], card[11]];
   assert.equal(q.key, 'Q');

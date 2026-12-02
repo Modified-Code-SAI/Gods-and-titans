@@ -278,9 +278,10 @@ export function landAttack(world, src, t, dmg, atk, melee) {
   if (!t || t.dead) return;
   if (t.kind === 'unit' && t.evasion > 0 && world.rng.chance(t.evasion)) return;
   const owner = src.owner;
-  const amount = t.kind === 'building' ? dmg * (atk.buildingMult ?? 1) : dmg;
-  const dealt = dealDamage(world, t, amount, src, { attack: true, melee });
   const srcUnit = src.kind === 'unit' ? src : null;
+  let amount = t.kind === 'building' ? dmg * (atk.buildingMult ?? 1) : dmg;
+  if (srcUnit && srcUnit.def.class === 'ranged' && t.kind === 'unit' && t.air) amount *= 1.25;
+  const dealt = dealDamage(world, t, amount, src, { attack: true, melee });
   if (srcUnit && !srcUnit.dead && dealt > 0 && srcUnit.lifesteal > 0) heal(srcUnit, dealt * srcUnit.lifesteal);
   const passives = srcUnit ? srcUnit.def.passives : null;
   if (passives && passives.length) {
@@ -288,7 +289,21 @@ export function landAttack(world, src, t, dmg, atk, melee) {
       if (p.type === 'onHitSlow' && t.kind === 'unit' && !t.dead) {
         addStatus(t, { type: 'slow', key: `hit:${src.type}`, pct: p.pct, rem: p.duration });
       } else if (p.type === 'onHitDot' && t.kind === 'unit' && !t.dead) {
-        addStatus(t, { type: 'dot', key: `hit:${src.type}`, dps: p.dps, rem: p.duration, src });
+        // Allow up to 3 concurrent stacks from distinct attackers of the same unit type (fixes Dart Hunter focus-fire).
+        const prefix = `hit:${src.type}:`;
+        const ownKey = `${prefix}${src.id}`;
+        let key = ownKey;
+        let same = null;
+        let count = 0;
+        let oldest = null;
+        for (const st of t.statuses) {
+          if (st.type !== 'dot' || !st.key || !st.key.startsWith(prefix)) continue;
+          if (st.key === ownKey) { same = st; break; }
+          count++;
+          if (!oldest || st.rem < oldest.rem) oldest = st;
+        }
+        if (!same && count >= 3 && oldest) key = oldest.key;
+        addStatus(t, { type: 'dot', key, dps: p.dps, rem: p.duration, src });
       } else if (p.type === 'cleave' && melee) {
         const r = p.radius || 1.5;
         for (const o of world.queryRadius(t.x, t.y, r, (e) => e !== t && e.kind === 'unit' && hostileTo(world, owner, e) && (!e.air || atk.canHitAir))) {

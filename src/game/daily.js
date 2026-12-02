@@ -5,6 +5,7 @@
 // module (src/net/lobby.js, loaded lazily by the menu) is passed in, since it builds the setup.
 
 import { PANTHEON_LIST } from '../data/pantheon-list.js';
+import { LANDSCAPE_IDS } from '../data/landscapes.js';
 import { TWISTS } from '../data/twists.js';
 import { hashSeed, RNG } from '../sim/rng.js';
 
@@ -37,20 +38,21 @@ export function shiftDay(day, n) {
 
 /**
  * The challenge of a day: everything comes from the day's key, so every device draws the same one.
- * @returns {{ day, seed, twist, pantheon, enemies: string[] (pantheon ids), allies: string[], difficulty: string[] }}
+ * @returns {{ day, seed, twist, landscape, pantheon, enemies: string[] (pantheon ids), allies: string[], difficulty: string[] }}
  */
 export function dailyChallenge(day = dayKey()) {
   const rng = new RNG(hashSeed(`daily:${day}`));
   const seed = (hashSeed(`daily:${day}:map`) % 0x7ffffffe) + 1;
   // Twists come round in a shuffled cycle, so the same one does not fall on two days running.
   const twist = TWISTS[cycleIndex(day, TWISTS.length)];
+  const landscape = LANDSCAPE_IDS[cycleIndex(day, LANDSCAPE_IDS.length)] || 'classic';
   const pool = PANTHEON_LIST.map((p) => p.id);
   const take = () => pool.splice(rng.int(0, pool.length - 1), 1)[0];
   const pantheon = take();
   const allies = Array.from({ length: twist.allies || 0 }, take);
   const difficulty = twist.enemies || ['normal'];
   const enemies = difficulty.map(take);
-  return { day, seed, twist, pantheon, allies, enemies, difficulty };
+  return { day, seed, twist, landscape, pantheon, allies, enemies, difficulty };
 }
 
 /** Day number since 2026-01-01 (UTC math on the date only, so a clock change does not skip a day). */
@@ -80,6 +82,7 @@ export function dailyLobbyState(ch, name = '') {
   while (slots.length < 4) slots.push({ kind: 'closed', team: slots.length + 1, color: slots.length });
   return {
     mapSize: ch.twist.mapSize || (slots.filter((s) => s.kind !== 'closed').length > 2 ? 'medium' : 'small'),
+    landscape: ch.landscape || 'classic',
     peace: 0,
     survival: !!ch.twist.survival,
     sacred: !!ch.twist.sacred,

@@ -123,7 +123,9 @@ export default {
           description: 'Rides the irresistible storm-chariot over the target, dealing 200 damage within 4.5 tiles, slowing enemies by 40% for 4 seconds and raining lightning for 40 damage per second for 5 seconds.',
         },
       ],
-      passives: [],
+      passives: [
+        { type: 'aura', stat: 'damage', amount: 0.1, radius: 6, affects: 'allies' },
+      ],
       visual: {
         body: 'humanoid',
         scale: 1.85,
@@ -313,7 +315,9 @@ export default {
           description: 'Sprinkles the water of life that raised Inanna from the dead, healing allies within 8 tiles for 300 and granting them 10 health per second for 8 seconds.',
         },
       ],
-      passives: [],
+      passives: [
+        { type: 'aura', stat: 'armor', amount: 2, radius: 6, affects: 'allies' },
+      ],
       visual: {
         body: 'humanoid',
         scale: 1.75,

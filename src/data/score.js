@@ -31,6 +31,10 @@ export const SCORE_MILITARY_DIV = 5; // a point per 5 worth destroyed
 export const SCORE_TIER = 100; // per settlement tier above Village
 export const SCORE_UPGRADE = 25; // per finished upgrade
 
+export const SCORE_VICTORY_BONUS = 500;
+export const SCORE_SPEED_TARGET = 1800; // 30 minutes: faster wins earn up to +600 speed bonus
+export const SCORE_SPEED_MAX = 600;
+
 /**
  * A player's score from a snapshot player record ({ stats, tier, up }): economy, military,
  * civilization and their total, all whole numbers.
@@ -43,4 +47,14 @@ export function scoreOf(p) {
   const ups = (p && Array.isArray(p.up)) ? p.up.length : 0;
   const civ = (tier - 1) * SCORE_TIER + ups * SCORE_UPGRADE;
   return { economy, military, civ, total: economy + military + civ };
+}
+
+/** Final score with a victory + speed bonus so winning cleanly beats dragging a game out to farm stats. */
+export function finalScore(p, won = false, seconds = 0) {
+  const base = scoreOf(p);
+  if (!won) return { ...base, bonus: 0 };
+  const s = Math.max(0, Number(seconds) || 0);
+  const speed = Math.round(Math.max(0, (SCORE_SPEED_TARGET - s) / SCORE_SPEED_TARGET) * SCORE_SPEED_MAX);
+  const bonus = SCORE_VICTORY_BONUS + speed;
+  return { ...base, bonus, total: base.total + bonus };
 }

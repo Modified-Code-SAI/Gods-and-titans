@@ -326,7 +326,8 @@ function bestPair(ai, u) {
     // Any open slot is worth about the same (a little more room only breaks ties), so a worker takes
     // the nearest mine with room: weighing the room fully sent workers freed from wood, prayer or a
     // build to whichever of two far-apart mines had one more slot, and the next one back the other way.
-    const score = (room > 0 ? -10 - Math.min(room, 3) : -room * 2) + d * NEAR_WEIGHT + Math.max(0, d - FAR_TRIP) * 0.5 + pr.gap * 0.1;
+    const farPenalty = Math.max(0, d - FAR_TRIP) * 0.5 + Math.max(0, d - 40) * 1.5;
+    const score = (room > 0 ? -10 - Math.min(room, 3) : -room * 2) + d * NEAR_WEIGHT + farPenalty + pr.gap * 0.1;
     if (score < bestScore) {
       bestScore = score;
       best = pr;
