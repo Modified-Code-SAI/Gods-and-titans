@@ -33,11 +33,14 @@ export function installSelectMenus(doc = document, selector = SELECT_MENU_SELECT
   let menu = null; // { select, node, items, rows, active }
   let lastPointer = 'mouse';
 
+  let menuSeq = 0;
+
   function close(refocus = false) {
     if (!menu) return;
     const { select, node } = menu;
     node.remove();
     select.removeAttribute('aria-expanded');
+    select.removeAttribute('aria-activedescendant');
     menu = null;
     if (refocus) select.focus();
   }
@@ -61,6 +64,8 @@ export function installSelectMenus(doc = document, selector = SELECT_MENU_SELECT
     menu.active = i;
     menu.rows.forEach((r, k) => { r.className = rowClass(menu.items[k], k === i); });
     const r = menu.rows[i];
+    if (r && r.id) menu.select.setAttribute('aria-activedescendant', r.id);
+    else menu.select.removeAttribute('aria-activedescendant');
     if (r && typeof r.scrollIntoView === 'function') r.scrollIntoView({ block: 'nearest' });
   }
 
@@ -72,11 +77,13 @@ export function installSelectMenus(doc = document, selector = SELECT_MENU_SELECT
     close();
     const items = menuItems(select);
     if (!items.length) return;
+    const seq = ++menuSeq;
     const node = doc.createElement('div');
     node.className = 'mw-selmenu';
     node.setAttribute('role', 'listbox');
     const rows = items.map((it, i) => {
       const r = doc.createElement('div');
+      r.id = `mw-selopt-${seq}-${i}`;
       r.className = rowClass(it, false);
       r.setAttribute('role', 'option');
       r.setAttribute('aria-selected', it.selected ? 'true' : 'false');

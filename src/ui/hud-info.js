@@ -17,7 +17,7 @@ import {
   defOf, nameOf, iconOf, typeIcon, typeName, isComplete, isWallEntity, tierName, workersAt, workerTasks, modsOf, upgradesOf, WORKER_TASKS,
   workText, mineTripText, relicIcon, relicLine, relicCarryText, templeRelicsText,
 } from './hud-data.js';
-import { MAX_SELECTION } from './hud-selection.js';
+const MAX_PORTRAITS = 24;
 import { trainCheck } from './command-card.js';
 import { RealmPanel } from './hud-realm.js';
 import { displayColor, teamPalette } from '../team-colors.js';
@@ -541,13 +541,13 @@ export class InfoView {
   // ---------------------------------------------------------------- multi
 
   buildMulti(ents, active) {
-    if (ents.length > MAX_SELECTION && ents.every(isWallEntity)) return this.buildCrowd(ents, active);
+    if (ents.length > MAX_PORTRAITS && ents.every(isWallEntity)) return this.buildCrowd(ents, active);
     const vs = this.o.viewState;
     const grid = el('div', 'hi-grid');
     const cells = [];
-    // A whole-army selection (Ctrl+A) may hold more than the grid's 24: the first 24 portraits and a "+N" chip;
+    // A whole-army or large box selection may hold more than the grid's 24: the first 24 portraits and a "+N" chip;
     // every order still goes to all of them.
-    for (const e of ents.slice(0, MAX_SELECTION)) {
+    for (const e of ents.slice(0, MAX_PORTRAITS)) {
       const c = el('button', 'hi-cell');
       c.type = 'button';
       c.tabIndex = -1;
@@ -569,10 +569,10 @@ export class InfoView {
       cells.push({ id: e.id, fill: bar.children[0], rankBadge });
     }
     const label = el('div', 'hi-grid-label');
-    if (ents.length > MAX_SELECTION) {
+    if (ents.length > MAX_PORTRAITS) {
       // on the label line, which always shows (a 25th cell would fall below the grid's two rows)
-      const more = el('span', 'hi-more', `+${ents.length - MAX_SELECTION}`);
-      more.title = `${ents.length - MAX_SELECTION} more selected than shown (${ents.length} in all): every order goes to all of them`;
+      const more = el('span', 'hi-more', `+${ents.length - MAX_PORTRAITS}`);
+      more.title = `${ents.length - MAX_PORTRAITS} more selected than shown (${ents.length} in all): every order goes to all of them`;
       label.appendChild(more);
     }
     let tasks = null;

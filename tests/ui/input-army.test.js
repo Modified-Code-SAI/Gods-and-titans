@@ -112,37 +112,37 @@ test('the army keys tell you when there is no one to select', () => {
   input.dispose();
 });
 
-test('Ctrl+A and Shift+, take the whole army past the 24 of a box selection: orders, control groups and the card carry them all', () => {
+test('Ctrl+A and Shift+, take the whole army past the 64 of a box selection: orders, control groups and the card carry them all', () => {
   const { world, sel, input, sent, key, push } = setup();
-  for (let i = 0; i < 40; i++) spawn(world, 0, 'warrior', 4 + (i % 10), 20 + Math.floor(i / 10));
+  for (let i = 0; i < 70; i++) spawn(world, 0, 'warrior', 4 + (i % 10), 20 + Math.floor(i / 10));
   push();
   const army = armyIds(input.vs);
-  assert.equal(army.length, 43);
+  assert.equal(army.length, 73);
   key('a', { ctrlKey: true });
-  assert.equal(sel.size, 43, 'Ctrl+A does not stop at 24');
+  assert.equal(sel.size, 73, 'Ctrl+A does not stop at 64');
   assert.equal(sel.army, true);
   key('a');
   input.confirmTarget(22, 30, null, false);
   assert.equal(sent.at(-1).type, 'attackMove');
-  assert.equal(sent.at(-1).units.length, 43, 'an order goes to every selected unit');
+  assert.equal(sent.at(-1).units.length, 73, 'an order goes to every selected unit');
   assert.equal(getCommandCard(sel.forCard(), input.vs, 'root')[7].id, 'patrol', 'the card is the soldiers\' card');
   // A control group keeps them all and calls them all back.
   key('1', { ctrlKey: true, code: 'Digit1' });
   sel.set([army[0]]);
   key('1', { code: 'Digit1' });
-  assert.equal(sel.size, 43, 'control group 1 brings back the whole army');
+  assert.equal(sel.size, 73, 'control group 1 brings back the whole army');
   // Within the army: Ctrl+click on a type, and Shift-removing one, keep the rest.
   sel.selectType('warrior');
-  assert.equal(sel.size, 41);
+  assert.equal(sel.size, 71);
   sel.remove([army[5]]);
-  assert.equal(sel.size, 40);
+  assert.equal(sel.size, 70);
   // Shift+, : every idle soldier.
   sel.clear();
   key('<', { shiftKey: true, code: 'Comma' });
-  assert.equal(sel.size, 43);
-  // A box selection still stops at 24.
+  assert.equal(sel.size, 73);
+  // A box selection still stops at 64.
   sel.set(army);
-  assert.equal(sel.size, 24);
+  assert.equal(sel.size, 64);
   assert.equal(sel.army, false);
   input.dispose();
 });

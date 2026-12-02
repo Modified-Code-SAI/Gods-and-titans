@@ -128,3 +128,30 @@ export function cameraLetterClashes(bindings) {
 export function cardKeysOf(settings) {
   return settings && settings.cardKeys === 'grid' ? gridKeys(bindingsOf(settings.keyBindings)) : null;
 }
+
+/** One-click modern RTS preset: WASD camera pan with conflict-free Grid command keys arranged around it. */
+export const WASD_PRESET = Object.freeze({
+  cam_up: 'W',
+  cam_down: 'S',
+  cam_left: 'A',
+  cam_right: 'D',
+  card_0: 'Q',
+  card_1: 'E',
+  card_2: 'R',
+  card_3: 'T',
+  card_4: 'F',
+  card_5: 'G',
+  card_6: 'H',
+  card_7: 'Y',
+  card_8: 'Z',
+  card_9: 'X',
+  card_10: 'C',
+  card_11: 'V',
+});
+
+/** True when camera pan is bound to WASD. */
+export function isWasdPreset(changes) {
+  const b = bindingsOf(changes);
+  return b.cam_up === 'W' && b.cam_down === 'S' && b.cam_left === 'A' && b.cam_right === 'D';
+}
+

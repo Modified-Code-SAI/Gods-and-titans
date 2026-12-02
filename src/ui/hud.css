@@ -2701,14 +2701,100 @@
 @keyframes hud-res-short-v { 0%, 45% { color: #ff7a62; } }
 @media (prefers-reduced-motion: reduce) { .hud-res.is-short { animation: none; border-color: rgba(255, 96, 72, 0.95); } }
 
-/* A short window (a phone held sideways, 390 px tall): the HUD's floor of 11 px made the bottom console take two
-   fifths of the screen. Below 520 px tall the base and the smallest text go down to 8.5 px and 8 px instead, so the
-   console keeps to about a quarter of the height; the Interface size setting still scales it. */
+/* A short window (a phone held sideways, 390 px tall): keep a readable 10 px minimum floor while
+   holding the console compact; the Interface size setting still scales it. */
 @media (max-height: 520px) {
   #hud-root.hud {
-    --mw-min-text: 8px;
-    font-size: calc(clamp(8.5px, min(1.48vh, 0.84vw), 28px) * var(--hud-scale, 1));
+    --mw-min-text: 10px;
+    font-size: calc(clamp(9.5px, min(1.55vh, 0.88vw), 28px) * var(--hud-scale, 1));
   }
+}
+
+/* Short laptop windows (<= 820px tall, e.g. 1366x768 / 1600x900): keep at most 3 non-chat feed cards visible
+   so the feed never climbs over the centre battlefield, and soften non-alert info/good cards. */
+@media (max-height: 820px) {
+  .hud-msgs > .hud-msg:not(.is-chat):nth-last-child(n+4) { display: none; }
+  .hud-msg.is-info, .hud-msg.is-good { opacity: 0.88; padding-top: 0.28em; padding-bottom: 0.28em; }
+}
+
+/* Mid-width laptops & tablets (601..1100px): tighten top bar gaps so chips never crowd the sky dial. */
+@media (min-width: 601px) and (max-width: 1100px) {
+  .hud-top-left, .hud-top-right { gap: 0.35em; }
+  .hud-res { min-width: 0; padding-left: 0.45em; padding-right: 0.5em; }
+  .hud-menu-btn > kbd { display: none; }
+}
+
+/* Safe-area insets for notched phones and tablets. */
+.hud-top { padding-top: max(0.35em, env(safe-area-inset-top)); padding-left: max(0.6em, env(safe-area-inset-left)); padding-right: max(0.6em, env(safe-area-inset-right)); }
+.hud-bottom { padding-bottom: max(0.35em, env(safe-area-inset-bottom)); padding-left: max(0.5em, env(safe-area-inset-left)); padding-right: max(0.5em, env(safe-area-inset-right)); }
+
+/* Touch-friendly autocast / repeat toggle chip on command card buttons. */
+.hc-toggle {
+  position: absolute;
+  top: 2px;
+  left: 2px;
+  width: 1.25em;
+  height: 1.25em;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  border-radius: 3px;
+  font-size: 0.72em;
+  line-height: 1;
+  color: rgba(246, 224, 166, 0.72);
+  background: rgba(18, 14, 10, 0.76);
+  border: 1px solid rgba(212, 175, 55, 0.45);
+  z-index: 4;
+  cursor: pointer;
+}
+.hc-toggle.is-on {
+  color: #1c1408;
+  background: #f0c95c;
+  border-color: #fff2b8;
+}
+.hc-toggle[hidden] { display: none; }
+@media (pointer: coarse) {
+  .hc-toggle { width: 1.55em; height: 1.55em; font-size: 0.85em; }
+}
+
+.mw-key-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  align-items: center;
+  margin-top: 6px;
+}
+
+/* Portrait phone rotate-to-landscape suggestion (non-blocking, hidden everywhere else). */
+.hud-rotate-nudge {
+  display: none;
+  position: fixed;
+  top: calc(3.2em + env(safe-area-inset-top));
+  left: 50%;
+  transform: translateX(-50%);
+  z-index: 60;
+  align-items: center;
+  gap: 0.6em;
+  padding: 0.35em 0.7em;
+  border-radius: 999px;
+  background: rgba(20, 16, 12, 0.9);
+  border: 1px solid rgba(212, 175, 55, 0.5);
+  color: #f3e6c8;
+  font-size: max(11px, 0.82em);
+  white-space: nowrap;
+  pointer-events: auto;
+}
+.hud-rotate-nudge[hidden] { display: none !important; }
+.hud-rotate-close {
+  background: none;
+  border: 0;
+  color: inherit;
+  cursor: pointer;
+  padding: 0 0.2em;
+  font-size: 1em;
+}
+@media (max-width: 600px) and (orientation: portrait) {
+  .hud-rotate-nudge { display: inline-flex; }
 }
 
 /* A narrow window (a phone held upright): both halves of the top bar meet in the middle, so the hanging banner and

@@ -85,13 +85,73 @@ export function pressable(el) {
   return null;
 }
 
-/** Ring what the pad's cursor is over (`.mw-pad-hover`), since a drawn cursor sets off no CSS :hover. Returns it. */
+/** Build a synthetic mouse/pointer event safely in both real browsers and Node fake DOM. */
+function synthEvent(type, init = {}) {
+  const opts = { bubbles: true, cancelable: true, ...init };
+  if (typeof MouseEvent === 'function' && !type.startsWith('pointer')) return new MouseEvent(type, opts);
+  if (typeof PointerEvent === 'function' && type.startsWith('pointer')) return new PointerEvent(type, opts);
+  if (typeof Event === 'function') {
+    const ev = new Event(type, opts);
+    for (const [k, v] of Object.entries(init)) {
+      if (!(k in ev)) {
+        try { Object.defineProperty(ev, k, { value: v }); } catch { /* ignore */ }
+      }
+    }
+    return ev;
+  }
+  return { type, ...opts };
+}
+
+function fire(node, type, init) {
+  if (!node) return;
+  if (typeof node.dispatchEvent === 'function') {
+    try {
+      node.dispatchEvent(synthEvent(type, init));
+      return;
+    } catch { /* fall through */ }
+  }
+  if (typeof node.fire === 'function') node.fire(type, { bubbles: true, cancelable: true, ...init });
+}
+
+/** Ring what the pad's cursor is over (`.mw-pad-hover`) and notify tooltip listeners. Returns it. */
 function markHover(prev, el) {
   const next = pressable(el);
   if (prev === next) return prev;
-  if (prev && prev.classList) prev.classList.remove('mw-pad-hover');
-  if (next && next.classList) next.classList.add('mw-pad-hover');
+  if (prev) {
+    if (prev.classList) prev.classList.remove('mw-pad-hover');
+    fire(prev, 'mouseleave', { bubbles: false, relatedTarget: next });
+    fire(prev, 'pointerout', { bubbles: true, relatedTarget: next, pointerType: 'mouse' });
+  }
+  if (next) {
+    if (next.classList) next.classList.add('mw-pad-hover');
+    fire(next, 'mouseenter', { bubbles: false, relatedTarget: prev });
+    fire(next, 'pointerover', { bubbles: true, relatedTarget: prev, pointerType: 'mouse' });
+  }
   return next;
+}
+
+/** Press a HUD/menu element with the gamepad A button (handles custom <select>, minimap, alert jump cards, and buttons). */
+function activateUiElement(el, x, y) {
+  if (!el) return;
+  const mm = typeof el.closest === 'function' ? el.closest('.hud-minimap') : null;
+  if (mm) {
+    fire(el, 'mousedown', { button: 0, clientX: x, clientY: y });
+    fire(el, 'mouseup', { button: 0, clientX: x, clientY: y });
+    return;
+  }
+  const jump = typeof el.closest === 'function' ? el.closest('.hud-msg.is-jump') : null;
+  if (jump) {
+    fire(jump, 'pointerdown', { button: 0, clientX: x, clientY: y, pointerType: 'mouse' });
+    return;
+  }
+  const target = pressable(el) || el;
+  if (target && target.tagName === 'SELECT') {
+    if (typeof target.focus === 'function') target.focus();
+    fire(target, 'mousedown', { button: 0, clientX: x, clientY: y });
+    return;
+  }
+  if (target && typeof target.focus === 'function' && /^(INPUT|TEXTAREA)$/.test(target.tagName || '')) target.focus();
+  if (target && typeof target.click === 'function') target.click();
 }
 
 /** The drawn arrow a pad moves (`.mw-pad-cursor`), made on first use. */
@@ -202,7 +262,7 @@ export class GamepadInput {
       this.setActive(true);
       if (!this.told && input.hud && typeof input.hud.message === 'function') {
         this.told = true;
-        input.hud.message('Controller: right stick moves the cursor, A selects, X orders, B cancels, triggers zoom.', 'info', { icon: '🎯' });
+        input.hud.message('Controller: right stick moves the cursor, A selects, X orders, Y attack-moves / toggles auto, B cancels, triggers zoom.', 'info', { icon: '🎯' });
       }
     }
     if (!this.active || busy) {
@@ -229,11 +289,21 @@ export class GamepadInput {
       if (onMap && !overlay) {
         input.onMouseDown(this.fake(0));
         this.boxing = true;
-      } else if (el && typeof el.click === 'function') el.click();
+      } else if (el) {
+        activateUiElement(el, this.x, this.y);
+      }
     }
     if (released(PAD.A) && this.boxing) this.release();
     if (!overlay) {
       if (pressed(PAD.X) && onMap) input.onMouseDown(this.fake(2));
+      if (pressed(PAD.Y)) {
+        if (!onMap && el) {
+          const target = pressable(el) || el;
+          fire(target, 'contextmenu', { button: 2, clientX: this.x, clientY: this.y });
+        } else if (onMap && typeof input.ownUnits === 'function' && input.ownUnits().length && typeof input.setMode === 'function') {
+          input.setMode({ kind: 'target', order: 'attack' });
+        }
+      }
       if (pressed(PAD.B)) {
         if (input.mode && input.mode.kind !== 'normal') {
           if (typeof input.cancelMode === 'function') input.cancelMode();
@@ -307,6 +377,7 @@ export class MenuPad {
     this.y = -1;
     this.cursor = null;
     this.hover = null;
+    this.offs = [];
     this.onMouse = () => this.setActive(false);
     if (doc && typeof doc.addEventListener === 'function') doc.addEventListener('mousemove', this.onMouse);
   }
@@ -361,10 +432,8 @@ export class MenuPad {
         }
       }
     }
-    if (pressed(PAD.A)) {
-      const target = pressable(el) || el;
-      if (target && typeof target.focus === 'function' && /^(INPUT|TEXTAREA|SELECT)$/.test(target.tagName)) target.focus();
-      if (target && typeof target.click === 'function') target.click();
+    if (pressed(PAD.A) && el) {
+      activateUiElement(el, this.x, this.y);
     }
     if (pressed(PAD.B) || pressed(PAD.START)) {
       const t = (this.doc && this.doc.activeElement) || this.doc;
@@ -373,7 +442,7 @@ export class MenuPad {
     }
   }
 
-  /** Poll the pad once a frame (requestAnimationFrame) until dispose. */
+  /** Poll the pad once a frame (requestAnimationFrame) until stop or dispose. */
   start(raf = globalThis.requestAnimationFrame) {
     if (typeof raf !== 'function' || this.running) return this;
     this.running = true;
@@ -393,8 +462,33 @@ export class MenuPad {
     return this;
   }
 
+  /**
+   * Lazy-start: only spin requestAnimationFrame while a gamepad is actually connected,
+   * avoiding idle 60fps polling on desktop browsers without a controller.
+   */
+  startLazy(win = globalThis.window, raf = globalThis.requestAnimationFrame) {
+    if (firstPad(this.nav)) this.start(raf);
+    if (win && typeof win.addEventListener === 'function') {
+      const onConn = () => this.start(raf);
+      const onDisc = () => {
+        if (!firstPad(this.nav)) {
+          this.running = false;
+          this.setActive(false);
+        }
+      };
+      win.addEventListener('gamepadconnected', onConn);
+      win.addEventListener('gamepaddisconnected', onDisc);
+      this.offs.push(
+        () => win.removeEventListener('gamepadconnected', onConn),
+        () => win.removeEventListener('gamepaddisconnected', onDisc),
+      );
+    }
+    return this;
+  }
+
   dispose() {
     this.running = false;
+    for (const off of this.offs.splice(0)) off();
     if (this.doc && typeof this.doc.removeEventListener === 'function') this.doc.removeEventListener('mousemove', this.onMouse);
     this.hover = markHover(this.hover, null);
     if (this.cursor) this.cursor.remove();

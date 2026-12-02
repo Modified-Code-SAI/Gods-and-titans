@@ -130,6 +130,27 @@ export class Hud {
     this.menuBtn.type = 'button';
     this.menuBtn.tabIndex = -1;
     this.menuBtn.addEventListener('click', () => this.overlays.toggleMenu());
+    this.fsBtn = el('button', 'hud-menu-btn hud-fs-btn', el('span', 'hud-menu-ico', '⤢'));
+    this.fsBtn.type = 'button';
+    this.fsBtn.tabIndex = -1;
+    this.fsBtn.setAttribute('aria-label', 'Toggle fullscreen');
+    const canFs = typeof document !== 'undefined' && !!document.fullscreenEnabled && !!document.documentElement && typeof document.documentElement.requestFullscreen === 'function';
+    this.fsBtn.hidden = !canFs;
+    const syncFs = () => {
+      const on = typeof document !== 'undefined' && !!document.fullscreenElement;
+      this.fsBtn.classList.toggle('is-on', on);
+      this.fsBtn.title = on ? 'Exit fullscreen (F11)' : 'Enter fullscreen (F11)';
+    };
+    syncFs();
+    this.fsBtn.addEventListener('click', () => {
+      if (!canFs) return;
+      if (document.fullscreenElement) document.exitFullscreen?.().catch(() => {});
+      else document.documentElement.requestFullscreen().catch(() => {});
+    });
+    if (canFs && typeof document.addEventListener === 'function') {
+      document.addEventListener('fullscreenchange', syncFs);
+      this.offs.push(() => document.removeEventListener('fullscreenchange', syncFs));
+    }
     this.marketBtn = el('button', 'hud-menu-btn hud-market-btn', el('span', 'hud-menu-ico', '⚖️'), el('span', null, 'Market'));
     this.marketBtn.type = 'button';
     this.marketBtn.tabIndex = -1;
@@ -196,7 +217,7 @@ export class Hud {
     this.rRelics.n.hidden = true;
     this.relicSig = '';
     this.top = el('div', 'hud-top hud-panel',
-      el('div', 'hud-top-left', this.menuBtn, this.marketBtn, this.chatBtn, el('div', 'hud-time', el('i', 'hud-res-i', '⏳'), this.clock), this.peaceChip, this.siteChip, this.waveChip, this.twistChip, this.ping, this.rPantheon.n, this.rRelics.n),
+      el('div', 'hud-top-left', this.menuBtn, this.fsBtn, this.marketBtn, this.chatBtn, el('div', 'hud-time', el('i', 'hud-res-i', '⏳'), this.clock), this.peaceChip, this.siteChip, this.waveChip, this.twistChip, this.ping, this.rPantheon.n, this.rRelics.n),
       this.topRight = el('div', 'hud-top-right', this.rGold.n, this.rWood.n, this.rFaith.n, this.rPop.n, this.rTier.n));
     // The sky dial in the banner at the centre of the bar: the hour of the day/night cycle (hud-sky.js).
     this.sky = new SkyDial();
@@ -368,10 +389,11 @@ export class Hud {
     });
     this.bottomInfo.appendChild(this.deleteBtn);
     // Every player of the match with their pantheon, tier and score; folds to its header. Not in the
-    // guided first match, which keeps the screen to its objectives.
+    // guided first match, which keeps the screen to its objectives. Starts collapsed on narrow screens (<1100px).
+    const narrow = typeof window !== 'undefined' && window.innerWidth > 0 && window.innerWidth < 1100;
     this.roster = game.tutorial ? null : new RosterView({
       viewState: this.vs,
-      open: getSettings().rosterOpen,
+      open: getSettings().rosterOpen && !narrow,
       onToggle: (open) => saveSettings({ rosterOpen: open }),
       muted: this.muted,
       onMute: (i, on, name) => this.message(on ? `${name} is muted: their chat is hidden for this match.` : `${name} is unmuted.`, 'system', { icon: '💬' }),
@@ -379,8 +401,15 @@ export class Hud {
 
     this.market = new MarketView({ viewState: this.vs, onSend: (cmd) => game.command(cmd) });
 
+    // Non-blocking rotate-to-landscape nudge shown only via CSS on upright narrow phones.
+    const rotDismiss = el('button', 'hud-rotate-close', '✕');
+    rotDismiss.type = 'button';
+    rotDismiss.setAttribute('aria-label', 'Dismiss rotate suggestion');
+    this.rotateNudge = el('div', 'hud-rotate-nudge', el('span', null, 'Rotate to landscape for a wider battlefield'), rotDismiss);
+    rotDismiss.addEventListener('click', () => (this.rotateNudge.hidden = true));
+
     this.overlayRoot = el('div', 'hud-overlays');
-    root.append(this.top, this.gods, ...(this.roster ? [this.roster.root] : []), this.market.root, this.mismatch, this.stall, this.pauseBar, this.banner, this.arrival.el, this.taunt, this.msgs, this.errorEl, this.chatLog, this.chatBox, this.workers, this.bottom, this.tip, this.overlayRoot);
+    root.append(this.top, this.rotateNudge, this.gods, ...(this.roster ? [this.roster.root] : []), this.market.root, this.mismatch, this.stall, this.pauseBar, this.banner, this.arrival.el, this.taunt, this.msgs, this.errorEl, this.chatLog, this.chatBox, this.workers, this.bottom, this.tip, this.overlayRoot);
 
     // Keep the canvas from seeing clicks on panels.
     for (const p of [this.top, this.bottom, this.gods, ...(this.roster ? [this.roster.root] : []), this.idleBtn, this.tasks, this.chatLog, this.chatBox, this.tip, this.market.root, this.pauseBar]) {

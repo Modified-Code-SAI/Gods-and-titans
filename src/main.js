@@ -305,7 +305,7 @@ function boot() {
   // The lobby's and the replay bar's drop-downs open the game's own list, not the system's (DESIGN 9).
   installSelectMenus(document);
   // A controller works the menus too (DESIGN 9, "Gamepad"); in a match the InputController reads it instead.
-  new MenuPad({ inMatch: () => !!(window.__game && window.__game.input) }).start();
+  new MenuPad({ inMatch: () => !!(window.__game && window.__game.input) }).startLazy();
   // Keep a copy of the game so the next start works offline (DESIGN 11 "Offline"); after the page is up.
   window.addEventListener('load', () => registerOffline(), { once: true });
   const webgl2 = hasWebGL2();
