@@ -13,7 +13,7 @@ import { isSoloLaunch, saveSkirmish, launchFrom, stepUpSkirmish } from './game/r
 import { readSave, saveInfo } from './game/save-store.js';
 import { dailyLaunch } from './game/daily.js';
 import { setTeamPalette } from './team-colors.js';
-import { watchIcons, iconVar } from './ui/icons.js';
+import { watchIcons } from './ui/icons.js';
 import { installHoverTips } from './ui/hover-tip.js';
 import { installSelectMenus } from './ui/select-menu.js';
 
@@ -308,20 +308,24 @@ function boot() {
   new MenuPad({ inMatch: () => !!(window.__game && window.__game.input) }).start();
   // Keep a copy of the game so the next start works offline (DESIGN 11 "Offline"); after the page is up.
   window.addEventListener('load', () => registerOffline(), { once: true });
-  const tabIcon = document.querySelector('link[rel="icon"]');
-  const bolt = iconVar('⚡');
-  if (tabIcon && bolt) tabIcon.href = bolt.slice(5, -2);
-  menu = createMenu({ root: document.getElementById('menu-root'), onStart: startGame, onLoad: loadGame, onIntro: (screen = 'settings') => watchIntro(screen, false), onReplay: (what) => startReplay(what) });
-  const msg = document.getElementById('boot-message');
-  if (msg) msg.remove();
   const webgl2 = hasWebGL2();
   const notices = [];
   if (!webgl2) {
     notices.push('This game needs WebGL 2, which this browser is not providing. Turn on hardware acceleration in your browser settings, or try a current Chrome, Edge, Firefox or Safari.');
   }
   if (isTouchOnly()) notices.push(TOUCH_NOTICE); // a phone or tablet: how the touch controls work (DESIGN 9)
-  if (notices.length) menu.setNotice(notices.join(' '));
   const intro = introWanted({ search: location.search, webdriver: navigator.webdriver === true, webgl2 });
+  menu = createMenu({
+    root: document.getElementById('menu-root'),
+    onStart: startGame,
+    onLoad: loadGame,
+    onIntro: (screen = 'settings') => watchIntro(screen, false),
+    onReplay: (what) => startReplay(what),
+    hidden: intro,
+    notice: notices.length ? notices.join(' ') : null,
+  });
+  const msg = document.getElementById('boot-message');
+  if (msg) msg.remove();
   // the film has the machine to itself; the game's code is fetched once it is over
   if (intro) watchIntro('title').then(warmUp);
   else warmUp();

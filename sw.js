@@ -10,10 +10,20 @@
 // Only this origin's GETs are touched: PeerJS signalling and anything else cross-origin go past untouched.
 const CACHE = 'mythicwar-v1';
 const PRECACHE = 'precache.json';
+const PRECACHE_CONCURRENCY = 6;
+let latestPrecache = null;
 
 /** May this answer be kept? A whole (not a partial range), successful, same-origin answer. */
 function keepable(res) {
   return !!res && res.status === 200 && (res.type === 'basic' || res.type === 'default');
+}
+
+/** True for immutable content-hashed bundles, versioned stylesheets (?v=) and vendored fonts. */
+function isImmutable(url) {
+  const u = new URL(url, self.location.href);
+  return /\/src\/app\/[^/]+-[A-Za-z0-9_-]{6,}\.js$/.test(u.pathname)
+    || (u.pathname.endsWith('.css') && u.searchParams.has('v'))
+    || u.pathname.includes('/vendor/fonts/');
 }
 
 async function precache() {
@@ -25,13 +35,38 @@ async function precache() {
   } catch {
     return; // no list (the source tree) or no network: cache as the page loads
   }
-  // One at a time and forgiving: a missing file must not stop the worker from installing.
-  for (const url of ['./', ...list]) {
-    try {
-      const res = await fetch(url, { cache: 'no-cache' });
-      if (keepable(res)) await cache.put(url, res);
-    } catch { /* keep going */ }
+  const urls = ['./', ...list];
+  latestPrecache = new Set(urls.map((u) => new URL(u, self.location.href).href));
+  // Bounded parallel fetch, forgiving per file so one missing asset never breaks install.
+  for (let i = 0; i < urls.length; i += PRECACHE_CONCURRENCY) {
+    await Promise.all(urls.slice(i, i + PRECACHE_CONCURRENCY).map(async (url) => {
+      try {
+        const res = await fetch(url, { cache: 'no-cache' });
+        if (keepable(res)) await cache.put(url, res);
+      } catch { /* keep going */ }
+    }));
   }
+}
+
+/** Drop superseded content-hashed bundle chunks and versioned stylesheets from previous deploys. */
+async function pruneStale() {
+  if (!latestPrecache) return;
+  const cache = await caches.open(CACHE);
+  if (typeof cache.keys !== 'function' || typeof cache.delete !== 'function') return;
+  for (const req of await cache.keys()) {
+    const href = typeof req === 'string' ? req : req.url;
+    if (!href || latestPrecache.has(href)) continue;
+    if (isImmutable(href)) await cache.delete(req);
+  }
+}
+
+async function cacheFirst(req) {
+  const cache = await caches.open(CACHE);
+  const hit = await cache.match(req);
+  if (hit) return hit;
+  const res = await fetch(req);
+  if (keepable(res) && !req.headers.has('range')) cache.put(req, res.clone()).catch(() => {});
+  return res;
 }
 
 async function networkFirst(req) {
@@ -59,6 +94,7 @@ self.addEventListener('install', (e) => {
 self.addEventListener('activate', (e) => {
   e.waitUntil((async () => {
     for (const k of await caches.keys()) if (k !== CACHE) await caches.delete(k);
+    await pruneStale();
     await self.clients.claim();
   })());
 });
@@ -67,5 +103,5 @@ self.addEventListener('fetch', (e) => {
   const req = e.request;
   if (req.method !== 'GET') return;
   if (new URL(req.url).origin !== self.location.origin) return;
-  e.respondWith(networkFirst(req));
+  e.respondWith(isImmutable(req.url) ? cacheFirst(req) : networkFirst(req));
 });

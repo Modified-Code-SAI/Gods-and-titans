@@ -7,15 +7,20 @@ import { MISSIONS, clipName } from '../../src/data/campaign.js';
 
 afterEach(() => resetProgress());
 
-test('missions open one after another as they are won', () => {
+test('all ten chapters open at Mission 1; within each chapter missions open one after another as won', () => {
   resetProgress();
-  assert.deepEqual(MISSIONS.map((m) => isUnlocked(m.id)), MISSIONS.map((m, i) => i === 0));
+  assert.deepEqual(MISSIONS.map((m) => isUnlocked(m.id)), MISSIONS.map((m) => m.n === 1));
   assert.equal(nextToPlay(), MISSIONS[0]);
   const r = recordMission('shore', 400.6, 1000);
   assert.deepEqual(r, { first: true, best: 400, previous: 0, chapterDone: false });
-  assert.deepEqual(MISSIONS.map((m) => isUnlocked(m.id)), MISSIONS.map((m, i) => i <= 1));
+  assert.equal(isUnlocked(MISSIONS[1].id), true, 'Mission 2 of Chapter I opened');
+  assert.equal(isUnlocked(MISSIONS[2].id), false, 'Mission 3 stays locked');
   assert.equal(nextToPlay(), MISSIONS[1]);
   assert.equal(wonCount(), 1);
+  // Playing any other chapter's Mission 1 opens its Mission 2 independently
+  recordMission('hordaland', 500);
+  assert.equal(isUnlocked('lyngvi'), true);
+  assert.equal(isUnlocked('tara'), false);
 });
 
 test('a replay keeps the best time; winning the last mission finishes the chapter once', () => {
@@ -24,13 +29,13 @@ test('a replay keeps the best time; winning the last mission finishes the chapte
   assert.deepEqual(recordMission('shore', 450), { first: false, best: 450, previous: 500, chapterDone: false });
   assert.equal(recordMission('shore', 600).best, 450);
   for (const m of MISSIONS.slice(1, 4)) recordMission(m.id, 900);
-  assert.equal(chapterUnlocked('wolf_age'), false, 'Chapter II is shut until Chapter I is won');
+  assert.equal(chapterUnlocked('wolf_age'), true, 'every chapter opens at Mission 1');
   assert.equal(recordMission('twilight', 1500).chapterDone, true);
   assert.equal(recordMission('twilight', 1400).chapterDone, false);
   assert.equal(recordMission('nope', 10).first, false);
 });
 
-test('winning Chapter I opens Chapter II, whose last mission finishes it once', () => {
+test('every chapter can be finished once and nextToPlay walks through remaining chapters', () => {
   resetProgress();
   for (const m of MISSIONS.slice(0, 5)) recordMission(m.id, 900);
   assert.equal(chapterUnlocked('long_winter'), true);
@@ -41,112 +46,31 @@ test('winning Chapter I opens Chapter II, whose last mission finishes it once', 
   for (const m of MISSIONS.slice(5, 9)) assert.equal(recordMission(m.id, 800).chapterDone, false);
   assert.equal(recordMission('vigrid', 1500).chapterDone, true);
   assert.equal(recordMission('vigrid', 1400).chapterDone, false);
-  assert.equal(chapterUnlocked('chaos_sea'), true, 'Chapter III opens with the last of Chapter II');
+  assert.equal(chapterUnlocked('chaos_sea'), true);
   assert.equal(nextToPlay().id, 'delta');
   assert.equal(chapterUnlocked('nope'), false);
 });
 
-test('winning Chapter II opens Chapter III, whose last mission finishes it once', () => {
+test('winning Chapter II through X marks each chapter done once and finishes the 50-mission campaign', () => {
   resetProgress();
-  for (const m of MISSIONS.slice(0, 9)) recordMission(m.id, 900);
-  assert.equal(chapterUnlocked('chaos_sea'), false, 'Chapter III is shut until Chapter II is won');
-  recordMission('vigrid', 900);
-  assert.equal(chapterUnlocked('chaos_sea'), true);
-  assert.equal(isUnlocked('delta'), true);
-  assert.equal(isUnlocked('siwa'), false);
-  for (const m of MISSIONS.slice(10, 14)) assert.equal(recordMission(m.id, 800).chapterDone, false);
-  assert.deepEqual([wonCount(undefined, 'chaos_sea'), wonCount()], [4, 14]);
-  assert.equal(recordMission('eridu', 1500).chapterDone, true);
-  assert.equal(recordMission('eridu', 1400).chapterDone, false);
-  assert.equal(chapterUnlocked('balor_eye'), true, 'Chapter IV opens with the last of Chapter III');
-  assert.equal(nextToPlay().id, 'eriu');
-});
-
-test('winning Chapter III opens Chapter IV, whose last mission finishes it once', () => {
-  resetProgress();
-  for (const m of MISSIONS.slice(0, 14)) recordMission(m.id, 900);
-  assert.equal(chapterUnlocked('balor_eye'), false, 'Chapter IV is shut until Chapter III is won');
-  recordMission('eridu', 900);
-  assert.equal(chapterUnlocked('balor_eye'), true);
-  assert.equal(isUnlocked('eriu'), true);
-  assert.equal(isUnlocked('tara'), false);
-  for (const m of MISSIONS.slice(15, 19)) assert.equal(recordMission(m.id, 800).chapterDone, false);
-  assert.deepEqual([wonCount(undefined, 'balor_eye'), wonCount()], [4, 19]);
-  assert.equal(recordMission('mag_tuired', 1500).chapterDone, true);
-  assert.equal(recordMission('mag_tuired', 1400).chapterDone, false);
-  assert.equal(chapterUnlocked('serpent'), true, 'Chapter V opens with the last of Chapter IV');
-  assert.equal(nextToPlay().id, 'izumo');
-});
-
-test('winning Chapter IV opens Chapter V, and Chapter V opens Chapter VI', () => {
-  resetProgress();
-  for (const m of MISSIONS.slice(0, 19)) recordMission(m.id, 900);
-  assert.equal(chapterUnlocked('serpent'), false, 'Chapter V is shut until Chapter IV is won');
-  recordMission('mag_tuired', 900);
-  assert.equal(chapterUnlocked('serpent'), true);
-  assert.equal(isUnlocked('izumo'), true);
-  assert.equal(isUnlocked('fox_shrines'), false);
-  for (const m of MISSIONS.slice(20, 24)) assert.equal(recordMission(m.id, 800).chapterDone, false);
-  assert.deepEqual([wonCount(undefined, 'serpent'), wonCount()], [4, 24]);
-  assert.equal(chapterUnlocked('new_fire'), false, 'Chapter VI is shut until Chapter V is won');
-  assert.equal(recordMission('orochi', 1500).chapterDone, true);
-  assert.equal(recordMission('orochi', 1400).chapterDone, false);
-  assert.equal(chapterUnlocked('new_fire'), true);
-  assert.equal(nextToPlay().id, 'tenochtitlan');
-});
-
-test('winning Chapter VI opens Chapter VII', () => {
-  resetProgress();
-  for (const m of MISSIONS.slice(0, 29)) recordMission(m.id, 900);
-  assert.equal(chapterUnlocked('dragon_swamp'), false, 'Chapter VII is shut until Chapter VI is won');
-  assert.equal(recordMission('cipactli', 1500).chapterDone, true);
-  assert.equal(chapterUnlocked('dragon_swamp'), true);
-  assert.equal(nextToPlay().id, 'oyo');
-  for (const m of MISSIONS.slice(30, 34)) recordMission(m.id, 900);
-  assert.equal(recordMission('ninki_nanka', 1500).chapterDone, true);
-  assert.equal(recordMission('ninki_nanka', 1400).chapterDone, false);
-  assert.equal(wonCount(), 35);
-  assert.equal(nextToPlay().id, 'babylon');
-});
-
-test('winning Chapter VII opens Chapter VIII', () => {
-  resetProgress();
-  for (const m of MISSIONS.slice(0, 34)) recordMission(m.id, 900);
-  assert.equal(chapterUnlocked('tablet'), false, 'Chapter VIII is shut until Chapter VII is won');
-  assert.equal(recordMission('ninki_nanka', 1500).chapterDone, true);
-  assert.equal(chapterUnlocked('tablet'), true);
-  assert.equal(nextToPlay().id, 'babylon');
-  for (const m of MISSIONS.slice(35, 39)) recordMission(m.id, 900);
-  assert.equal(recordMission('salt_sea', 1500).chapterDone, true);
-  assert.equal(recordMission('salt_sea', 1400).chapterDone, false);
-  assert.equal(wonCount(), 40);
-  assert.equal(nextToPlay().id, 'chentang');
-});
-
-test('winning Chapter VIII opens Chapter IX', () => {
-  resetProgress();
-  for (const m of MISSIONS.slice(0, 39)) recordMission(m.id, 900);
-  assert.equal(chapterUnlocked('dragon_king'), false, 'Chapter IX is shut until Chapter VIII is won');
-  assert.equal(recordMission('salt_sea', 1500).chapterDone, true);
-  assert.equal(chapterUnlocked('dragon_king'), true);
-  assert.equal(nextToPlay().id, 'chentang');
-  for (const m of MISSIONS.slice(40, 44)) recordMission(m.id, 900);
-  assert.equal(recordMission('east_sea', 1500).chapterDone, true);
-  assert.equal(recordMission('east_sea', 1400).chapterDone, false);
-  assert.equal(wonCount(), 45);
-  assert.equal(nextToPlay().id, 'vrindavan');
-});
-
-test('winning Chapter IX opens Chapter X, whose last mission finishes the campaign once', () => {
-  resetProgress();
-  for (const m of MISSIONS.slice(0, 44)) recordMission(m.id, 900);
-  assert.equal(chapterUnlocked('poisoned_river'), false, 'Chapter X is shut until Chapter IX is won');
-  assert.equal(recordMission('east_sea', 1500).chapterDone, true);
-  assert.equal(chapterUnlocked('poisoned_river'), true);
-  assert.equal(nextToPlay().id, 'vrindavan');
-  for (const m of MISSIONS.slice(45, 49)) recordMission(m.id, 900);
-  assert.equal(recordMission('kaliya', 1500).chapterDone, true);
-  assert.equal(recordMission('kaliya', 1400).chapterDone, false);
+  for (const m of MISSIONS.slice(0, 10)) recordMission(m.id, 900);
+  const finals = [
+    ['chaos_sea', 'eridu', 'eriu', 10, 14],
+    ['balor_eye', 'mag_tuired', 'izumo', 15, 19],
+    ['serpent', 'orochi', 'tenochtitlan', 20, 24],
+    ['new_fire', 'cipactli', 'oyo', 25, 29],
+    ['dragon_swamp', 'ninki_nanka', 'babylon', 30, 34],
+    ['tablet', 'salt_sea', 'chentang', 35, 39],
+    ['dragon_king', 'east_sea', 'vrindavan', 40, 44],
+    ['poisoned_river', 'kaliya', null, 45, 49],
+  ];
+  for (const [cid, lastId, nextId, start, end] of finals) {
+    assert.equal(chapterUnlocked(cid), true);
+    for (const m of MISSIONS.slice(start, end)) assert.equal(recordMission(m.id, 800).chapterDone, false);
+    assert.equal(recordMission(lastId, 1500).chapterDone, true, `${cid} finished`);
+    assert.equal(recordMission(lastId, 1400).chapterDone, false, `${cid} finished once`);
+    if (nextId) assert.equal(nextToPlay().id, nextId);
+  }
   assert.equal(wonCount(), 50);
   assert.equal(nextToPlay(), MISSIONS[49], 'all won: the last one stays chosen');
 });

@@ -115,20 +115,26 @@ function randomCard(selected, onPick) {
 }
 
 /**
- * Open the picker over `host`.
- * @param {{ host: HTMLElement, current: string, title?: string, onChoose: (id: string) => void }} opts
+ * Open the picker (or read-only Pantheons Codex when `onChoose` is omitted) over `host`.
+ * @param {{ host: HTMLElement, current?: string|null, title?: string, onChoose?: ((id: string) => void)|null }} opts
  * @returns {{ close(): void, el: HTMLElement }}
  */
-export function openPantheonPicker({ host, current, title = 'Choose your pantheon', onChoose }) {
+export function openPantheonPicker({ host, current = null, title = 'Choose your pantheon', onChoose = null }) {
   let closed = false;
+  const browse = typeof onChoose !== 'function';
+  const prevFocus = typeof document !== 'undefined' ? document.activeElement : null;
   const close = () => {
     if (closed) return;
     closed = true;
     document.removeEventListener('keydown', onKey, true);
     overlay.classList.add('is-leaving');
     setTimeout(() => overlay.remove(), 160);
+    if (prevFocus && typeof prevFocus.focus === 'function' && prevFocus.isConnected !== false) {
+      try { prevFocus.focus({ preventScroll: true }); } catch { /* ignore */ }
+    }
   };
   const pick = (id) => {
+    if (browse) return;
     sfx.play('select');
     onChoose(id);
     close();
@@ -146,17 +152,18 @@ export function openPantheonPicker({ host, current, title = 'Choose your pantheo
     }
   };
   const grid = h('div.mw-pgrid',
-    allSummaries().map((s) => card(s, s.id === current, pick)),
-    randomCard(current === 'random', pick),
+    allSummaries().map((s) => card(s, !browse && s.id === current, pick)),
+    browse ? null : randomCard(current === 'random', pick),
   );
-  const dialog = h('div.mw-modal.mw-panel', { role: 'dialog', 'aria-modal': 'true', 'aria-label': title },
+  const closeBtn = h('button.mw-icon-btn.mw-modal-close', { type: 'button', title: 'Close (Esc)', 'aria-label': 'Close', onclick: () => {
+    sfx.play('click');
+    close();
+  } }, '✕');
+  const dialog = h('div.mw-modal.mw-panel', { role: 'dialog', 'aria-modal': 'true', 'aria-label': title, class: browse ? 'is-browse' : '' },
     h('div.mw-modal-head',
       h('h2.mw-h2', title),
       h('p.mw-modal-sub', 'Ten mythologies, each with four gods, a titan, three mythical creatures, two blessings and an elite soldier. Hover anything for its full story.'),
-      h('button.mw-icon-btn.mw-modal-close', { type: 'button', title: 'Close (Esc)', 'aria-label': 'Close', onclick: () => {
-        sfx.play('click');
-        close();
-      } }, '✕'),
+      closeBtn,
     ),
     h('div.mw-modal-body', grid),
   );
@@ -165,10 +172,10 @@ export function openPantheonPicker({ host, current, title = 'Choose your pantheo
   } }, dialog);
   host.appendChild(overlay);
   document.addEventListener('keydown', onKey, true);
-  const sel = grid.querySelector('.is-selected');
+  const sel = grid.querySelector && grid.querySelector('.is-selected');
   requestAnimationFrame(() => {
     if (sel && sel.scrollIntoView) sel.scrollIntoView({ block: 'nearest' });
-    (sel || grid.firstElementChild)?.focus({ preventScroll: true });
+    (sel || (browse ? closeBtn : grid.firstElementChild))?.focus({ preventScroll: true });
   });
   return { close, el: overlay };
 }

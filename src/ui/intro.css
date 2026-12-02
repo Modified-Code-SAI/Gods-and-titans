@@ -186,6 +186,29 @@
   transition: opacity 0.5s ease 0.35s, visibility 0s;
   animation: mw-intro-breathe 2.6s ease-in-out 0.9s infinite;
 }
+.mw-intro-gate-skip {
+  padding: 0.55em 1.4em;
+  font: 600 max(0.82em, var(--mw-min-text)) / 1.2 var(--mw-font-ui);
+  letter-spacing: 0.16em;
+  text-transform: uppercase;
+  color: var(--mw-ink-dim);
+  background: rgba(10, 14, 24, 0.55);
+  border: 1px solid var(--mw-line-soft);
+  border-radius: 0.35em;
+  cursor: pointer;
+  opacity: 0;
+  visibility: hidden;
+  pointer-events: none;
+  transition: opacity 0.2s ease, color 0.2s, border-color 0.2s, visibility 0s linear 0.2s;
+}
+.mw-intro-gate-skip:hover { color: var(--mw-gold-hi); border-color: var(--mw-gold); }
+.mw-intro-gate-skip:focus-visible { outline: none; box-shadow: var(--mw-focus); }
+.mw-intro.is-gated .mw-intro-gate-skip {
+  opacity: 1;
+  visibility: visible;
+  pointer-events: auto;
+  transition: opacity 0.5s ease 0.45s, color 0.2s, border-color 0.2s, visibility 0s;
+}
 @keyframes mw-intro-breathe {
   0%, 100% { border-color: var(--mw-gold-lo); box-shadow: 0 0 0.4em rgba(227, 184, 79, 0.12); }
   50% { border-color: var(--mw-gold); box-shadow: 0 0 1.5em rgba(227, 184, 79, 0.45); }

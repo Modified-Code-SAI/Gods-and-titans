@@ -54,11 +54,13 @@ function persist() {
   }
 }
 
-/** Is this mission open to play: the first one, or the one after a mission won. */
+/** Is this mission open to play: the first mission of any chapter, or the mission after one already won in the same chapter. */
 export function isUnlocked(id, p = getProgress()) {
-  const i = MISSIONS.findIndex((m) => m.id === id);
-  if (i < 0) return false;
-  return i === 0 || Object.hasOwn(p.won, MISSIONS[i - 1].id);
+  const c = chapterOf(id);
+  if (!c) return false;
+  const idx = c.missions.findIndex((m) => m.id === id);
+  if (idx < 0) return false;
+  return idx === 0 || Object.hasOwn(p.won, c.missions[idx - 1].id);
 }
 
 /** The mission to play next: the first open one not yet won (the last one once all are). */
@@ -77,7 +79,7 @@ export function chaptersDone(p = getProgress()) {
   return CHAPTERS.filter((c) => wonCount(p, c.id) === c.missions.length).map((c) => c.id);
 }
 
-/** Is a chapter open: its first mission is. */
+/** Is a chapter open: every valid chapter opens at Mission 1. */
 export function chapterUnlocked(chapter, p = getProgress()) {
   const c = CHAPTER_BY_ID[chapter];
   return !!c && isUnlocked(c.missions[0].id, p);

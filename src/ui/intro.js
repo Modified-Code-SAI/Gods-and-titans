@@ -86,16 +86,18 @@ function touchScreen() {
 function buildOverlay(onSkip) {
   const canvas = h('canvas.mw-intro-canvas', { 'aria-hidden': 'true' });
   const caption = h('p.mw-intro-caption', { 'aria-live': 'polite' });
-  const skip = h('button.mw-intro-skip.mw-silent', { type: 'button', onclick: onSkip }, h('kbd', 'Esc'), h('span', 'Skip'));
+  const touch = touchScreen();
+  const skip = h('button.mw-intro-skip.mw-silent', { type: 'button', onclick: (e) => { if (e && e.stopPropagation) e.stopPropagation(); onSkip(); } },
+    touch ? null : h('kbd', 'Esc'), h('span', 'Skip'));
   // shown while the browser will not play sound (the score) or speak (the voice) until the page has had a click (any click on the film does it)
   const hint = h('p.mw-intro-hint', { 'aria-hidden': 'true' }, 'Click for sound');
   const fade = h('div.mw-intro-fade', { 'aria-hidden': 'true' });
   // the card that holds the film at its first frame while the browser will not allow sound (class is-gated): any key or a click begins it
-  const touch = touchScreen();
   const begin = h('button.mw-intro-begin.mw-silent', { type: 'button' },
     h('span.mw-intro-begin-do', touch ? 'Tap to begin' : 'Press any key or click to begin'),
-    h('span.mw-intro-begin-note', touch ? 'The film has sound' : 'The film has sound · Esc skips it'));
-  const loading = h('div.mw-intro-loading', { role: 'status' }, h('span.mw-intro-mark', 'Mythic War'), h('span.mw-intro-pulse', { 'aria-hidden': 'true' }), begin);
+    h('span.mw-intro-begin-note', touch ? 'The film has sound · Tap Skip to go to the menu' : 'The film has sound · Esc skips it'));
+  const gateSkip = h('button.mw-intro-gate-skip.mw-silent', { type: 'button', onclick: (e) => { if (e && e.stopPropagation) e.stopPropagation(); onSkip(); } }, 'Skip to Menu');
+  const loading = h('div.mw-intro-loading', { role: 'status' }, h('span.mw-intro-mark', 'Mythic War'), h('span.mw-intro-pulse', { 'aria-hidden': 'true' }), begin, gateSkip);
   const root = h('section.mw-intro', { 'aria-label': 'Intro film' },
     canvas,
     h('div.mw-intro-vignette', { 'aria-hidden': 'true' }),

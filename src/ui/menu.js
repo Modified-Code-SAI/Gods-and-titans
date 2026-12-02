@@ -34,7 +34,7 @@ import { dailyStatus, dailyLabel, dailyLaunch } from '../game/daily.js';
 import { tutorialSetup } from '../sim/tutorial.js';
 import { campaignSetup } from '../sim/campaign.js';
 import { campaignScreen as buildCampaignScreen } from './menu-campaign.js';
-import { chapterOf } from '../data/campaign.js';
+import { CHAPTERS, MISSIONS, chapterOf } from '../data/campaign.js';
 import { nextToPlay, wonCount, chaptersDone } from '../game/campaign-progress.js';
 import { medalLabel } from '../data/medals.js';
 import { ALERT_OPTIONS, TAB_ALERT_OPTIONS, alertNote, tabAlertNote } from './alert-options.js';
@@ -147,7 +147,7 @@ function closeLobby(lobby) {
  * Build the menu inside `root`.
  * @param {{ root: HTMLElement, onStart: (launch: object) => void, onIntro?: (screen: 'title'|'settings') => void, onLoad?: (slot: string) => Promise<void> }} opts
  */
-export function createMenu({ root, onStart, onIntro = null, onLoad = null, onReplay = null }) {
+export function createMenu({ root, onStart, onIntro = null, onLoad = null, onReplay = null, hidden = false, notice = null }) {
   const params = urlParams();
   const useMock = params.get('mockLobby') === '1';
   const tOverride = params.get('transport');
@@ -176,7 +176,47 @@ export function createMenu({ root, onStart, onIntro = null, onLoad = null, onRep
 
   let current = null; // { name, cleanup, onEscape }
   let launchedLobby = null; // lobby of the running match; closed when the menu returns
-  let titleNotice = null; // persistent warning shown on the title and Join screens (menu.setNotice)
+  let titleNotice = notice || null; // persistent warning shown on the title and Join screens (menu.setNotice)
+
+  /** Styled, keyboard- and gamepad-friendly confirmation modal (replaces native window.confirm). */
+  function confirmModal({ title, text, confirmLabel = 'Confirm', danger = false, onConfirm }) {
+    const prevFocus = typeof document !== 'undefined' ? document.activeElement : null;
+    let closed = false;
+    const close = () => {
+      if (closed) return;
+      closed = true;
+      document.removeEventListener('keydown', onKey, true);
+      overlay.remove();
+      if (prevFocus && typeof prevFocus.focus === 'function' && prevFocus.isConnected !== false) {
+        try { prevFocus.focus({ preventScroll: true }); } catch { /* ignore */ }
+      }
+    };
+    const onKey = (e) => {
+      if (overlay.isConnected === false) {
+        document.removeEventListener('keydown', onKey, true);
+        return;
+      }
+      if (e.key === 'Escape') {
+        e.stopPropagation();
+        e.preventDefault();
+        close();
+      }
+    };
+    const cancelBtn = h('button.mw-btn.mw-btn--ghost', { type: 'button', onclick: close }, 'Cancel');
+    const okBtn = h('button.mw-btn', { type: 'button', class: danger ? 'mw-btn--danger' : 'mw-btn--primary', onclick: () => {
+      close();
+      onConfirm();
+    } }, confirmLabel);
+    const overlay = h('div.mw-overlay', { onclick: (e) => { if (e.target === overlay) close(); } },
+      h('div.mw-modal.mw-panel.mw-confirm-modal', { role: 'dialog', 'aria-modal': 'true', 'aria-label': title },
+        h('h2.mw-h2', title),
+        h('p.mw-confirm-text', text),
+        h('div.mw-confirm-actions', cancelBtn, okBtn),
+      ));
+    root.appendChild(overlay);
+    document.addEventListener('keydown', onKey, true);
+    requestAnimationFrame(() => cancelBtn.focus({ preventScroll: true }));
+  }
 
   // Button clicks get a soft click sound (delegated).
   root.addEventListener('click', (e) => {
@@ -442,6 +482,9 @@ export function createMenu({ root, onStart, onIntro = null, onLoad = null, onRep
         toast(err?.message || 'Could not start the game.');
       }
     }
+    const career = getCareer();
+    const newcomer = !career.games && !career.best.medal;
+    const newCount = career.unseen.length;
     // The daily challenge (src/game/daily.js, DESIGN 9.3): the same seeded game for everyone today, today's best and the streak.
     const daily = dailyStatus();
     const dailySub = [`Today: ${dailyLabel(daily.challenge)}`];
@@ -452,7 +495,7 @@ export function createMenu({ root, onStart, onIntro = null, onLoad = null, onRep
       dailyBtn.appendChild(h('span.mw-new-badge.mw-start-badge.mw-streak-badge', {
         title: daily.playedToday ? `${daily.streak} day${daily.streak === 1 ? '' : 's'} in a row` : `Play today to keep your ${daily.streak}-day streak`,
       }, daily.playedToday ? `🔥 ${daily.streak}` : `🔥 ${daily.streak} · keep it`));
-    } else if (!daily.playedToday) dailyBtn.appendChild(h('span.mw-new-badge.mw-start-badge', 'New today'));
+    } else if (!daily.playedToday && !newcomer) dailyBtn.appendChild(h('span.mw-new-badge.mw-start-badge', 'New today'));
     async function playDaily() {
       try {
         const launch = dailyLaunch(await import('../net/lobby.js'), daily.challenge.day, getSettings().name); // the real lobby: it builds the setup
@@ -462,18 +505,22 @@ export function createMenu({ root, onStart, onIntro = null, onLoad = null, onRep
         toast(err?.message || 'Could not start the daily challenge.');
       }
     }
-    const career = getCareer();
-    const newCount = career.unseen.length;
     // A guided first match; a player who has never finished a game or the lesson is pointed at it.
     const learnBtn = mainBtn('Learn to Play', career.best.medal ? `A guided first match · your best: ${medalLabel(career.best.medal)}` : 'A guided first match: gather, build, pray, summon and fight', startTutorial, 'mw-learn-btn');
-    if (!career.games && !career.best.medal) learnBtn.appendChild(h('span.mw-new-badge.mw-start-badge', 'New? Start here'));
-    // The chapter being played: the one of the next mission to play (Chapter II once Chapter I is won).
+    if (newcomer) learnBtn.appendChild(h('span.mw-new-badge.mw-start-badge', 'New? Start here'));
+    // The chapter being played: the one of the next mission to play.
+    const totalWon = wonCount();
     const chapter = chapterOf(nextToPlay());
     const won = wonCount(undefined, chapter.id);
     const total = chapter.missions.length;
-    const campaignBtn = mainBtn('Campaign', `${chapter.chapter}: ${chapter.title} · ${won ? `${won} of ${total} missions won` : `${total} story missions for ${chapter.people}`}`, () => go('campaign'), 'mw-campaign-btn');
+    const campaignSub = totalWon
+      ? `${chapter.chapter}: ${chapter.title} · ${won ? `${won} of ${total} won` : `${totalWon} of ${MISSIONS.length} missions won`}`
+      : `${CHAPTERS.length} chapters · ${MISSIONS.length} narrated story missions`;
+    const campaignBtn = mainBtn('Campaign', campaignSub, () => go('campaign'), 'mw-campaign-btn');
     const nameEl = h('strong', getSettings().name);
     const off = onSettingsChange((s) => (nameEl.textContent = s.name));
+    const isTouchNotice = titleNotice && titleNotice.startsWith('Touch controls:');
+    const showNewsDot = hasUnreadNews() && !newcomer;
     const el = h('div.mw-title-screen',
       h('header.mw-hero',
         h('div.mw-crest', { 'aria-hidden': 'true' },
@@ -484,22 +531,24 @@ export function createMenu({ root, onStart, onIntro = null, onLoad = null, onRep
         h('div.mw-subtitle', h('span.mw-rule'), h('span', GAME_SUBTITLE), h('span.mw-rule')),
         h('p.mw-tagline', 'Raise a city of the faithful. Pray. Summon the gods. Unleash the titans.'),
       ),
-      nav = h('nav.mw-main-nav', { 'aria-label': 'Main menu' },
-        titleNotice ? h('p.mw-notice', { role: 'alert' }, titleNotice) : null,
+      nav = h('nav.mw-main-nav', { 'aria-label': 'Main menu', class: newcomer && !continueBtn ? 'is-newcomer' : '' },
+        titleNotice ? h('p.mw-notice', { role: 'alert', class: isTouchNotice ? 'is-touch' : '' }, titleNotice) : null,
         rejoinBtn,
         continueBtn,
         playBtn,
+        newcomer ? learnBtn : null,
         quickBtn,
-        dailyBtn,
-        learnBtn,
-        campaignBtn,
+        newcomer ? campaignBtn : dailyBtn,
+        newcomer ? dailyBtn : learnBtn,
+        newcomer ? null : campaignBtn,
         onlineBtn('Host Online Game', 'Invite friends with a room code', hostOnline),
         onlineBtn('Join Online Game', 'Enter a friend\'s room code', () => go('join')),
         h('div.mw-nav-row',
           saves.length ? h('button.mw-btn.mw-btn--small', { type: 'button', onclick: () => go('load') }, 'Load Game') : null,
+          h('button.mw-btn.mw-btn--small.mw-pantheons-btn', { type: 'button', onclick: () => openPantheonPicker({ host: root, title: 'Pantheons' }) }, 'Pantheons'),
           h('button.mw-btn.mw-btn--small', { type: 'button', onclick: () => go('howto') }, 'How to Play'),
           h('button.mw-btn.mw-btn--small.mw-news-btn', { type: 'button', onclick: () => go('news') }, 'What\'s New',
-            hasUnreadNews() ? h('span.mw-news-dot', { title: 'An update you have not read yet', 'aria-label': 'new' }) : null),
+            showNewsDot ? h('span.mw-news-dot', { title: 'An update you have not read yet', 'aria-label': 'new' }) : null),
           // The intro film again (it plays by itself only as the game opens).
           onIntro ? h('button.mw-btn.mw-btn--small.mw-silent.mw-intro-title', { type: 'button', title: 'Watch the intro film again, with its narration', onclick: () => onIntro('title') }, '▶ Intro Film') : null,
           h('button.mw-btn.mw-btn--small.mw-career-btn', { type: 'button', onclick: () => go('career') }, 'Career',
@@ -532,10 +581,17 @@ export function createMenu({ root, onStart, onIntro = null, onLoad = null, onRep
           h('b', saveTitle(info)),
           h('span', saveLine(info))),
         h('button.mw-btn.mw-btn--primary.mw-btn--small', { type: 'button', onclick: () => loadSlot(info.slot) }, 'Load'),
-        h('button.mw-btn.mw-btn--ghost.mw-btn--small', { type: 'button', title: 'Delete this saved game', onclick: async () => {
-          if (typeof confirm === 'function' && !confirm(`Delete ${info.slot === AUTO_SLOT ? 'the autosave' : `slot ${info.slot}`}?`)) return;
-          await deleteSave(info.slot);
-          render();
+        h('button.mw-btn.mw-btn--ghost.mw-btn--small', { type: 'button', title: 'Delete this saved game', onclick: () => {
+          confirmModal({
+            title: 'Delete Saved Game',
+            text: `Delete ${info.slot === AUTO_SLOT ? 'the autosave' : `slot ${info.slot}`}? This cannot be undone.`,
+            confirmLabel: 'Delete',
+            danger: true,
+            onConfirm: async () => {
+              await deleteSave(info.slot);
+              render();
+            },
+          });
         } }, 'Delete'),
       )));
     }
@@ -1801,10 +1857,16 @@ export function createMenu({ root, onStart, onIntro = null, onLoad = null, onRep
         ...pages.pages,
         h('p.mw-hint.mw-saved-note', '✓ Settings are saved automatically in this browser. ',
           h('button.mw-link.mw-restore-defaults', { type: 'button', title: 'Every setting back to how the game first came, except your name and your keys', onclick: () => {
-            if (typeof confirm === 'function' && !confirm('Put every setting back to its default? Your name and your keys stay as they are.')) return;
-            restoreDefaults();
-            go('settings');
-            toast('Settings are back to their defaults.', 'info', 2600);
+            confirmModal({
+              title: 'Restore Default Settings',
+              text: 'Put every setting back to its default? Your name and your keys stay as they are.',
+              confirmLabel: 'Restore Defaults',
+              onConfirm: () => {
+                restoreDefaults();
+                go('settings');
+                toast('Settings are back to their defaults.', 'info', 2600);
+              },
+            });
           } }, 'Restore defaults')),
       ),
     );
@@ -1848,6 +1910,10 @@ export function createMenu({ root, onStart, onIntro = null, onLoad = null, onRep
   };
   instance = menu;
 
+  if (hidden) {
+    root.hidden = true;
+    return menu;
+  }
   const joinCode = params.get('join');
   root.hidden = false;
   backdrop.start();

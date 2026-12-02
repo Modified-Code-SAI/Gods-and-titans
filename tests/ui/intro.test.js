@@ -844,14 +844,16 @@ test('no card when there is nothing to wait for: sound already allowed, not want
   }
 });
 
-test('on a screen you touch the card says tap', async () => {
+test('on a screen you touch the card says tap and shows Skip to Menu without Esc keycap', async () => {
   const had = globalThis.matchMedia;
   globalThis.matchMedia = (q) => ({ matches: q === '(pointer: coarse)' });
   try {
     const { intro, find } = start({ gate: true, audio: lockedAudio() });
-    assert.equal(find('mw-intro-begin').textContent, 'Tap to beginThe film has sound');
-    intro.skip();
-    await intro.done;
+    assert.equal(find('mw-intro-begin').textContent, 'Tap to beginThe film has sound · Tap Skip to go to the menu');
+    assert.equal(find('mw-intro-skip').textContent, 'Skip');
+    assert.equal(find('mw-intro-gate-skip').textContent, 'Skip to Menu');
+    find('mw-intro-gate-skip').click();
+    assert.equal(await intro.done, 'skipped');
   } finally {
     if (had === undefined) delete globalThis.matchMedia;
     else globalThis.matchMedia = had;

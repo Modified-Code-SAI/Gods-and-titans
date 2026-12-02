@@ -186,15 +186,60 @@ export function chartSvg(vs, chronicle, metric) {
     path.dataset.player = String(p.i);
     root.appendChild(path);
   }
+  const guide = svg('line', { x1: L, x2: L, y1: T, y2: H - B, class: 'hud-ch-guide', opacity: '0' });
+  root.appendChild(guide);
+  const readout = el('div', 'hud-ch-readout');
+  readout.hidden = true;
+  if (typeof root.addEventListener === 'function') {
+    const sampleTimes = [...new Set(lines.flatMap((l) => l.pts.map((q) => q[0])))].sort((a, b) => a - b);
+    root.addEventListener('pointermove', (ev) => {
+      if (!sampleTimes.length || typeof root.getBoundingClientRect !== 'function') return;
+      const rect = root.getBoundingClientRect();
+      if (!rect.width) return;
+      const sx = ((ev.clientX - rect.left) / rect.width) * W;
+      const tRaw = ((sx - L) / (W - L - R)) * tMax;
+      if (tRaw < 0 || tRaw > tMax) {
+        guide.setAttribute('opacity', '0');
+        readout.hidden = true;
+        return;
+      }
+      let best = sampleTimes[0];
+      for (const st of sampleTimes) if (Math.abs(st - tRaw) < Math.abs(best - tRaw)) best = st;
+      const gx = x(best).toFixed(1);
+      guide.setAttribute('x1', gx);
+      guide.setAttribute('x2', gx);
+      guide.setAttribute('opacity', '1');
+      const items = lines.map(({ p, pts }) => {
+        const pt = pts.find((q) => q[0] === best);
+        if (!pt) return null;
+        const dot = el('i', 'hud-st-dot');
+        dot.style.background = displayColor(safeColor(p.color));
+        return el('span', 'hud-ch-rd-item', dot, `${nameOf(p)}: ${fmt(pt[1])}`);
+      }).filter(Boolean);
+      if (items.length) {
+        readout.replaceChildren(el('b', 'hud-ch-rd-time', formatClock(best)), ...items);
+        readout.hidden = false;
+      }
+    });
+    root.addEventListener('pointerleave', () => {
+      guide.setAttribute('opacity', '0');
+      readout.hidden = true;
+    });
+  }
+  root._readout = readout;
   return root;
 }
 function timelineTab(vs, winningTeam, chronicle) {
   let metric = METRICS[0].key;
-  const holder = el('div', 'hud-ch-chartbox', chartSvg(vs, chronicle, metric));
+  const renderChart = () => {
+    const chart = chartSvg(vs, chronicle, metric);
+    return chart._readout ? [chart, chart._readout] : [chart];
+  };
+  const holder = el('div', 'hud-ch-chartbox', ...renderChart());
   const buttons = METRICS.map((m) => seg(m.label, m.key === metric, (b) => {
     metric = m.key;
     buttons.forEach((x) => x.classList.toggle('is-active', x === b));
-    holder.replaceChildren(chartSvg(vs, chronicle, metric));
+    holder.replaceChildren(...renderChart());
   }));
   const legend = el('div', 'hud-ch-legend', ...(vs.players || []).map((p) => {
     const dot = el('i', 'hud-st-dot');

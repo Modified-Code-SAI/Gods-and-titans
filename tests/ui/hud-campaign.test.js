@@ -193,14 +193,14 @@ test('the last mission of Chapter I says the chapter is done and opens Chapter I
   assert.ok(!last.all('button').some((b) => /Next Mission|Begin Chapter/.test(b.textContent)));
 });
 
-test('Chapter II stays locked until Chapter I is won, then the title screen and the chapter screen open on it', () => {
+test('all chapters open at Mission 1; winning Chapter I moves the title screen and default view on to Chapter II', () => {
   resetProgress();
   const root = document.createElement('div');
   menu.createMenu({ root, onStart: () => {} });
   menu.showMenu('campaign');
   const tab = () => root.all('button').find((b) => (b.className || '').includes('mw-chapter-tab') && b.textContent.includes('The Wolf Age'));
   const locked = (b) => b.disabled === true || (typeof b.getAttribute === 'function' && b.getAttribute('disabled') !== null && b.getAttribute('disabled') !== undefined);
-  assert.ok(locked(tab()), 'Chapter II is locked at first');
+  assert.ok(!locked(tab()), 'Chapter II is open at Mission 1 from the start');
   for (const m of MISSIONS.slice(0, 5)) recordMission(m.id, 900);
   menu.showMenu('title');
   const btn = root.all('button').find((b) => b.textContent.includes('Campaign'));
@@ -228,7 +228,7 @@ test('the title screen opens the chapter; a locked mission cannot start; Begin s
   menu.showMenu('title');
   const btn = root.all('button').find((b) => b.textContent.includes('Campaign'));
   assert.ok(btn, 'the Campaign button');
-  assert.match(btn.textContent, /The Long Winter/);
+  assert.match(btn.textContent, /10 chapters · 50 narrated story missions/);
   btn.click();
   assert.match(root.textContent, /Chapter I: The Long Winter/);
   assert.match(root.textContent, /Thera, a small island/, 'the first briefing');

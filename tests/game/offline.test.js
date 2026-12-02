@@ -27,6 +27,8 @@ function worker(files, { online = true } = {}) {
       for (const [k, v] of store) if (k.split('?')[0] === key(r, true)) return v;
       return undefined;
     },
+    keys: async () => [...store.keys()].map((url) => ({ url })),
+    delete: async (r) => store.delete(key(r)),
   };
   const net = { online, fetched: [] };
   const listeners = {};
@@ -71,6 +73,20 @@ test('network first: online answers come from the server and are kept; offline, 
   w.net.online = false;
   assert.equal((await w.fetchEvent(w.request('src/app/main-A.js'))).body, 'v1', 'from the cache');
   await assert.rejects(w.fetchEvent(w.request('src/app/never-loaded.js')), /Failed to fetch/, 'nothing kept: the error stands');
+});
+
+test('immutable hashed bundles answer cache-first and stale deploys are pruned on activate', async () => {
+  const w = worker({ 'precache.json': JSON.stringify(['index.html', 'src/app/main-NEW12345.js']), './': '<html>', 'index.html': '<html>', 'src/app/main-NEW12345.js': 'new' });
+  w.store.set(`${ORIGIN}/game/src/app/main-OLD99999.js`, res('old'));
+  w.store.set(`${ORIGIN}/game/style.css?v=oldhash`, res('oldcss'));
+  await w.lifecycle('install');
+  await w.lifecycle('activate');
+  assert.equal(w.store.has(`${ORIGIN}/game/src/app/main-OLD99999.js`), false, 'stale hashed bundle pruned');
+  assert.equal(w.store.has(`${ORIGIN}/game/style.css?v=oldhash`), false, 'stale versioned CSS pruned');
+  const before = w.net.fetched.length;
+  const hit = await w.fetchEvent(w.request('src/app/main-NEW12345.js'));
+  assert.equal(hit.body, 'new');
+  assert.equal(w.net.fetched.length, before, 'served directly from cache without a network round-trip');
 });
 
 test('offline, the page opens by any URL from the kept start page; a 404 or a range answer is not kept', async () => {
