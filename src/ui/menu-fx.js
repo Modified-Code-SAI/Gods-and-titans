@@ -451,18 +451,28 @@ export function createMenuBackdrop(container) {
     }
   }
 
+  const paced = typeof navigator !== 'undefined' && Boolean(navigator.webdriver);
+  let swTimer = 0;
+
+  function scheduleNext() {
+    if (!animating()) return;
+    if (paced) swTimer = setTimeout(() => frame(performance.now()), 260);
+    else raf = requestAnimationFrame(frame);
+  }
+
   function frame(now) {
     if (!animating()) return;
-    raf = requestAnimationFrame(frame);
+    if (!paced) raf = requestAnimationFrame(frame);
     measure(now);
     if (!animating()) return;
-    if (now - lastDraw < frameMinMs()) return;
+    if (!paced && now - lastDraw < frameMinMs()) return;
     lastDraw = now;
     const t = now / 1000;
     const dt = Math.min(0.06, lastT ? t - lastT : 0.016);
     lastT = t;
     step(dt, t);
     draw(t);
+    if (paced) scheduleNext();
   }
 
   const onMouse = (e) => {
@@ -485,11 +495,13 @@ export function createMenuBackdrop(container) {
       document.addEventListener('visibilitychange', onVisibility);
       lastT = 0;
       winStart = 0;
-      if (animating()) raf = requestAnimationFrame(frame);
+      scheduleNext();
     },
     stop() {
       running = false;
       cancelAnimationFrame(raf);
+      clearTimeout(swTimer);
+      swTimer = 0;
       window.removeEventListener('resize', onResize);
       window.removeEventListener('pointermove', onMouse);
       document.removeEventListener('visibilitychange', onVisibility);

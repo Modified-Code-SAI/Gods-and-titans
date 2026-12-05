@@ -1139,7 +1139,19 @@ function buildMap(seed, n, pc, attempt, plan, landscape = 'classic') {
     for (const e of L.expansions) if (dist(x, y, e.ex, e.ey) < 9) return false;
     const tx = Math.floor(x);
     const ty = Math.floor(y);
-    return isOpen(T[ty * n + tx]) && dEdge(tx, ty) >= 6;
+    if (!isOpen(T[ty * n + tx]) || dEdge(tx, ty) < (LS.sea ? 12 : 6)) return false;
+    if (LS.sea) {
+      let dry = 0;
+      for (let oy = -2; oy <= 2; oy++) {
+        for (let ox = -2; ox <= 2; ox++) {
+          const sx = tx + ox;
+          const sy = ty + oy;
+          if (sx >= 0 && sy >= 0 && sx < n && sy < n && T[sy * n + sx] !== WATER) dry++;
+        }
+      }
+      if (dry < 14) return false;
+    }
+    return true;
   };
   // Spacing score: distance to the nearest existing camp or other image of this spot.
   const spacing = (imgs) => {
@@ -1925,7 +1937,7 @@ function buildDecor(map, layout, rng) {
       const y = c.y + Math.sin(ang) * r;
       const tx = Math.floor(x);
       const ty = Math.floor(y);
-      if (tx < 0 || ty < 0 || tx >= n || ty >= n || !isOpen(T[ty * n + tx])) continue;
+      if (tx < 0 || ty < 0 || tx >= n || ty >= n || !isOpen(T[ty * n + tx]) || keepOut[ty * n + tx]) continue;
       if (map.mines.some((m) => Math.hypot(x - m.tx - 1.5, y - m.ty - 1.5) < 3.2)) continue;
       add(x, y, 'ruin');
     }

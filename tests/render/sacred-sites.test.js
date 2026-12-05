@@ -84,15 +84,24 @@ test('the capture arc shows only while a capture is under way, filled to the pro
   assert.equal(part(v, 'site-arc').visible, false);
 });
 
-test('the crystal floats and turns', () => {
+test('the crystal floats and turns with its orbiting halo and animated beam shader', () => {
   const { sites } = layer();
-  const c = part(sites.views[0], 'site-crystal');
-  sites.update(0.3, [], colorOf);
+  sites.update(0.1, [{ o: 0 }], colorOf);
+  const v = sites.views[0];
+  const c = part(v, 'site-crystal');
+  const h = part(v, 'site-halo');
+  assert.ok(h, 'orbiting halo ring exists');
+  sites.update(0.3, [{ o: 0 }], colorOf);
   const y0 = c.position.y;
   const r0 = c.rotation.y;
-  sites.update(0.5, [], colorOf);
+  const hr0 = h.rotation.z;
+  const bt0 = v.beamUniforms.uTime.value;
+  sites.update(0.5, [{ o: 0 }], colorOf);
   assert.notEqual(c.position.y, y0);
   assert.notEqual(c.rotation.y, r0);
+  assert.notEqual(h.rotation.z, hr0);
+  assert.ok(v.beamUniforms.uTime.value > bt0);
+  assert.ok(v.beamUniforms.uColor.value.r > v.beamUniforms.uColor.value.b);
 });
 
 test('a site costs a few thousand triangles at most', () => {

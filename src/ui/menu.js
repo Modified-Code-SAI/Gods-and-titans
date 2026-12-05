@@ -162,8 +162,10 @@ export function createMenu({ root, onStart, onIntro = null, onLoad = null, onRep
   root.append(sky, h('div.mw-vignette', { 'aria-hidden': 'true' }), screenLayer, toasts);
   const backdrop = createMenuBackdrop(sky);
   // The village live in 3D over the painted sky (menu-live.js), where the player and the machine allow it.
-  const liveOk = liveWanted({ search: typeof location !== 'undefined' ? location.search : '', webdriver: typeof navigator !== 'undefined' && !!navigator.webdriver });
-  const live = createLiveBackdrop(sky, { quality: () => getSettings().quality, enabled: () => liveOk && getSettings().liveMenu !== false,
+  const search = typeof location !== 'undefined' ? location.search : '';
+  const liveOk = liveWanted({ search, webdriver: typeof navigator !== 'undefined' && !!navigator.webdriver });
+  const liveForced = new URLSearchParams(search).get('livemenu') === '1';
+  const live = createLiveBackdrop(sky, { quality: () => getSettings().quality, enabled: () => liveOk && getSettings().liveMenu !== false, allowSoftware: liveForced,
     // behind the live picture the painted sky need not animate; it comes back when the live one goes (too slow, turned off)
     onLive: (on) => (on ? backdrop.stop() : !root.hidden && backdrop.start()) });
   onSettingsChange((st, changed) => {

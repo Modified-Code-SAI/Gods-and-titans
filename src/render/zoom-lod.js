@@ -133,3 +133,13 @@ export function unitFar(heightPx, ppt, prev = false) {
   if (!(ppt < (prev ? 22 : 20))) return false;
   return prev ? heightPx < 14 : heightPx < 11;
 }
+
+/**
+ * Whether distant non-hero units on High/Ultra step down from rich skinned models to lightweight low-poly
+ * models before far-zoom markers kick in. Strictly outside NEAR_RANGE (44 tiles) with hysteresis so normal
+ * close/combat zoom always shows full rich models without flicker at the boundary.
+ */
+export function richUnitFar(distance, prev = false) {
+  return prev ? distance > NEAR_RANGE : distance > NEAR_RANGE + 4;
+}
+

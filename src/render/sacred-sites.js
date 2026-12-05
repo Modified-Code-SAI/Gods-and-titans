@@ -47,6 +47,38 @@ void main() {
   #include <colorspace_fragment>
 }`;
 
+const BEAM_VS = `
+varying vec2 vUv;
+varying vec3 vNormV;
+varying vec3 vViewPos;
+void main() {
+  vUv = uv;
+  vec4 mv = modelViewMatrix * vec4( position, 1.0 );
+  vViewPos = -mv.xyz;
+  vNormV = normalize( normalMatrix * normal );
+  gl_Position = projectionMatrix * mv;
+}`;
+
+const BEAM_FS = `
+uniform vec3 uColor;
+uniform float uTime;
+uniform float uOpacity;
+varying vec2 vUv;
+varying vec3 vNormV;
+varying vec3 vViewPos;
+void main() {
+  // soft fade at base and skyward tip so no hard cylinder edge ever shows
+  float vFade = smoothstep( 0.0, 0.18, vUv.y ) * pow( max( 0.0, 1.0 - vUv.y ), 1.65 );
+  float fres = abs( dot( normalize( vNormV ), normalize( vViewPos ) ) );
+  float edge = pow( clamp( fres, 0.0, 1.0 ), 1.35 );
+  float bands = 0.78 + 0.22 * sin( vUv.y * 16.0 - uTime * 2.6 );
+  float shimmer = 0.88 + 0.12 * sin( vUv.x * 18.84955 + uTime * 1.4 );
+  float alpha = vFade * edge * bands * shimmer * uOpacity;
+  vec3 col = mix( uColor, vec3( 1.0, 0.98, 0.9 ), ( 1.0 - vUv.y ) * 0.35 );
+  gl_FragColor = vec4( col, alpha );
+  #include <colorspace_fragment>
+}`;
+
 let SHARED = null;
 
 /** Deterministic jitter so every site's stones look the same weathered way. */
@@ -128,8 +160,9 @@ function buildShared() {
   stone.push(paint(flat(new THREE.CylinderGeometry(0.66, 0.5, 0.14, 6).translate(0, 1.02, 0)), '#9d9480', 0.05, 42));
   const ring = new THREE.RingGeometry(PAVE_R - 0.28, PAVE_R - 0.1, 36, 1).rotateX(-Math.PI / 2).translate(0, 0.135, 0);
   const crystal = new THREE.OctahedronGeometry(0.3, 0).scale(1, 1.9, 1);
+  const halo = new THREE.TorusGeometry(0.48, 0.022, 6, 24);
   const bowl = new THREE.CylinderGeometry(0.34, 0.2, 0.06, 6).translate(0, 1.11, 0); // the glowing dish under the crystal
-  const beam = new THREE.CylinderGeometry(0.12, 0.42, 5, 8, 1, true).translate(0, CRYSTAL_Y + 2.5, 0);
+  const beam = new THREE.CylinderGeometry(0.16, 0.48, 5.8, 12, 1, true).translate(0, CRYSTAL_Y + 2.75, 0);
   const arc = new THREE.RingGeometry(SITE_RADIUS - 0.3, SITE_RADIUS + 0.1, 64, 1);
   const flatRing = flat(ring);
   const flatBowl = flat(bowl);
@@ -138,6 +171,7 @@ function buildShared() {
     runes: mergeGeometries(runes, false),
     glowParts: mergeGeometries([flatRing, flatBowl], false),
     crystal,
+    halo,
     beam,
     arc,
   };
@@ -146,7 +180,7 @@ function buildShared() {
   patchWorldMaterial(stoneMat, { cloud: true, rim: 0.2 });
   stoneMat.name = 'sacred-stone';
   let tris = 0;
-  for (const g of [geo.stone, geo.runes, geo.glowParts, geo.crystal]) tris += (g.index ? g.index.count : g.attributes.position.count) / 3;
+  for (const g of [geo.stone, geo.runes, geo.glowParts, geo.crystal, geo.halo]) tris += (g.index ? g.index.count : g.attributes.position.count) / 3;
   SHARED = { geo, stoneMat, tris };
   return SHARED;
 }
@@ -177,7 +211,11 @@ class SiteView {
     root.position.set(x, ground, y);
     this.glowMat = new THREE.MeshBasicMaterial({ color: new THREE.Color(NEUTRAL_GLOW).multiplyScalar(0.6) });
     this.crystalMat = new THREE.MeshStandardMaterial({ color: '#ffffff', emissive: NEUTRAL_GLOW, emissiveIntensity: 1.6, roughness: 0.25, metalness: 0.1, flatShading: true });
-    this.beamMat = new THREE.MeshBasicMaterial({ color: NEUTRAL_GLOW, transparent: true, opacity: 0.12, depthWrite: false, side: THREE.DoubleSide, blending: THREE.AdditiveBlending });
+    this.beamUniforms = { uColor: { value: new THREE.Color(NEUTRAL_GLOW) }, uTime: { value: 0 }, uOpacity: { value: 0.28 } };
+    this.beamMat = new THREE.ShaderMaterial({
+      uniforms: this.beamUniforms, vertexShader: BEAM_VS, fragmentShader: BEAM_FS,
+      transparent: true, depthWrite: false, side: THREE.DoubleSide, blending: THREE.AdditiveBlending,
+    });
     this.beamMat.forceSinglePass = true; // additive, no depth writes: one pass draws what two would
     this.arcUniforms = { uColor: { value: new THREE.Color(NEUTRAL_GLOW) }, uProg: { value: 0 }, uPulse: { value: 0 }, uTime: { value: 0 } };
     this.arcMat = new THREE.ShaderMaterial({
@@ -195,6 +233,10 @@ class SiteView {
     this.crystal = new THREE.Mesh(S.geo.crystal, this.crystalMat);
     this.crystal.name = 'site-crystal';
     this.crystal.position.y = CRYSTAL_Y;
+    this.halo = new THREE.Mesh(S.geo.halo, this.glowMat);
+    this.halo.name = 'site-halo';
+    this.halo.position.y = CRYSTAL_Y;
+    this.halo.rotation.x = Math.PI * 0.36;
     this.beam = new THREE.Mesh(S.geo.beam, this.beamMat);
     this.beam.name = 'site-beam';
     this.beam.visible = false;
@@ -203,7 +245,7 @@ class SiteView {
     this.arc.rotation.x = -Math.PI / 2;
     this.arc.position.y = 0.16;
     this.arc.visible = false;
-    root.add(stone, runes, glow, this.crystal, this.beam, this.arc);
+    root.add(stone, runes, glow, this.crystal, this.halo, this.beam, this.arc);
     patchFowObject(root);
     parent.add(root);
     this.phase = (x * 0.37 + y * 0.61) % (Math.PI * 2);
@@ -220,7 +262,7 @@ class SiteView {
     // a neutral site's runes and ring smoulder; a held one's burn in the holder's colour
     this.glowMat.color.copy(c).multiplyScalar(color ? 1 : 0.6);
     this.crystalMat.emissive.copy(c);
-    this.beamMat.color.copy(c);
+    this.beamUniforms.uColor.value.copy(c);
     this.beam.visible = !!color;
   }
 
@@ -235,10 +277,15 @@ class SiteView {
 
   animate(t) {
     const p = t + this.phase;
-    this.crystal.position.y = CRYSTAL_Y + Math.sin(p * 1.3) * 0.08;
+    const bob = Math.sin(p * 1.3) * 0.08;
+    this.crystal.position.y = CRYSTAL_Y + bob;
     this.crystal.rotation.y = p * 0.6;
+    this.halo.position.y = CRYSTAL_Y + bob;
+    this.halo.rotation.z = -p * 0.85;
+    this.halo.rotation.x = Math.PI * 0.36 + Math.sin(p * 0.7) * 0.18;
     this.crystalMat.emissiveIntensity = 1.4 + 0.35 * Math.sin(p * 2.1);
-    this.beamMat.opacity = 0.09 + 0.04 * Math.sin(p * 1.7);
+    this.beamUniforms.uTime.value = p;
+    this.beamUniforms.uOpacity.value = 0.28 + 0.08 * Math.sin(p * 1.7);
     this.arcUniforms.uTime.value = t;
   }
 

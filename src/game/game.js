@@ -41,6 +41,7 @@ import { getCareer } from './career.js';
 import { recordTutorial, recordCampaign } from './career.js';
 import { TutorialDirector } from './tutorial.js';
 import { SlowFrameWatch } from './slow-hint.js';
+import { isSoftwareGl, afterDraw } from '../render/software-gl.js';
 import { FrameCap, FpsMeter, FRAME_CAP_MS } from './frame-pace.js';
 import { PhotoMode, saveCanvas } from '../ui/photo-mode.js';
 import { isTutorial } from '../sim/tutorial.js';
@@ -293,6 +294,8 @@ export class Game {
     this.marks = new TeamMarks(); // the pings and markers standing on this screen (mine and my teammates')
     this.markLimit = new RateLimiter(...MARK_SEND_RATE);
     this.raf = 0;
+    this.softwareGl = false;
+    this.cancelAfterDraw = null;
     this.lastFrame = 0;
     this.disposed = false;
     this.paused = false;
@@ -516,6 +519,8 @@ export class Game {
     const tr = performance.now();
     this.renderer = new RendererClass(this.canvas, { viewState: this.viewState, setup: session.setup, quality: this.settings.quality, timeOfDay: queryTimeOfDay() || this.settings.timeOfDay, weather: this.settings.weather === false ? 'off' : 'auto' });
     this.stats.rendererInitMs = performance.now() - tr;
+    const gl = this.renderer && this.renderer.renderer && typeof this.renderer.renderer.getContext === 'function' ? this.renderer.renderer.getContext() : null;
+    this.softwareGl = isSoftwareGl(gl);
     // A match that keeps running slowly above Low quality says once (per device) where to lower it (src/game/slow-hint.js).
     this.slowWatch = this.replay ? null : new SlowFrameWatch();
     this.setLoading(false, true);
@@ -761,9 +766,12 @@ export class Game {
 
   frame(now) {
     if (this.disposed) return;
-    this.raf = requestAnimationFrame((t) => this.frame(t));
+    if (!this.softwareGl) this.raf = requestAnimationFrame((t) => this.frame(t));
     // The Frame rate limit setting (frame-pace.js): an animation frame off the limit's beat draws nothing.
-    if (this.frameCap && !this.frameCap.due(now, FRAME_CAP_MS[this.settings.frameCap] || 0)) return;
+    if (this.frameCap && !this.frameCap.due(now, FRAME_CAP_MS[this.settings.frameCap] || 0)) {
+      if (this.softwareGl) this.scheduleSoftwareNext();
+      return;
+    }
     if (this.fpsMeter) {
       const text = this.fpsMeter.frame(now);
       if (text !== null && this.fpsEl) this.fpsEl.textContent = text;
@@ -782,7 +790,10 @@ export class Game {
         this.selection.prune();
         this.input.update(dt);
         this.renderer.update(this.paused || this.netPause ? 0 : dt);
-        if (this.renderer.setPortrait) this.renderer.setPortrait(this.hud && this.hud.infoView && !(this.photo && this.photo.on) ? this.hud.infoView.portraitTarget : null);
+        if (this.renderer.setPortrait) {
+          const hidePortrait = this.ended || this.overShown || Boolean(this.photo && this.photo.on);
+          this.renderer.setPortrait(this.hud && this.hud.infoView && !hidePortrait ? this.hud.infoView.portraitTarget : null);
+        }
         this.renderer.render(now);
         if (this.wantShot) {
           // read in the same task as the frame that drew it (a WebGL canvas keeps it only until then)
@@ -831,6 +842,22 @@ export class Game {
     if (cpu > st.maxMs) st.maxMs = cpu;
     st.last.push(cpu);
     if (st.last.length > 120) st.last.shift();
+    if (this.softwareGl && !this.disposed) this.scheduleSoftwareNext();
+  }
+
+  /** Pace the next frame behind the software WebGL fence so input and compositing stay responsive. */
+  scheduleSoftwareNext() {
+    if (this.disposed) return;
+    if (this.cancelAfterDraw) {
+      this.cancelAfterDraw();
+      this.cancelAfterDraw = null;
+    }
+    const r = this.renderer && this.renderer.renderer;
+    const gl = r && typeof r.getContext === 'function' ? r.getContext() : null;
+    this.cancelAfterDraw = afterDraw(gl, () => {
+      this.cancelAfterDraw = null;
+      if (!this.disposed) this.frame(performance.now());
+    }, 80);
   }
 
   /** Keep a frame fault for the play-test (the first few go to the console too). */
@@ -1583,6 +1610,10 @@ export class Game {
     this.disposed = true;
     if (this.audio) this.audio.dispose();
     cancelAnimationFrame(this.raf);
+    if (this.cancelAfterDraw) {
+      this.cancelAfterDraw();
+      this.cancelAfterDraw = null;
+    }
     if (this.photo) this.photo.dispose();
     if (this.ending) this.ending.dispose();
     this.ending = null;

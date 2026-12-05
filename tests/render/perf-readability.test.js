@@ -19,7 +19,8 @@ export async function resolve(spec, ctx, next) {
 const { resolveHour, createState } = await import('../../src/render/atmosphere.js');
 const { applyWeather } = await import('../../src/render/weather.js');
 const { POST_QUALITY } = await import('../../src/render/post.js');
-const { createDecor } = await import('../../src/render/models/props.js');
+const { createDecor, createForest, decorOffOutcrops } = await import('../../src/render/models/props.js');
+const { richUnitFar, NEAR_RANGE } = await import('../../src/render/zoom-lod.js');
 const { WORLD_UNIFORMS } = await import('../../src/render/shading.js');
 const { generateMap } = await import('../../src/sim/mapgen.js');
 
@@ -69,3 +70,33 @@ test('createDecor builds frustum-culled spatial chunks and skips shadows on smal
 test('WORLD_UNIFORMS exposes uLite for low-quality shader fast path', () => {
   assert.ok(WORLD_UNIFORMS.uLite && typeof WORLD_UNIFORMS.uLite.value === 'number');
 });
+
+test('richUnitFar stays rich inside NEAR_RANGE and uses hysteresis beyond it', () => {
+  assert.equal(richUnitFar(NEAR_RANGE, false), false);
+  assert.equal(richUnitFar(NEAR_RANGE + 3, false), false);
+  assert.equal(richUnitFar(NEAR_RANGE + 5, false), true);
+  assert.equal(richUnitFar(NEAR_RANGE + 2, true), true);
+  assert.equal(richUnitFar(NEAR_RANGE, true), false);
+});
+
+test('decorOffOutcrops clears props from Sacred Site plazas and Low quality forest skips shadow casting', () => {
+  const map = generateMap({ seed: 11, mapSize: 'small', playerCount: 2 });
+  const site = map.sacred[0];
+  assert.ok(site, 'map has a sacred site');
+  const kept = decorOffOutcrops(map, [
+    { x: site.x + 1.0, y: site.y, kind: 'rock' },
+    { x: site.x + 10.0, y: site.y, kind: 'rock' },
+  ]);
+  assert.equal(kept.length, 1, 'prop inside sacred site radius is removed');
+  assert.equal(kept[0].x, site.x + 10.0);
+
+  const forest = createForest(map, null, { quality: 'low' });
+  const meshes = [];
+  forest.object3d.traverse((o) => { if (o.isInstancedMesh && o.name.startsWith('forest-') && o.name !== 'forest-stumps') meshes.push(o); });
+  assert.ok(meshes.length > 0);
+  for (const m of meshes) assert.equal(m.castShadow, false, 'Low quality forest disables castShadow');
+  forest.setQuality('high');
+  for (const m of meshes) assert.equal(m.castShadow, true, 'High quality forest restores castShadow');
+  forest.dispose();
+});
+

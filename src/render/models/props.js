@@ -1074,7 +1074,7 @@ export function createForest(mapData, heightFn, { variants = null, quality = 'me
     }
     const mesh = new THREE.InstancedMesh(geo, matAt(S, TREE_MAT[b.variant], quality), b.list.length);
     mesh.name = `forest-${b.variant}`;
-    mesh.castShadow = true;
+    mesh.castShadow = quality !== 'low';
     mesh.receiveShadow = true;
     mesh.customDepthMaterial = S[DEPTH_OF[TREE_MAT[b.variant]] || 'depth'];
     b.list.forEach((t, idx) => {
@@ -1190,7 +1190,11 @@ export function createForest(mapData, heightFn, { variants = null, quality = 'me
       return byTile.has(i) && !felled[i];
     },
     setQuality(q) {
-      for (const b of buckets.values()) b.mesh.material = matAt(S, TREE_MAT[b.variant], q);
+      const cast = q !== 'low';
+      for (const b of buckets.values()) {
+        b.mesh.material = matAt(S, TREE_MAT[b.variant], q);
+        b.mesh.castShadow = cast;
+      }
     },
     dispose() {
       if (group.parent) group.parent.remove(group);
@@ -1225,10 +1229,22 @@ const OUTCROP_ROCK_MAX = 0.3;
  * @param {D[]} list
  * @returns {D[]}
  */
+const SITE_DECOR_CLEAR_SQ = 3.4 * 3.4;
+
 export function decorOffOutcrops(mapData, list) {
+  if (!list.length) return list;
   const field = groundField(mapData);
-  if (!field || !list.length) return list;
+  const sites = Array.isArray(mapData.sacred) && mapData.sacred.length ? mapData.sacred : null;
+  if (!field && !sites) return list;
   return list.filter((d) => {
+    if (sites) {
+      for (let i = 0; i < sites.length; i++) {
+        const dx = d.x - sites[i].x;
+        const dy = d.y - sites[i].y;
+        if (dx * dx + dy * dy < SITE_DECOR_CLEAR_SQ) return false;
+      }
+    }
+    if (!field) return true;
     const rise = field.sample(field.rise, d.x, d.y);
     return rise < OUTCROP_PLANT_MAX || (d.kind === 'rock' && rise < OUTCROP_ROCK_MAX);
   });

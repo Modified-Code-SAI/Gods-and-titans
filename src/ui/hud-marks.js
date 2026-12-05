@@ -8,10 +8,45 @@ import { el, setClass, setStyle, safeColor } from './hud-dom.js';
 import { displayColor } from '../team-colors.js';
 
 const EDGE_PAD_EM = 3.2; // distance from the border of the play area to the chip of an edge arrow
+const EDGE_GROUP_EM = 3.0; // edge arrows closer than this collapse into one chip with a ×N badge
+const PIN_GROUP_EM = 1.4; // standing pins stacked closer than this collapse into one pin
 const ARROW_EM = 1.9; // distance from that chip's middle to its arrowhead
 const PIN_EM = 5.6; // height of a standing pin (name, chip, stem and bob) above its spot, plus the top bar's crest
 const INSET_REFRESH_MS = 500; // how often the heights of the top bar and bottom console are read again
 const FADE_MS = 800; // a mark fades out over its last moments
+const MARK_PRIORITY = { guide: 6, help: 5, attack: 4, defend: 3, gather: 2, ping: 1 };
+
+/**
+ * Group projected marks that would overlap on screen (separately for standing pins and edge arrows).
+ * Each cluster keeps its highest-priority (then newest) mark as the visible leader so urgent calls
+ * are never hidden behind a routine ping.
+ * @param {{ m: object, x: number, y: number, inside: boolean }[]} entries
+ * @param {{ edgeRadius: number, pinRadius: number }} radii
+ */
+export function groupProjectedMarks(entries, { edgeRadius, pinRadius }) {
+  const ordered = [...entries].sort((a, b) => {
+    const dp = (MARK_PRIORITY[b.m.kind] || 0) - (MARK_PRIORITY[a.m.kind] || 0);
+    if (dp) return dp;
+    const dt = (b.m.t1 || 0) - (a.m.t1 || 0);
+    if (dt) return dt;
+    return String(a.m.id).localeCompare(String(b.m.id));
+  });
+  const clusters = [];
+  for (const e of ordered) {
+    const r = e.inside ? pinRadius : edgeRadius;
+    let match = null;
+    for (const c of clusters) {
+      if (c.inside !== e.inside) continue;
+      if (Math.hypot(e.x - c.x, e.y - c.y) <= r) {
+        match = c;
+        break;
+      }
+    }
+    if (match) match.members.push(e);
+    else clusters.push({ x: e.x, y: e.y, inside: e.inside, leader: e, members: [e] });
+  }
+  return clusters;
+}
 
 /** How many computer players share my team: they answer an Attack, Defend or Help marker (DESIGN 10). */
 export function aiAllyCount(vs) {
@@ -53,7 +88,7 @@ export class MarksLayer {
     this.getInsets = getInsets || (() => ({ top: 0, bottom: 0 }));
     this.layer = el('div', 'hud-marks');
     root.appendChild(this.layer);
-    this.items = new Map(); // mark id → { root, arrow }
+    this.items = new Map(); // mark id → { root, arrow, count, name, baseTitle, group, cycle }
     this.insets = { top: 0, bottom: 0 };
     this.insetsAt = -Infinity;
     this.em = 11; // px per em of the HUD, which follows the size of the window
@@ -83,23 +118,31 @@ export class MarksLayer {
     const p = this.vs.players[m.from] || (this.vs.setup && this.vs.setup.players[m.from]);
     const name = sanitizeName(p && p.name, 'Teammate');
     const arrow = el('i', 'hud-mark-arrow');
+    const count = el('span', 'hud-mark-count');
+    const baseTitle = `${name}: ${def.text} Click to go there.`;
     const node = el('button', `hud-mark is-${m.kind}`,
       el('i', 'hud-mark-ring'),
-      el('span', 'hud-mark-pin', el('b', 'hud-mark-who', name), el('span', 'hud-mark-chip', def.icon)),
+      el('span', 'hud-mark-pin',
+        el('b', 'hud-mark-who', name),
+        el('span', 'hud-mark-badge', el('span', 'hud-mark-chip', def.icon), count)),
       arrow);
     node.type = 'button';
     node.tabIndex = -1;
-    node.title = `${name}: ${def.text} Click to go there.`;
+    node.title = baseTitle;
     node.style.setProperty('--c', displayColor(safeColor(p && p.color, '#f1e8d4')));
     node.style.setProperty('--k', def.color);
-    // Only an edge arrow takes clicks; it takes the camera to the mark.
+    const item = { root: node, arrow, count, name, baseTitle, group: [m], cycle: 0, _pos: null };
+    // Only an edge arrow takes clicks; clicking a grouped chip cycles through each mark in the cluster.
     node.addEventListener('mousedown', (e) => e.preventDefault());
     node.addEventListener('click', () => {
       const r = this.getRenderer();
-      if (r && r.camera) r.camera.centerOn(m.x, m.y);
+      if (!r || !r.camera) return;
+      const group = item.group && item.group.length ? item.group : [m];
+      const target = group[item.cycle % group.length];
+      item.cycle = (item.cycle + 1) % group.length;
+      r.camera.centerOn(target.x, target.y);
     });
     this.layer.appendChild(node);
-    const item = { root: node, arrow };
     this.items.set(m.id, item);
     return item;
   }
@@ -118,7 +161,41 @@ export class MarksLayer {
     const r = this.getRenderer();
     if (!r || !list.length) return;
     const area = this.playArea(now);
-    for (const m of list) this.place(this.items.get(m.id) || this.make(m), m, r, area, now);
+    const entries = [];
+    for (const m of list) {
+      const item = this.items.get(m.id) || this.make(m);
+      this.place(item, m, r, area, now);
+      if (item._pos) entries.push({ m, item, x: item._pos.x, y: item._pos.y, inside: item._pos.inside, fade: item._pos.fade });
+    }
+    const clusters = groupProjectedMarks(entries, {
+      edgeRadius: EDGE_GROUP_EM * this.em,
+      pinRadius: PIN_GROUP_EM * this.em,
+    });
+    for (const c of clusters) {
+      const lead = c.leader.item;
+      setClass(lead.root, 'is-grouped', false);
+      lead.group = c.members.map((e) => e.m);
+      if (c.members.length > 1) {
+        if (lead.count) lead.count.textContent = `×${c.members.length}`;
+        const summary = c.members
+          .map((e) => `${e.item.name || 'Teammate'}: ${(MARKS[e.m.kind] && MARKS[e.m.kind].text) || e.m.kind}`)
+          .join(' · ');
+        lead.root.title = `${c.members.length} marks here (${summary}) Click to cycle.`;
+        const maxFade = Math.max(...c.members.map((e) => e.fade));
+        setStyle(lead.root, 'opacity', maxFade < 1 ? String(Math.round(maxFade * 20) / 20) : '');
+      } else {
+        if (lead.count) lead.count.textContent = '';
+        if (lead.baseTitle) lead.root.title = lead.baseTitle;
+        lead.cycle = 0;
+      }
+      for (let i = 1; i < c.members.length; i++) {
+        const sub = c.members[i].item;
+        setClass(sub.root, 'is-grouped', true);
+        if (sub.count) sub.count.textContent = '';
+        sub.group = [c.members[i].m];
+        sub.cycle = 0;
+      }
+    }
   }
 
   place(item, m, r, area, now) {
@@ -154,6 +231,7 @@ export class MarksLayer {
     if (!inside) setStyle(item.arrow, 'transform', `rotate(${Math.round(angle * 100) / 100}rad) translateX(${ARROW_EM}em)`);
     const fade = Math.min(1, Math.max(0, (m.t1 - now) / FADE_MS));
     setStyle(item.root, 'opacity', fade < 1 ? String(Math.round(fade * 20) / 20) : '');
+    item._pos = { x, y, inside, fade };
   }
 
   dispose() {

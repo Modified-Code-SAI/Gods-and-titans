@@ -1,0 +1,63 @@
+// Unit tests for minimap hero star insignias and gilded Town Center framing (src/ui/minimap.js).
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { installFakeDom } from './fake-dom.js';
+
+installFakeDom();
+const { Minimap, drawStar } = await import('../../src/ui/minimap.js');
+const { makeWorld } = await import('../sim/helpers.js');
+const { ViewState } = await import('../../src/game/view-state.js');
+
+test('drawStar traces a closed 5-pointed star with its top point pointing north', () => {
+  const pts = [];
+  let began = 0;
+  let closed = 0;
+  const ctx = {
+    beginPath: () => { began++; },
+    moveTo: (x, y) => pts.push([x, y]),
+    lineTo: (x, y) => pts.push([x, y]),
+    closePath: () => { closed++; },
+  };
+  drawStar(ctx, 50, 60, 10, 4.8, 5);
+  assert.equal(began, 1);
+  assert.equal(closed, 1);
+  assert.equal(pts.length, 10);
+  // First point is due north: (50, 50)
+  assert.ok(Math.abs(pts[0][0] - 50) < 1e-9);
+  assert.ok(Math.abs(pts[0][1] - 50) < 1e-9);
+});
+
+test('Minimap frames Town Centers in gold and renders Gods & Titans as gold-rimmed stars', () => {
+  const world = makeWorld();
+  world.spawnUnit(0, 'greek_zeus', 16, 16, { silent: true });
+  world.spawnUnit(0, 'greek_kronos', 20, 20, { silent: true });
+  world.tick();
+
+  const vs = new ViewState({ setup: world.setup, mapData: world.mapData, myIndex: 0 });
+  vs.pushSnapshot(world.getSnapshot(), 50);
+  vs.update(50);
+
+  const canvas = document.createElement('canvas');
+  canvas.width = 160;
+  canvas.height = 160;
+  canvas.isConnected = true;
+  canvas.getBoundingClientRect = () => ({ left: 0, top: 0, width: 160, height: 160 });
+  globalThis.window.addEventListener = () => {};
+
+  const mm = new Minimap({ canvas, viewState: vs, getCamera: () => null, onPointer: () => {} });
+  const lctx = mm.layer.getContext('2d');
+  const fills = [];
+  const strokes = [];
+  const origFillRect = lctx.fillRect.bind(lctx);
+  const origFill = lctx.fill.bind(lctx);
+  const origStroke = lctx.stroke.bind(lctx);
+  lctx.fillRect = (...a) => { fills.push(lctx.fillStyle); return origFillRect(...a); };
+  lctx.fill = (...a) => { fills.push(lctx.fillStyle); return origFill(...a); };
+  lctx.stroke = (...a) => { strokes.push(lctx.strokeStyle); return origStroke(...a); };
+
+  mm.update(1000);
+
+  assert.ok(fills.includes('#f0c860'), 'Town Center draws a golden capital frame');
+  assert.ok(strokes.includes('#f0c860'), 'God hero draws a gold-rimmed star');
+  assert.ok(strokes.includes('#fff0a8'), 'Titan draws a bright gold-rimmed star');
+});

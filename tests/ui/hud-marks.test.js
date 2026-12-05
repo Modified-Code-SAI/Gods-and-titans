@@ -5,7 +5,7 @@ import { test, before, after } from 'node:test';
 import assert from 'node:assert/strict';
 import { installFakeDom } from './fake-dom.js';
 import { TeamMarks } from '../../src/game/team-marks.js';
-import { MarksLayer, MarkPalette, teammateCount, aiAllyCount } from '../../src/ui/hud-marks.js';
+import { MarksLayer, MarkPalette, teammateCount, aiAllyCount, groupProjectedMarks } from '../../src/ui/hud-marks.js';
 import { Minimap } from '../../src/ui/minimap.js';
 import { Hud } from '../../src/ui/hud.js';
 import { Selection } from '../../src/ui/hud-selection.js';
@@ -398,3 +398,49 @@ test('touch on the minimap: a finger is the left button, so a tap jumps the came
   assert.equal(events.length, 3, 'nothing after the finger lifts');
   assert.equal(canvas.style.touchAction, 'none');
 });
+
+test('overlapping off-screen edge marks collapse into the highest-priority chip with a ×N badge and click-to-cycle', () => {
+  const { marks, layer, centered, items } = layerSetup([
+    { name: 'Me', color: '#d63a3a' },
+    { name: 'Dana', color: '#3a8fd6' },
+    { name: 'Alex', color: '#3ad66b' },
+  ]);
+  // Two marks far off-screen to the right in the same direction: a ping and an urgent Help call.
+  marks.add({ from: 1, kind: 'ping', x: 100, y: 36 }, 0);
+  marks.add({ from: 2, kind: 'help', x: 110, y: 37 }, 50);
+  layer.update(100);
+  const pins = items();
+  assert.equal(pins.length, 2);
+  const pingPin = pins.find((p) => p.className.split(' ').includes('is-ping'));
+  const helpPin = pins.find((p) => p.className.split(' ').includes('is-help'));
+  // Urgent Help leads the cluster; Ping is absorbed and hidden with .is-grouped.
+  assert.equal(helpPin.classList.contains('is-grouped'), false);
+  assert.equal(pingPin.classList.contains('is-grouped'), true);
+  assert.equal(helpPin.find('hud-mark-count').textContent, '×2');
+  assert.equal(helpPin.find('hud-mark-chip').textContent, MARKS.help.icon);
+  assert.match(helpPin.title, /2 marks here/);
+  assert.match(helpPin.title, /Click to cycle/);
+  // Clicking the leader cycles through every spot in the cluster.
+  helpPin.fire('click');
+  helpPin.fire('click');
+  helpPin.fire('click');
+  assert.deepEqual(centered, [[110, 37], [100, 36], [110, 37]]);
+  // Once the Ping expires (ping lasts 6s, help lasts 15s), the Help chip ungroups cleanly.
+  layer.update(MARKS.ping.life * 1000 + 200);
+  assert.equal(items().length, 1);
+  assert.equal(helpPin.find('hud-mark-count').textContent, '');
+  assert.equal(helpPin.title, `Alex: ${MARKS.help.text} Click to go there.`);
+});
+
+test('groupProjectedMarks keeps standing pins separate from edge arrows and respects radii', () => {
+  const clusters = groupProjectedMarks([
+    { m: { id: 1, kind: 'ping', t1: 1000 }, x: 100, y: 100, inside: true },
+    { m: { id: 2, kind: 'attack', t1: 1000 }, x: 105, y: 102, inside: true },
+    { m: { id: 3, kind: 'defend', t1: 1000 }, x: 105, y: 102, inside: false },
+  ], { edgeRadius: 33, pinRadius: 15 });
+  assert.equal(clusters.length, 2, 'edge arrow does not merge with standing pin');
+  const pinCluster = clusters.find((c) => c.inside);
+  assert.equal(pinCluster.leader.m.kind, 'attack', 'attack outranks ping');
+  assert.equal(pinCluster.members.length, 2);
+});
+

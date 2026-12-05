@@ -26,7 +26,7 @@ import { createGroundCover, clearGroundCoverCaches } from './models/ground-cover
 import { heightAt, footprintHeight } from './height.js';
 import { VFXSystem } from './vfx.js';
 import { CameraController, CAMERA_DEFAULTS } from './camera.js';
-import { hazeStretch, shadowShare, aoShare, overlayScale, crowdScale, ringLineScale, ringRadiusScale, detailPixels, terrainStride, forestFar, unitFar, NEAR_RANGE } from './zoom-lod.js';
+import { hazeStretch, shadowShare, aoShare, overlayScale, crowdScale, ringLineScale, ringRadiusScale, detailPixels, terrainStride, forestFar, unitFar, richUnitFar, NEAR_RANGE } from './zoom-lod.js';
 import { FarUnits } from './far-units.js';
 import { Portrait } from './portrait.js';
 import { FogOfWar, patchFowObject, FOW_UNIFORMS } from './fog.js';
@@ -272,13 +272,25 @@ export class GameRenderer {
     // the GPU and has none: render it again. (The old one went with the old context;
     // disposing it would delete handles that context owned.) Registered after three's
     // own handler, so the GL state is already rebuilt when this runs.
+    this.contextLost = false;
+    this.onContextLost = (e) => {
+      if (e && typeof e.preventDefault === 'function') e.preventDefault();
+      this.contextLost = true;
+    };
     this.onContextRestored = () => {
-      if (this.disposed || !this.env) return;
-      this.env = createEnvironment(this.renderer, this.atmo.state);
-      scene.environment = this.env ? this.env.texture : null;
+      this.contextLost = false;
+      if (this.disposed) return;
+      if (this.env) {
+        this.env = createEnvironment(this.renderer, this.atmo.state);
+        scene.environment = this.env ? this.env.texture : null;
+      }
+      if (this.fow && this.fow.texture) this.fow.texture.needsUpdate = true;
     };
     const dom = this.ownsWebgl ? this.renderer.domElement : null;
-    if (dom && typeof dom.addEventListener === 'function') dom.addEventListener('webglcontextrestored', this.onContextRestored);
+    if (dom && typeof dom.addEventListener === 'function') {
+      dom.addEventListener('webglcontextlost', this.onContextLost);
+      dom.addEventListener('webglcontextrestored', this.onContextRestored);
+    }
     setCloudShadows(Q.clouds);
     WORLD_UNIFORMS.uLite.value = this.quality === 'low' ? 1 : 0;
     this.updateLook(true);
@@ -323,7 +335,7 @@ export class GameRenderer {
     this.entityRoot.name = 'entities';
     scene.add(this.entityRoot);
     // the zoom's detail levels (zoom-lod.js): the ground mesh step, plain forest crowns, far unit markers
-    this.lod = { stride: 1, forestFar: false, unitFar: false, ppt: Infinity };
+    this.lod = { stride: 1, forestFar: false, unitFar: false, richFar: false, ppt: Infinity };
     this.lodPin = null; // tools and tests pin a level: { stride?, forestFar?, unitFar? }
     this.farUnits = new FarUnits(this.entityRoot);
     // world-space overlays that belong to the lit, post-processed picture
@@ -1210,13 +1222,33 @@ export class GameRenderer {
       }
       case 'death': {
         if (!this.visibleAt(ev.x, ev.y) && !(this.units.get(ev.id) || {}).visible) break;
+        const udef = ev.k !== 'b' ? UNITS[ev.t] : null;
         let scale = 1;
         if (ev.k === 'b') scale = (BUILDINGS[ev.t] && BUILDINGS[ev.t].size) || 2;
-        else if (UNITS[ev.t]) scale = UNITS[ev.t].visual.scale || 1;
+        else if (udef) scale = udef.visual.scale || 1;
         const u = this.units.get(ev.id);
         const x = u ? u.x : ev.x;
         const y = u ? u.y : ev.y;
         vfx.spawnDeath({ x, y, scale });
+        if (ev.k === 'b') {
+          const bdef = BUILDINGS[ev.t];
+          if (bdef && !bdef.wall) {
+            const sz = bdef.size || 2;
+            vfx.spawnDust({ x, y, size: sz * 1.15 });
+            if (sz >= 3) {
+              vfx.spawnEffect({ el: 'fire', shape: 'ring', x, y, r: sz * 0.72, duration: 0.55 });
+              vfx.addShake(sz >= 4 ? 0.34 : 0.18, x, y);
+            }
+          }
+        }
+        if (udef && (udef.class === 'god' || udef.class === 'titan')) {
+          const isTitan = udef.class === 'titan';
+          const el = (udef.attack && udef.attack.element) || (udef.abilities && udef.abilities[0] && udef.abilities[0].vfx && udef.abilities[0].vfx.element) || 'holy';
+          vfx.spawnSummon({ x, y, scale: scale * (isTitan ? 1.45 : 1.15), el });
+          vfx.spawnDust({ x, y, size: isTitan ? 4.2 : 2.6 });
+          vfx.addShake(isTitan ? 0.52 : 0.28, x, y);
+          this.showFloatingText(x, y, `${udef.name} fallen!`, isTitan ? '#ffbe6b' : '#ffe27a', (u ? u.height : 2.4) + 0.8, isTitan ? 1.25 : 1.08);
+        }
         break;
       }
       case 'effect': {
@@ -1545,6 +1577,22 @@ export class GameRenderer {
       lod.forestFar = far;
       this.forest.setFar(far);
     }
+    const rFar = richUnitFar(this.zoomDistance, lod.richFar);
+    if (rFar !== lod.richFar) {
+      lod.richFar = rFar;
+      if (this.unitDetailMode === 'auto' && this.unitDetail() === 'rich') {
+        for (const [id, v] of this.units) {
+          const isHero = v.def && (v.def.class === 'god' || v.def.class === 'titan');
+          if (isHero || v.far) continue;
+          const wantRich = !rFar;
+          if (Boolean(v.model.rich) !== wantRich) {
+            v.dispose();
+            this.units.delete(id);
+            this.rebuiltViews = true;
+          }
+        }
+      }
+    }
   }
 
   syncUnits(dt) {
@@ -1743,7 +1791,7 @@ export class GameRenderer {
     try {
       const pantheon = this.pantheonOf(e.o);
       const isHero = def.class === 'god' || def.class === 'titan';
-      const detail = this.unitDetailMode === 'auto' && !isHero && this.camera && this.camera.distance >= 34 ? 'base' : this.detailFor(pantheon);
+      const detail = this.unitDetailMode === 'auto' && !isHero && this.lod.richFar ? 'base' : this.detailFor(pantheon);
       model = buildUnitModel(unitLook(def, pantheon), this.colorOf(e.o), { detail });
     } catch (err) {
       console.error('[render] unit model failed', e.t, err);
@@ -2486,7 +2534,7 @@ export class GameRenderer {
 
   /** @param {number} [frameTime] the requestAnimationFrame timestamp (ms), for adaptive resolution */
   render(frameTime) {
-    if (this.disposed) return;
+    if (this.disposed || this.contextLost) return;
     const r = this.renderer;
     if (r.info && typeof r.info.reset === 'function') r.info.reset();
     if (this.post && this.post.enabled) {
@@ -2764,7 +2812,10 @@ export class GameRenderer {
     clearLeafTextureCache();
     if (this.ownsWebgl) {
       const dom = this.renderer.domElement;
-      if (dom && typeof dom.removeEventListener === 'function') dom.removeEventListener('webglcontextrestored', this.onContextRestored);
+      if (dom && typeof dom.removeEventListener === 'function') {
+        dom.removeEventListener('webglcontextlost', this.onContextLost);
+        dom.removeEventListener('webglcontextrestored', this.onContextRestored);
+      }
       this.renderer.renderLists.dispose();
       this.renderer.dispose();
       // Free the GPU context now (each match gets a fresh canvas and context).
@@ -2820,6 +2871,9 @@ class UnitView {
     this.dyingT = 0;
     this.flinchT = FLINCH_SECONDS; // at rest
     this.flinchX = this.flinchZ = 0; // the push direction (unit length) times its strength
+    this.baseSX = model.root.scale.x || 1;
+    this.baseSY = model.root.scale.y || 1;
+    this.baseSZ = model.root.scale.z || 1;
     this.x = e.ix ?? e.x;
     this.y = e.iy ?? e.y;
     this.gh = 0;
@@ -2887,12 +2941,13 @@ class UnitView {
     if (this.model.root.rotation.order !== 'ZXY') this.model.root.rotation.order = 'ZXY'; // the lean tips in world axes, after the facing
   }
 
-  /** Offset and lean the root for this frame of the flinch (after its position and facing are set). */
+  /** Offset, lean and elastic squash-stretch the root for this frame of the flinch (after its position and facing are set). */
   applyFlinch(dt) {
     this.flinchT += dt;
     const root = this.model.root;
     if (this.flinchT >= FLINCH_SECONDS) {
       root.rotation.x = root.rotation.z = 0;
+      root.scale.set(this.baseSX, this.baseSY, this.baseSZ);
       return;
     }
     const a = flinchCurve(this.flinchT / FLINCH_SECONDS);
@@ -2901,11 +2956,17 @@ class UnitView {
     // the top tips away from the blow: +x on rotation.x moves the head toward +z, +z on rotation.z toward -x
     root.rotation.x = this.flinchZ * a * FLINCH_LEAN;
     root.rotation.z = -this.flinchX * a * FLINCH_LEAN;
+    // tactile impact squash-and-stretch punch (preserves base unit scale, never touches shared materials)
+    const mag = Math.min(1, Math.hypot(this.flinchX, this.flinchZ) * 0.75);
+    const sq = 1 - mag * 0.13 * a;
+    const wid = 1 + mag * 0.09 * a;
+    root.scale.set(this.baseSX * wid, this.baseSY * sq, this.baseSZ * wid);
   }
 
   clearFlinch() {
     this.flinchT = FLINCH_SECONDS;
     this.model.root.rotation.x = this.model.root.rotation.z = 0;
+    this.model.root.scale.set(this.baseSX, this.baseSY, this.baseSZ);
   }
 
   setCastShadow(on) {

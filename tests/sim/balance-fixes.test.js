@@ -178,3 +178,21 @@ test('every god across all 10 pantheons has a passive and City Cataclysms have t
     assert.ok(p.effects.some((e) => (e.delay || 0) >= 1.5), `cataclysm ${p.id} should have >=1.5s counterplay delay`);
   }
 });
+
+test('Islands level-1 camps avoid edge sea spits and camp ruins respect Sacred Site clearance', () => {
+  for (let seed = 1; seed <= 25; seed++) {
+    const m = generateMap({ seed, mapSize: 'medium', playerCount: 2, landscape: 'islands' });
+    const W = m.width;
+    for (const c of m.camps) {
+      if (c.level !== 1) continue;
+      const edgeDist = Math.min(c.x, c.y, W - c.x, W - c.y);
+      assert.ok(edgeDist >= 11.5, `seed ${seed}: lvl-1 camp too close to map edge (${c.x}, ${c.y})`);
+    }
+    for (const s of m.sacred || []) {
+      for (const d of m.decor || []) {
+        assert.ok(Math.hypot(d.x - s.x, d.y - s.y) >= 3.0, `seed ${seed}: decor ${d.kind} encroached on sacred site (${s.x}, ${s.y})`);
+      }
+    }
+  }
+});
+

@@ -30,6 +30,21 @@ function hash2(x, y) {
   return ((h ^ (h >>> 16)) >>> 0) / 4294967295;
 }
 
+/** Trace a pointed star path centred at (cx, cy) with its top point facing north. */
+export function drawStar(ctx, cx, cy, outerR, innerR, points = 5) {
+  const n = Math.max(3, points);
+  ctx.beginPath();
+  for (let i = 0; i < n * 2; i++) {
+    const r = i % 2 === 0 ? outerR : innerR;
+    const a = -Math.PI / 2 + (i * Math.PI) / n;
+    const x = cx + Math.cos(a) * r;
+    const y = cy + Math.sin(a) * r;
+    if (i === 0) ctx.moveTo(x, y);
+    else ctx.lineTo(x, y);
+  }
+  ctx.closePath();
+}
+
 export class Minimap {
   /**
    * @param {object} o
@@ -253,6 +268,16 @@ export class Minimap {
         const s = Math.max(1.6, k);
         ctx.fillStyle = this.colorOf(owner);
         ctx.fillRect(tx * k, ty * k, s, s);
+      } else if (typeId === 'town_center') {
+        const x = tx * k;
+        const y = ty * k;
+        const s = Math.max(4, ((def && def.size) || 4) * k);
+        ctx.fillStyle = 'rgba(0,0,0,0.92)';
+        ctx.fillRect(x - 2, y - 2, s + 4, s + 4);
+        ctx.fillStyle = '#f0c860';
+        ctx.fillRect(x - 1, y - 1, s + 2, s + 2);
+        ctx.fillStyle = this.colorOf(owner);
+        ctx.fillRect(x, y, s, s);
       } else drawRect(tx, ty, (def && def.size) || 2, this.colorOf(owner), 'rgba(0,0,0,0.85)');
     };
     for (const e of vs.entities.values()) {
@@ -291,19 +316,39 @@ export class Minimap {
       ctx.strokeStyle = site.p > 0 ? '#ffffff' : 'rgba(0,0,0,0.9)';
       ctx.stroke();
     }
-    // Units.
+    // Units (mortal forces first, then hero Gods & Titans on top as gold-rimmed star insignias).
     const dot = Math.max(2.2, k * 1.15);
+    const heroes = [];
     for (const e of vs.entities.values()) {
       if (e.k !== 'u') continue;
       if (!vs.isAlly(e.o) && !vs.isEntityVisible(e)) continue;
       const ud = UNITS[e.t];
-      const s = ud && (ud.class === 'titan' || ud.class === 'god') ? dot * 1.6 : dot;
+      if (ud && (ud.class === 'titan' || ud.class === 'god')) {
+        heroes.push({ e, titan: ud.class === 'titan' });
+        continue;
+      }
       const x = (e.ix ?? e.x) * k;
       const y = (e.iy ?? e.y) * k;
       ctx.fillStyle = 'rgba(0,0,0,0.85)';
-      ctx.fillRect(x - s / 2 - 0.75, y - s / 2 - 0.75, s + 1.5, s + 1.5);
+      ctx.fillRect(x - dot / 2 - 0.75, y - dot / 2 - 0.75, dot + 1.5, dot + 1.5);
       ctx.fillStyle = this.colorOf(e.o);
-      ctx.fillRect(x - s / 2, y - s / 2, s, s);
+      ctx.fillRect(x - dot / 2, y - dot / 2, dot, dot);
+    }
+    for (const { e, titan } of heroes) {
+      const x = (e.ix ?? e.x) * k;
+      const y = (e.iy ?? e.y) * k;
+      const outer = Math.max(titan ? 5.6 : 4.2, dot * (titan ? 1.95 : 1.5));
+      const inner = outer * 0.48;
+      // dark outline star under the gilded insignia so it reads over snow, sand, and grass
+      drawStar(ctx, x, y, outer + 1.1, inner + 0.6, 5);
+      ctx.fillStyle = 'rgba(0,0,0,0.92)';
+      ctx.fill();
+      drawStar(ctx, x, y, outer, inner, 5);
+      ctx.fillStyle = this.colorOf(e.o);
+      ctx.fill();
+      ctx.lineWidth = Math.max(1, k * 0.42);
+      ctx.strokeStyle = titan ? '#fff0a8' : '#f0c860';
+      ctx.stroke();
     }
     // Relics on the ground or still guarded (DESIGN 5.15): a gold diamond, brighter once free.
     const rs = Math.max(3, k * 1.6);

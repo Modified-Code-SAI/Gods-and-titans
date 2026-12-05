@@ -6,6 +6,7 @@
 //   const live = createLiveBackdrop(container, { quality: () => settings.quality, enabled: () => settings.liveMenu });
 //   live.start(); live.setMode('full' | 'calm'); live.stop();
 import { h } from './menu-dom.js';
+import { isSoftwareGl } from '../render/software-gl.js';
 
 /** Seconds of frames before the speed check starts (the first frames compile shaders). */
 export const WARMUP = 3;
@@ -40,15 +41,16 @@ export function liveWanted({ search = '', webdriver = false } = {}) {
   return !webdriver;
 }
 
-/** Whether this browser can draw it at all (a WebGL2 context). */
-export function canRunLive(doc = globalThis.document) {
+/** Whether this browser can draw it at all (a hardware-accelerated WebGL2 context, unless allowSoftware is set). */
+export function canRunLive(doc = globalThis.document, { allowSoftware = false } = {}) {
   try {
     const c = doc.createElement('canvas');
     const gl = c.getContext && c.getContext('webgl2');
     if (!gl) return false;
+    const sw = !allowSoftware && isSoftwareGl(gl);
     const lose = gl.getExtension && gl.getExtension('WEBGL_lose_context');
     if (lose) lose.loseContext();
-    return true;
+    return !sw;
   } catch {
     return false;
   }
@@ -74,7 +76,7 @@ export function tooSlow(frames) {
  *   again (false): the painted layers need not animate behind it
  * @param {() => Promise<{ MenuScene: Function, Renderer: Function }>} [o.load] (tests)
  */
-export function createLiveBackdrop(container, { quality = () => 'medium', enabled = () => true, onLive = () => {}, load = loadScene } = {}) {
+export function createLiveBackdrop(container, { quality = () => 'medium', enabled = () => true, allowSoftware = false, onLive = () => {}, load = loadScene } = {}) {
   let scene = null;
   let canvas = null;
   let wrap = null; // the canvas and the shade over it that keeps the menu's text readable
@@ -153,7 +155,7 @@ export function createLiveBackdrop(container, { quality = () => 'medium', enable
   }
 
   async function start() {
-    if (scene || canvas || gaveUp || !enabled() || !canRunLive()) return;
+    if (scene || canvas || gaveUp || !enabled() || !canRunLive(globalThis.document, { allowSoftware })) return;
     const my = ++token;
     canvas = h('canvas.mw-live-canvas');
     wrap = h('div.mw-live', { 'aria-hidden': 'true' }, canvas, h('div.mw-live-shade'));

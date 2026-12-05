@@ -327,8 +327,9 @@ function bestPair(ai, u) {
     // Any open slot is worth about the same (a little more room only breaks ties), so a worker takes
     // the nearest mine with room: weighing the room fully sent workers freed from wood, prayer or a
     // build to whichever of two far-apart mines had one more slot, and the next one back the other way.
-    const farPenalty = Math.max(0, d - FAR_TRIP) * 0.5 + Math.max(0, d - 40) * 1.5;
-    const score = (room > 0 ? -10 - Math.min(room, 3) : -room * 2) + d * NEAR_WEIGHT + farPenalty + pr.gap * 0.1;
+    const farPenalty = d > FAR_TRIP ? 6 + (d - FAR_TRIP) * 2.0 : 0;
+    const openBonus = room > 0 ? -10 - Math.min(room, 3) : -room * 2;
+    const score = openBonus + d * NEAR_WEIGHT + farPenalty + pr.gap * 0.1;
     if (score < bestScore) {
       bestScore = score;
       best = pr;
@@ -545,7 +546,8 @@ function moveBetweenMines(ai, gold, pairOf) {
     // turned round mid-trip, and turned round again when the counts flip back (it never arrives);
     // and only to a mine two short: for one slot the next worker trained or freed fills it, and a
     // worker walked over for it came back when the counts swung the other way.
-    if (d > FAR_TRIP && (!waiting || short < 2)) continue;
+    const surplus = over.workers - minersFor(ai, over);
+    if (d > FAR_TRIP && (!waiting || short < 2 || surplus < 2)) continue;
     const v = (waiting ? 2 : 0) - (w.carryAmount > 0 ? 1 : 0) - d * 0.01;
     if (v > bestV) {
       bestV = v;
