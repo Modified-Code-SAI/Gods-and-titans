@@ -15,12 +15,14 @@ import { rankName, RANK_COLORS } from '../data/ranks.js';
 import { wallConnections } from '../data/walls.js';
 import { resolveLandscape } from '../data/landscapes.js';
 import { weatherAt, forcedWeather, applyWeather, WeatherLayer } from './weather.js';
+import { AmbientMotesLayer } from './ambient-motes.js';
 import { buildUnitModel, preloadUnitModels, clearUnitModelCache, AIR_HOVER_HEIGHT } from './models/unit-models.js';
 import { unitLook } from './models/unit-looks.js';
 import { RICH_PANTHEONS } from './models/rich-humanoid.js';
 import { buildBuildingModel, buildGoldMineModel, setBuildingTime, clearBuildingCaches, setBuildingDetail, pruneBuildingCaches } from './models/building-models.js';
-import { createForest, createDecor, decorOffOutcrops } from './models/props.js';
-import { createGroundCover } from './models/ground-cover.js';
+import { createForest, createDecor, decorOffOutcrops, clearPropCaches } from './models/props.js';
+import { clearFarTreeCache } from './models/props-far.js';
+import { createGroundCover, clearGroundCoverCaches } from './models/ground-cover.js';
 import { heightAt, footprintHeight } from './height.js';
 import { VFXSystem } from './vfx.js';
 import { CameraController, CAMERA_DEFAULTS } from './camera.js';
@@ -33,13 +35,15 @@ import { RangeRing, buildingReach } from './range-ring.js';
 import { modsOf } from '../ui/hud-data.js';
 import { buildingMods } from '../data/upgrades.js';
 import { CORPSE, corpseCap, corpseHold, corpseSink, hurryCorpses, RubbleLayer } from './remains.js';
-import { RingLayer, BlobLayer, StarLayer, BarLayer, MarkerLayer, FloatingTextLayer, RallyFlags, OrderPaths, healthColor } from './overlays.js';
+import { RingLayer, BlobLayer, StarLayer, BarLayer, MarkerLayer, FloatingTextLayer, RallyFlags, OrderPaths, healthColor, barTicksFor } from './overlays.js';
 import { PlacementLayer } from './placement.js';
 import { FireLayer } from './fires.js';
-import { SacredSiteLayer } from './sacred-sites.js';
+import { SacredSiteLayer, clearSacredSiteCache } from './sacred-sites.js';
 import { FadeMaterials, UnitFader, FADE_SECONDS, FADE_LEVELS } from './unit-fade.js';
 import { StatusLayer } from './status-markers.js';
-import { RelicLayer } from './relics.js';
+import { clearFoliageDepthCache } from './models/foliage-shader.js';
+import { clearLeafTextureCache } from './models/leaf-texture.js';
+import { RelicLayer, clearRelicCache } from './relics.js';
 import { PostFX, RESIZE_SETTLE_MS, DEFAULT_LOOK } from './post.js';
 import { createEnvironment, setCloudShadows, applyAtmosphere, setLampSpots, LAMP_SPOTS, SUN_DIR, WORLD_UNIFORMS } from './shading.js';
 import { Atmosphere } from './atmosphere.js';
@@ -142,6 +146,19 @@ function hashId(id) {
 
 function clamp(v, a, b) {
   return v < a ? a : v > b ? b : v;
+}
+
+/** Smoothly trail sudden HP drops on a unit/building view (fighting-game / AAA RTS ghost bar). */
+function stepHpGhost(view, frac, dt) {
+  const f = clamp(frac, 0, 1);
+  if (f >= view.hpGhost) {
+    view.hpGhost = f;
+    view.hpGhostHold = 0;
+  } else {
+    if (view.hpGhost - f > 0.035 && view.hpGhostHold <= 0) view.hpGhostHold = 0.14;
+    if (view.hpGhostHold > 0) view.hpGhostHold -= dt;
+    else view.hpGhost = Math.max(f, view.hpGhost - dt * 0.68);
+  }
 }
 
 const now = typeof performance !== 'undefined' && performance.now ? () => performance.now() : () => Date.now();
@@ -330,6 +347,7 @@ export class GameRenderer {
     this.blobs = new BlobLayer(this.groundFxRoot);
     this.rubble = new RubbleLayer(this.groundFxRoot, this.heightFn, { quality: this.quality });
     this.weatherLayer = new WeatherLayer(this.scene, { quality: this.quality });
+    this.ambientMotes = new AmbientMotesLayer(this.scene, { quality: this.quality });
     this.rings = new RingLayer(this.overlayRoot);
     this.stars = new StarLayer(this.groundFxRoot);
     this.status = new StatusLayer(this.overlayRoot);
@@ -781,6 +799,7 @@ export class GameRenderer {
     WORLD_UNIFORMS.uLite.value = q === 'low' ? 1 : 0;
     this.terrain.setQuality(q);
     this.weatherLayer.setQuality(q);
+    this.ambientMotes.setQuality(q);
     this.forest.setQuality(q);
     this.decor.setQuality(q);
     if (this.undergrowth) this.undergrowth.setQuality(q);
@@ -948,9 +967,10 @@ export class GameRenderer {
    * @param {number} ty
    * @param {boolean} valid
    * @param {ArrayLike<boolean|number>} [tiles] optional per-tile validity, row-major size×size
+   * @param {{ tx: number, ty: number, size: number } | null} [manorOrigin] optional 2×2 House Manor footprint to highlight
    */
-  showPlacement(buildingTypeId, tx, ty, valid, tiles) {
-    this.placement.show(buildingTypeId, tx | 0, ty | 0, valid, tiles || null, this.rangeBonus(this.vs.myIndex, buildingTypeId));
+  showPlacement(buildingTypeId, tx, ty, valid, tiles, manorOrigin = null) {
+    this.placement.show(buildingTypeId, tx | 0, ty | 0, valid, tiles || null, this.rangeBonus(this.vs.myIndex, buildingTypeId), manorOrigin);
   }
 
   /** Extra attack range a player's upgrades give a building type (Lookout Platforms), as the sim adds it. */
@@ -1184,7 +1204,8 @@ export class GameRenderer {
         const sy = src ? src.iy ?? src.y : y;
         const dstDef = dst.k === 'u' ? UNITS[dst.t] : null;
         const share = dstDef && dstDef.hp > 0 ? Math.min(1, (ev.amount || 0) / dstDef.hp) : 0;
-        this.pendingHits.push({ t: this.time + delay, id: ev.dst, el, sx, sy, share });
+        const heavy = !!(srcDef && (srcDef.class === 'god' || srcDef.class === 'titan' || srcDef.class === 'siege'));
+        this.pendingHits.push({ t: this.time + delay, id: ev.dst, el, sx, sy, share, heavy });
         break;
       }
       case 'death': {
@@ -1271,15 +1292,26 @@ export class GameRenderer {
       case 'buildingComplete': {
         const e = vs.entities.get(ev.id);
         if (!e || !vs.isEntityVisible(e)) break;
-        const size = (BUILDINGS[ev.t] && BUILDINGS[ev.t].size) || 2;
+        const bdef = BUILDINGS[ev.t];
+        const size = (bdef && bdef.size) || 2;
         vfx.spawnDust({ x: e.x, y: e.y, size });
+        if (ev.type === 'buildingComplete' && bdef && !bdef.wall) {
+          if (ev.t === 'manor' || ev.t === 'temple' || ev.t === 'town_center' || ev.t === 'barracks' || ev.t === 'fortress') {
+            vfx.spawnRankUp({ x: e.x, y: e.y });
+          }
+          if (ev.t === 'manor' && e.o === vs.myIndex) {
+            this.showFloatingText(e.x, e.y, 'Manor!', '#ffe27a', (bdef.size || 2) + 0.6, 1.05);
+          }
+        }
         break;
       }
       case 'tierUp': {
+        const tierLabel = ev.tier === 2 ? 'Town!' : ev.tier === 3 ? 'City!' : `Tier ${ev.tier}!`;
         for (const e of vs.entities.values()) {
           if (e.k !== 'b' || e.o !== ev.player || e.t !== 'town_center' || !vs.isEntityVisible(e)) continue;
           vfx.spawnSummon({ x: e.x, y: e.y, scale: 3, el: 'holy' });
           vfx.spawnDust({ x: e.x, y: e.y, size: 4 });
+          if (ev.player === vs.myIndex) this.showFloatingText(e.x, e.y, tierLabel, '#ffe68a', 4.2, 1.2);
         }
         break;
       }
@@ -1385,6 +1417,9 @@ export class GameRenderer {
         y += (Math.random() - 0.5) * b.size * 0.4 + b.size * 0.15;
       }
       this.vfx.spawnHit({ x, y, h: this.aimHeight(h.id, b ? 0.45 : 0.55), el: h.el });
+      if (h.heavy || (h.share || 0) >= 0.28) {
+        this.vfx.addShake(Math.min(0.14, 0.035 + (h.share || 0) * 0.12 + (h.heavy ? 0.035 : 0)), x, y);
+      }
       if (!b) {
         const v = this.units.get(h.id);
         if (v) v.flinch(x - (h.sx ?? x), y - (h.sy ?? y), h.share || 0);
@@ -2046,6 +2081,7 @@ export class GameRenderer {
       // a ranked soldier's pips sit just over its health bar (not on a far marker: a few pixels tall, its
       // pips would be bigger than it is)
       if (e.rk > 0 && !v.far) this.status.addRank(v.x, v.gh + v.height + 0.48 * zk, v.y, e.rk, 0.7 * ck, fade);
+      const isHero = v.def.class === 'god' || v.def.class === 'titan';
       if (selected || hovered) {
         const col = RELATION_COLORS[v.relation] || RELATION_COLORS.neutral;
         const r0 = v.radius * 1.22 + 0.14;
@@ -2054,19 +2090,21 @@ export class GameRenderer {
         // (on the ground it reads as an empty circle far below the unit)
         const ry = v.air ? v.gh + AIR_RING_LIFT : v.gh + 0.05 + r * 0.12 * (1 - n.y) * 4;
         const line = Math.max(1, r0 * 0.6) * ringLine;
-        if (selected) rings.add(v.x, ry, v.y, n, r, col, 0.95 * fade, 0.075 * line);
-        if (hovered && !selected) rings.add(v.x, ry, v.y, n, r, col, 0.55 * fade, 0.05 * line, 0.6);
+        const ringShape = isHero ? -1 : 0;
+        if (selected) rings.add(v.x, ry, v.y, n, r, col, 0.95 * fade, 0.075 * line, 0, ringShape);
+        if (hovered && !selected) rings.add(v.x, ry, v.y, n, r, col, 0.55 * fade, 0.05 * line, 0.6, ringShape);
       }
       const mhp = e.mhp || 1;
-      const damaged = e.hp < mhp;
+      const frac = e.hp / mhp;
+      stepHpGhost(v, frac, dt);
+      const damaged = e.hp < mhp || v.hpGhost > frac + 0.005;
       // (a far marker's bar is for what it says, hurt or shielded: the ring shows the selection, and a bar on
       // every unit of a selected army would hide it)
       if (all || (selected && !v.far) || hovered || damaged || e.sh > 0) {
         const w = clamp(0.55 + v.radius * 1.25, 0.72, 2.6) * ck;
-        const h = (v.def.class === 'god' || v.def.class === 'titan' ? 0.13 : 0.105) * zk;
+        const h = (isHero ? 0.135 : 0.105) * zk;
         const y = v.gh + v.height + 0.22 * zk;
-        const frac = e.hp / mhp;
-        bars.add(v.x, y, v.y, w, h, frac, (e.sh || 0) / mhp, healthColor(frac, _c), 0, fade);
+        bars.add(v.x, y, v.y, w, h, frac, (e.sh || 0) / mhp, healthColor(frac, _c), 0, fade, v.hpGhost, barTicksFor(mhp, isHero));
       }
     }
 
@@ -2091,17 +2129,18 @@ export class GameRenderer {
         if (hovered && !selected) rings.add(bx, b.baseY + 0.06, by, null, r, col, 0.55, (wall ? 0.05 : 0.07) * ringLine, 0.6, 1);
       }
       const mhp = e.mhp || 1;
+      const frac = e.hp / mhp;
+      stepHpGhost(b, frac, dt);
       const unfinished = (e.bp ?? 1) < 1;
       const own = b.relation === 'own' || b.relation === 'ally';
       if (!wall && !unfinished && e.hp < mhp * 0.66 && (own || this.visibleAt(bx, by))) {
-        fires.addBuilding(e.id, bx, b.baseY, by, b.size, b.height, e.hp / mhp);
+        fires.addBuilding(e.id, bx, b.baseY, by, b.size, b.height, frac);
       }
       const w = wall ? 0.9 * zk : clamp(b.size * 0.62, 1.3, 2.8) * zk;
       const h = (wall ? 0.1 : 0.13) * zk;
       let y = b.baseY + b.height + (wall ? 0.2 : 0.6) + 0.3 * zk;
-      if (all || hovered || e.hp < mhp || (selected && !wall)) {
-        const frac = e.hp / mhp;
-        bars.add(bx, y, by, w, h, frac, 0, healthColor(frac, _c), 0, 1);
+      if (all || hovered || e.hp < mhp || b.hpGhost > frac + 0.005 || (selected && !wall)) {
+        bars.add(bx, y, by, w, h, frac, 0, healthColor(frac, _c), 0, 1, b.hpGhost, wall ? 0 : barTicksFor(mhp, true));
         y -= h * 1.25;
       }
       if (unfinished && (wall ? hovered : own || selected || hovered)) {
@@ -2398,6 +2437,7 @@ export class GameRenderer {
     _wc.y = heightAt(this.map, t.x, t.y);
     const light = Math.min(1, s.hemiIntensity * luminanceOf(s.hemiSky) * 0.9 + s.keyIntensity * 0.06);
     layer.update(this.weatherNow, _wc, this.camera.distance, this.time, light);
+    if (this.ambientMotes) this.ambientMotes.update(this.atmo.hour, this.weatherNow, _wc, this.camera.distance, this.time);
   }
 
   /**
@@ -2684,6 +2724,7 @@ export class GameRenderer {
     this.blobs.dispose();
     this.rubble.dispose();
     this.weatherLayer.dispose();
+    if (this.ambientMotes) this.ambientMotes.dispose();
     this.stars.dispose();
     this.status.dispose();
     this.fires.dispose();
@@ -2714,6 +2755,13 @@ export class GameRenderer {
     this.overlayScene.clear();
     clearUnitModelCache();
     clearBuildingCaches();
+    clearPropCaches();
+    clearFarTreeCache();
+    clearGroundCoverCaches();
+    clearSacredSiteCache();
+    clearRelicCache();
+    clearFoliageDepthCache();
+    clearLeafTextureCache();
     if (this.ownsWebgl) {
       const dom = this.renderer.domElement;
       if (dom && typeof dom.removeEventListener === 'function') dom.removeEventListener('webglcontextrestored', this.onContextRestored);
@@ -2726,6 +2774,14 @@ export class GameRenderer {
     }
     this.events.length = 0;
     this.pendingHits.length = 0;
+    this.wallTiles.clear();
+    this.deaths.clear();
+    this.castTargets.clear();
+    this.lastHit.clear();
+    this.pendingFell.clear();
+    this.fieldShown.clear();
+    this.mineInitial.clear();
+    this.recentZones.length = 0;
   }
 }
 
@@ -2780,6 +2836,8 @@ class UnitView {
     this.fade = 1; // 0 hidden … 1 fully drawn (vision-edge fade)
     this.far = false; // drawn as a far marker (far-units.js), the model hidden and not animated
     this.fader = new UnitFader(model.root);
+    this.hpGhost = clamp((e.hp || 0) / (e.mhp || 1), 0, 1);
+    this.hpGhostHold = 0;
   }
 
   resetMotion(e) {
@@ -2878,6 +2936,8 @@ class BuildingView {
     this.tag = 0;
     this.collapseT = 0;
     this.mask = 0; // wall segments: the connection mask the model shows (syncWallJoins)
+    this.hpGhost = clamp((e.hp || 0) / (e.mhp || 1), 0, 1);
+    this.hpGhostHold = 0;
   }
 
   get baseY() {

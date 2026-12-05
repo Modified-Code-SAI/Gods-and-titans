@@ -8,17 +8,10 @@ import { PANTHEON_LIST } from '../data/pantheon-list.js';
 import { LANDSCAPE_IDS } from '../data/landscapes.js';
 import { TWISTS } from '../data/twists.js';
 import { hashSeed, RNG } from '../sim/rng.js';
+import { safeStorage as storage } from '../storage.js';
 
 export const DAILY_KEY = 'mythicwar-daily';
 const KEEP_DAYS = 60; // days of results kept
-
-function storage() {
-  try {
-    return typeof localStorage !== 'undefined' ? localStorage : null;
-  } catch {
-    return null; // storage blocked
-  }
-}
 
 const pad = (n) => String(n).padStart(2, '0');
 

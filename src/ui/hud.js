@@ -92,6 +92,9 @@ export class Hud {
     this.chatHistory = []; // the last chat and system lines, shown above the chat box while it is open (pushHistory)
     this.card =new Array(12).fill(null);
     this.offs = [];
+    this.prevRes = null;
+    this.lastDanger = -Infinity;
+    this.dangerTimer = 0;
     this.build();
   }
 
@@ -408,8 +411,10 @@ export class Hud {
     this.rotateNudge = el('div', 'hud-rotate-nudge', el('span', null, 'Rotate to landscape for a wider battlefield'), rotDismiss);
     rotDismiss.addEventListener('click', () => (this.rotateNudge.hidden = true));
 
+    this.dangerEdge = el('div', 'hud-danger-edge');
+    this.dangerEdge.setAttribute('aria-hidden', 'true');
     this.overlayRoot = el('div', 'hud-overlays');
-    root.append(this.top, this.rotateNudge, this.gods, ...(this.roster ? [this.roster.root] : []), this.market.root, this.mismatch, this.stall, this.pauseBar, this.banner, this.arrival.el, this.taunt, this.msgs, this.errorEl, this.chatLog, this.chatBox, this.workers, this.bottom, this.tip, this.overlayRoot);
+    root.append(this.dangerEdge, this.top, this.rotateNudge, this.gods, ...(this.roster ? [this.roster.root] : []), this.market.root, this.mismatch, this.stall, this.pauseBar, this.banner, this.arrival.el, this.taunt, this.msgs, this.errorEl, this.chatLog, this.chatBox, this.workers, this.bottom, this.tip, this.overlayRoot);
 
     // Keep the canvas from seeing clicks on panels.
     for (const p of [this.top, this.bottom, this.gods, ...(this.roster ? [this.roster.root] : []), this.idleBtn, this.tasks, this.chatLog, this.chatBox, this.tip, this.market.root, this.pauseBar]) {
@@ -541,6 +546,13 @@ export class Hud {
       setText(this.rPop.v, `${me.pop}/${me.popCap}`);
       setClass(this.rPop.n, 'is-capped', me.pop >= me.popCap);
       setText(this.rTier.v, tierName(me.tier));
+      if (this.prevRes) {
+        if (me.gold - this.prevRes.gold >= 25) this.flashGain(this.rGold.n);
+        if (me.wood - this.prevRes.wood >= 25) this.flashGain(this.rWood.n);
+        if (me.faith - this.prevRes.faith >= 25) this.flashGain(this.rFaith.n);
+        if (me.tier > this.prevRes.tier) this.flashGain(this.rTier.n);
+      }
+      this.prevRes = { gold: me.gold, wood: me.wood, faith: me.faith, tier: me.tier };
     } else if (this.pantheonId) this.showPantheon(null);
     // No player of mine (a replay seen by everyone): no resources to show, so no empty boxes either.
     setHidden(this.topRight, !me);
@@ -885,6 +897,29 @@ export class Hud {
     chip.n.classList.remove('is-short');
     void chip.n.offsetWidth;
     chip.n.classList.add('is-short');
+  }
+
+  /** Brief gilded pulse on a top-bar chip after a noticeable resource windfall or tier-up. */
+  flashGain(node) {
+    if (!node) return;
+    node.classList.remove('is-gain');
+    void node.offsetWidth;
+    node.classList.add('is-gain');
+  }
+
+  /** Subtle crimson edge pulse when the player's own forces or settlement come under attack. */
+  pulseDanger() {
+    if (!this.dangerEdge) return;
+    const t = typeof performance !== 'undefined' && performance.now ? performance.now() : Date.now();
+    if (t - this.lastDanger < 1800) return;
+    this.lastDanger = t;
+    this.dangerEdge.classList.remove('is-on');
+    void this.dangerEdge.offsetWidth;
+    this.dangerEdge.classList.add('is-on');
+    clearTimeout(this.dangerTimer);
+    this.dangerTimer = setTimeout(() => {
+      if (this.dangerEdge) this.dangerEdge.classList.remove('is-on');
+    }, 1100);
   }
 
   message(text, kind = 'info', opts = null) {
@@ -1236,6 +1271,7 @@ export class Hud {
   dispose() {
     clearTimeout(this.errorTimer);
     clearTimeout(this.bannerTimer);
+    clearTimeout(this.dangerTimer);
     this.arrival.cleanup();
     clearTimeout(this.tauntTimer);
     for (const line of this.msgs.children) clearTimeout(line._timer);

@@ -420,6 +420,20 @@ function materials() {
   return MATS;
 }
 
+/** Free cached ground-cover geometries and materials (renderer teardown). */
+export function clearGroundCoverCaches() {
+  if (GEO) {
+    GEO.tuft.dispose();
+    GEO.accent.dispose();
+    GEO = null;
+  }
+  if (MATS) {
+    MATS.grass.dispose();
+    MATS.accent.dispose();
+    MATS = null;
+  }
+}
+
 // ---------------------------------------------------------------------------
 // placement
 // ---------------------------------------------------------------------------

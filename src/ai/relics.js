@@ -5,6 +5,7 @@
 import { canCarry, relicOf, nearestTemple } from '../sim/relics.js';
 import { doneOf } from './scan.js';
 import { onLongHaul } from './economy.js';
+import { hyp } from '../sim/common.js';
 
 const FETCH_RANGE = 70; // tiles from home a relic may lie and still be fetched (as far as the army creeps)
 const ENEMY_NEAR = 10; // tiles: an enemy this close to a relic keeps the Worshippers home
@@ -23,8 +24,8 @@ export function runRelics(ai, s) {
   }
   for (const r of relics) {
     if (r.state !== 'ground') continue;
-    if (Math.hypot(r.x - home.x, r.y - home.y) > FETCH_RANGE) continue;
-    if (s.enemyUnits.some((e) => !e.dead && Math.hypot(e.x - r.x, e.y - r.y) < ENEMY_NEAR)) continue;
+    if (hyp(r.x - home.x, r.y - home.y) > FETCH_RANGE) continue;
+    if (s.enemyUnits.some((e) => !e.dead && hyp(e.x - r.x, e.y - r.y) < ENEMY_NEAR)) continue;
     let busy = false;
     let best = null;
     let bestD = Infinity;
@@ -36,7 +37,7 @@ export function runRelics(ai, s) {
       }
       const j = s.job.get(u.id);
       if ((j !== 'gold' && j !== 'wood' && j !== 'idle') || u.carryAmount > 0 || (ai.militia && ai.militia.has(u.id)) || !canCarry(world, u)) continue;
-      const d = Math.hypot(u.x - r.x, u.y - r.y) + (onLongHaul(ai, u) ? 20 : 0); // not one just sent to a far mine
+      const d = hyp(u.x - r.x, u.y - r.y) + (onLongHaul(ai, u) ? 20 : 0); // not one just sent to a far mine
       if (d < bestD) {
         bestD = d;
         best = u;

@@ -204,3 +204,15 @@ export function needleTexture() {
   NEEDLE = tex;
   return tex;
 }
+
+/** Dispose shared procedural leaf and needle textures (renderer teardown). */
+export function clearLeafTextureCache() {
+  if (LEAF) {
+    LEAF.dispose();
+    LEAF = null;
+  }
+  if (NEEDLE) {
+    NEEDLE.dispose();
+    NEEDLE = null;
+  }
+}

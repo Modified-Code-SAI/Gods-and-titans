@@ -75,11 +75,17 @@ export function findTarget(world, u, range, opts = {}) {
   for (let i = 0; i < tmp.length; i++) {
     const t = tmp[i];
     if (t.dead || t === u || t.id === exclude || !canTarget(world, u, t)) continue;
-    const d = hyp(t.x - px, t.y - py) - t.radius - self;
-    if (d > range) continue;
     const cat = t.def.attack && !t.ghost ? 0 : 1;
-    if (cat > maxCat) continue;
-    if (cat < bestCat || (cat === bestCat && d < bestD)) {
+    if (cat > maxCat || cat > bestCat) continue;
+    const dx = t.x - px;
+    const dy = t.y - py;
+    const lim = (cat === bestCat && bestD < range ? bestD : range) + t.radius + self;
+    if (lim < 0) continue;
+    const d2 = dx * dx + dy * dy;
+    if (d2 > lim * lim) continue;
+    const d = Math.sqrt(d2) - t.radius - self;
+    if (d > range) continue;
+    if (cat < bestCat || d < bestD) {
       best = t;
       bestCat = cat;
       bestD = d;
@@ -197,7 +203,7 @@ const reachCand = [];
 export function findReachableTarget(world, u, range, exclude) {
   const atk = u.def.attack;
   if (!atk) return null;
-  const list = world.queryRadius(u.x, u.y, range + u.radius, (e) => e !== exclude && e !== u && !(e.kind === 'building' && e.def.wall) && canTarget(world, u, e));
+  const list = world.queryRadius(u.x, u.y, range + u.radius, (e) => e !== exclude && e !== u && !(e.kind === 'building' && e.def.wall) && canTarget(world, u, e), { noMines: true });
   reachCand.length = 0;
   for (const e of list) {
     const d = edgeDist(u, e);
@@ -306,7 +312,7 @@ export function landAttack(world, src, t, dmg, atk, melee) {
         addStatus(t, { type: 'dot', key, dps: p.dps, rem: p.duration, src });
       } else if (p.type === 'cleave' && melee) {
         const r = p.radius || 1.5;
-        for (const o of world.queryRadius(t.x, t.y, r, (e) => e !== t && e.kind === 'unit' && hostileTo(world, owner, e) && (!e.air || atk.canHitAir))) {
+        for (const o of world.queryRadius(t.x, t.y, r, (e) => e !== t && e.kind === 'unit' && hostileTo(world, owner, e) && (!e.air || atk.canHitAir), { unitsOnly: true })) {
           dealDamage(world, o, dmg * p.pct, src, { attack: true, melee: false });
         }
       }
@@ -315,7 +321,7 @@ export function landAttack(world, src, t, dmg, atk, melee) {
   if (atk.splash > 0) {
     const sx = t.x;
     const sy = t.y;
-    for (const o of world.queryRadius(sx, sy, atk.splash, (e) => e !== t && e.kind !== 'mine' && hostileTo(world, owner, e))) {
+    for (const o of world.queryRadius(sx, sy, atk.splash, (e) => e !== t && e.kind !== 'mine' && hostileTo(world, owner, e), { noMines: true })) {
       if (o.kind === 'unit' && ((o.air && !atk.canHitAir) || atk.buildingsOnly)) continue;
       const m = o.kind === 'building' ? atk.buildingMult ?? 1 : 1;
       dealDamage(world, o, dmg * 0.5 * m, src, { attack: true });

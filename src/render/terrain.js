@@ -928,6 +928,8 @@ export function createTerrain(map, { quality = 'medium' } = {}) {
     },
     dispose() {
       group.removeFromParent();
+      lodIndex.clear();
+      fullIndex.length = 0;
       for (const g of chunkGeos) g.dispose();
       geo.dispose();
       mat.dispose();

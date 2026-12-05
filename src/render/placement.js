@@ -37,6 +37,7 @@ void main() {
 
 const OK_COLOR = new THREE.Color('#3cff5a');
 const BAD_COLOR = new THREE.Color('#ff3328');
+const GOLD_COLOR = new THREE.Color('#ffd64a');
 const MAX_TILES = 36; // up to 6×6
 const RANGE_COLOR = new THREE.Color('#ffe7a8'); // the ghost's range ring: warm white-gold, whatever the tint
 const GLIDE = 28; // 1/s: how fast the ghost catches up with the tile under the cursor
@@ -114,12 +115,25 @@ class FootprintGrid {
     this.flush();
   }
 
+  /** Highlight a square area in radiant gold (e.g. completing a 2×2 House Manor). */
+  setGold(tx, ty, size) {
+    const key = `g${tx},${ty},${size}`;
+    this.mesh.visible = true;
+    if (key === this.key) return;
+    this.key = key;
+    this.n = 0;
+    for (let j = 0; j < size; j++) {
+      for (let i = 0; i < size; i++) this.cell(tx + i, ty + j, true, true);
+    }
+    this.flush();
+  }
+
   /** The next tile's quad, draped on the terrain. */
-  cell(tx, ty, ok) {
+  cell(tx, ty, ok, gold = false) {
     if (this.n >= this.capacity) return;
     const map = this.map;
     const inset = 0.03;
-    const c = ok ? OK_COLOR : BAD_COLOR;
+    const c = gold ? GOLD_COLOR : ok ? OK_COLOR : BAD_COLOR;
     const x0 = tx + inset;
     const x1 = tx + 1 - inset;
     const z0 = ty + inset;
@@ -129,7 +143,7 @@ class FootprintGrid {
       const [x, z] = corners[v];
       const o = (this.n * 4 + v) * 3;
       this.pos[o] = x;
-      this.pos[o + 1] = Math.max(heightAt(map, x, z), -0.2) + 0.05;
+      this.pos[o + 1] = Math.max(heightAt(map, x, z), -0.2) + (gold ? 0.04 : 0.05);
       this.pos[o + 2] = z;
       this.col[o] = c.r;
       this.col[o + 1] = c.g;
@@ -218,6 +232,8 @@ export class PlacementLayer {
     this.map = map;
     this.getStyle = getStyle;
     this.grid = new FootprintGrid(parent, map);
+    this.manorGrid = new FootprintGrid(parent, map, 16);
+    this.manorGrid.mesh.renderOrder = 4;
     this.lineGrid = new FootprintGrid(parent, map, MAX_WALL_LINE);
     this.zone = new NoBuildZone(parent, map); // shown with the ghost, whichever kind
     this.range = new RangeRing(parent, map); // a shooting building's reach, under its ghost
@@ -263,8 +279,10 @@ export class PlacementLayer {
   /**
    * Show the ghost for a building type with its top-left tile at (tx, ty).
    * @param {boolean[]|Uint8Array} [tiles] per-tile validity (row-major, size×size)
+   * @param {number} [rangeBonus]
+   * @param {{ tx: number, ty: number, size: number } | null} [manorOrigin] optional 2×2 House Manor footprint to highlight in gold
    */
-  show(typeId, tx, ty, valid, tiles, rangeBonus = 0) {
+  show(typeId, tx, ty, valid, tiles, rangeBonus = 0, manorOrigin = null) {
     const def = BUILDINGS[typeId];
     if (!def) {
       this.hide();
@@ -296,6 +314,8 @@ export class PlacementLayer {
     if (reach > 0) this.range.set(this.at.x, this.at.z, reach, RANGE_COLOR, allOk ? 1 : 0.45);
     else this.range.hide();
     this.grid.set(tx, ty, size, valid, tiles);
+    if (allOk && manorOrigin && manorOrigin.size > 0) this.manorGrid.setGold(manorOrigin.tx, manorOrigin.ty, manorOrigin.size);
+    else this.manorGrid.hide();
     this.zone.show();
   }
 
@@ -311,6 +331,7 @@ export class PlacementLayer {
     if (this.ghost) this.ghost.model.root.visible = false;
     this.range.hide();
     this.grid.hide();
+    this.manorGrid.hide();
     this.hideLine();
     this.zone.hide();
   }
@@ -332,6 +353,7 @@ export class PlacementLayer {
     if (this.ghost) this.ghost.model.root.visible = false;
     this.range.hide();
     this.grid.hide();
+    this.manorGrid.hide();
     this.ensureMats();
     const line = this.line;
     if (line.type !== typeId) {
@@ -423,6 +445,7 @@ export class PlacementLayer {
   update(dt) {
     this.time += dt;
     this.grid.uniforms.uTime.value = this.time;
+    this.manorGrid.uniforms.uTime.value = this.time;
     this.lineGrid.uniforms.uTime.value = this.time;
     this.zone.update(dt);
     this.range.update(dt, this.time);
@@ -438,6 +461,7 @@ export class PlacementLayer {
 
   dispose() {
     this.grid.dispose();
+    this.manorGrid.dispose();
     this.lineGrid.dispose();
     this.zone.dispose();
     this.range.dispose();

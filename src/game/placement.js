@@ -290,13 +290,7 @@ export function footprintAt(buildingTypeId, x, y) {
   return { tx: Math.round(x - s / 2), ty: Math.round(y - s / 2) };
 }
 
-/**
- * When placing a House near existing own Houses (or planned Houses), softly snap within 1 tile
- * onto an aligned 2×2 House grid position (Manor layout) if that snapped tile is valid.
- * @returns {{ tx: number, ty: number, snapped: boolean, completesManor: boolean }}
- */
-export function snapHouseToManor(vs, playerIndex, tx, ty, planned = null) {
-  const s = BUILDINGS.house ? BUILDINGS.house.size : 2;
+function ownHouseTiles(vs, playerIndex, planned) {
   const houses = [];
   for (const e of vs.entities.values()) {
     if (e.k === 'b' && e.o === playerIndex && e.t === 'house') houses.push({ tx: e.tx, ty: e.ty });
@@ -304,28 +298,54 @@ export function snapHouseToManor(vs, playerIndex, tx, ty, planned = null) {
   for (const p of planned || []) {
     if (p && p.b === 'house') houses.push({ tx: p.tx, ty: p.ty });
   }
+  return houses;
+}
+
+function findManorSquare(houses, s, cx, cy) {
+  const hasHouseAt = (hx, hy) => houses.some((h) => h.tx === hx && h.ty === hy);
+  for (const [ox, oy] of [[0, 0], [-s, 0], [0, -s], [-s, -s]]) {
+    const bx = cx + ox;
+    const by = cy + oy;
+    let count = 0;
+    for (const [dx, dy] of [[0, 0], [s, 0], [0, s], [s, s]]) {
+      const x = bx + dx;
+      const y = by + dy;
+      if ((x === cx && y === cy) || hasHouseAt(x, y)) count++;
+    }
+    if (count === 4) return { tx: bx, ty: by, size: s * 2 };
+  }
+  return null;
+}
+
+/**
+ * If placing a House at (tx, ty) completes a 2×2 Manor square, return its full 4×4 footprint
+ * origin `{ tx, ty, size }` for golden preview highlighting; otherwise null.
+ */
+export function manorOriginAt(vs, playerIndex, tx, ty, planned = null) {
+  const s = BUILDINGS.house ? BUILDINGS.house.size : 2;
+  const houses = ownHouseTiles(vs, playerIndex, planned);
+  if (houses.length < 3) return null;
+  return findManorSquare(houses, s, tx, ty);
+}
+
+/**
+ * When placing a House near existing own Houses (or planned Houses), softly snap within 1 tile
+ * onto an aligned 2×2 House grid position (Manor layout) if that snapped tile is valid.
+ * @returns {{ tx: number, ty: number, snapped: boolean, completesManor: boolean }}
+ */
+export function snapHouseToManor(vs, playerIndex, tx, ty, planned = null) {
+  const s = BUILDINGS.house ? BUILDINGS.house.size : 2;
+  const houses = ownHouseTiles(vs, playerIndex, planned);
   if (!houses.length) return { tx, ty, snapped: false, completesManor: false };
   const hasHouseAt = (hx, hy) => houses.some((h) => h.tx === hx && h.ty === hy);
-  const formsManorAt = (cx, cy) => {
-    for (const [ox, oy] of [[0, 0], [-s, 0], [0, -s], [-s, -s]]) {
-      const bx = cx + ox;
-      const by = cy + oy;
-      let count = 0;
-      for (const [dx, dy] of [[0, 0], [s, 0], [0, s], [s, s]]) {
-        const x = bx + dx;
-        const y = by + dy;
-        if ((x === cx && y === cy) || hasHouseAt(x, y)) count++;
-      }
-      if (count === 4) return true;
-    }
-    return false;
-  };
   // Never snap away from a tile that overlaps an existing or planned house (keep red overlap feedback honest).
   const overlapsHouse = houses.some((h) => Math.abs(tx - h.tx) < s && Math.abs(ty - h.ty) < s);
   if (overlapsHouse) return { tx, ty, snapped: false, completesManor: false };
   // Already aligned orthogonally next to a house: keep exact tile and report if it completes a 2x2 Manor.
   const exactAligned = houses.some((h) => (Math.abs(tx - h.tx) === s && ty === h.ty) || (Math.abs(ty - h.ty) === s && tx === h.tx));
-  if (exactAligned) return { tx, ty, snapped: false, completesManor: formsManorAt(tx, ty) };
+  if (exactAligned) {
+    return { tx, ty, snapped: false, completesManor: !!findManorSquare(houses, s, tx, ty) };
+  }
   // Otherwise check nearby orthogonal/diagonal neighbor slots within 1 tile of the cursor footprint.
   let best = null;
   let bestD = Infinity;
@@ -347,6 +367,6 @@ export function snapHouseToManor(vs, playerIndex, tx, ty, planned = null) {
     }
   }
   if (!best) return { tx, ty, snapped: false, completesManor: false };
-  return { tx: best.tx, ty: best.ty, snapped: true, completesManor: formsManorAt(best.tx, best.ty) };
+  return { tx: best.tx, ty: best.ty, snapped: true, completesManor: !!findManorSquare(houses, s, best.tx, best.ty) };
 }
 

@@ -214,11 +214,11 @@ export function createMenuBackdrop(container) {
       s.fillStyle = b;
       s.fillRect(x - r, y - r, r * 2, r * 2);
     }
-    // moon with a wide halo (tucked higher on narrow portrait screens so it clears the logo)
+    // moon with a wide halo (placed in open upper-right sky so it always clears the MYTHIC WAR logo)
     const portrait = H > W * 1.15;
-    const mx = W * (portrait ? 0.86 : 0.8);
-    const my = H * (portrait ? 0.08 : 0.2);
-    const mr = Math.min(W, H) * (portrait ? 0.048 : 0.055);
+    const mx = W * (portrait ? 0.86 : 0.875);
+    const my = H * (portrait ? 0.08 : 0.13);
+    const mr = Math.min(W, H) * (portrait ? 0.044 : 0.046);
     const halo = s.createRadialGradient(mx, my, mr * 0.8, mx, my, mr * 7);
     halo.addColorStop(0, 'rgba(255,230,170,0.22)');
     halo.addColorStop(0.3, 'rgba(200,170,255,0.07)');

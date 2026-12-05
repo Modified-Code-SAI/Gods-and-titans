@@ -700,3 +700,19 @@ export function vortexMaterial(colA, colB, colC) {
   }
   return m;
 }
+
+/** Free every shared building material and the procedural detail texture (renderer teardown). */
+export function clearBuildingMaterials() {
+  for (const k of Object.keys(MATS)) {
+    MATS[k].dispose();
+    delete MATS[k];
+  }
+  for (const m of TEAM_MATS.values()) m.dispose();
+  TEAM_MATS.clear();
+  for (const m of VORTEX_MATS.values()) m.dispose();
+  VORTEX_MATS.clear();
+  if (DETAIL.value) {
+    DETAIL.value.dispose();
+    DETAIL.value = null;
+  }
+}

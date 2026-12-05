@@ -21,9 +21,11 @@ export async function resolve(spec, ctx, next) {
 
 const THREE = await import('three');
 const { heightAt, footprintHeight } = await import('../../src/render/height.js');
-const { createForest, createDecor, decorOffOutcrops, getPropInfo } = await import('../../src/render/models/props.js');
-const { farTreeGeometry, farTreeMaterial, FAR_TREE_TRIS } = await import('../../src/render/models/props-far.js');
-const { createGroundCover, getGroundCoverInfo, GROUND_COVER_UNIFORMS } = await import('../../src/render/models/ground-cover.js');
+const { createForest, createDecor, decorOffOutcrops, getPropInfo, clearPropCaches } = await import('../../src/render/models/props.js');
+const { farTreeGeometry, farTreeMaterial, FAR_TREE_TRIS, clearFarTreeCache } = await import('../../src/render/models/props-far.js');
+const { createGroundCover, getGroundCoverInfo, GROUND_COVER_UNIFORMS, clearGroundCoverCaches } = await import('../../src/render/models/ground-cover.js');
+const { foliageDepthMaterial, clearFoliageDepthCache } = await import('../../src/render/models/foliage-shader.js');
+const { leafTexture, needleTexture, clearLeafTextureCache } = await import('../../src/render/models/leaf-texture.js');
 const { patchFowObject } = await import('../../src/render/fog.js');
 const { WATER_LEVEL } = await import('../../src/render/terrain.js');
 const { TERRAIN } = await import('../../src/config.js');
@@ -584,4 +586,28 @@ test('ground cover on a generated map: quick to build, few meshes, tiny geometry
   // an accent instance draws only its own shape (flowers, pebbles or mushrooms), padded to the largest
   assert.equal(info.accent, Math.max(...Object.values(info.shapes)), JSON.stringify(info.shapes));
   for (const [k, t] of Object.entries(info.shapes)) assert.ok(t > 4 && t <= 32, `${k}: ${t} triangles`);
+});
+
+test('shared prop, far-tree and ground-cover caches clear and rebuild cleanly across matches', () => {
+  const matBefore = farTreeMaterial();
+  const geoBefore = farTreeGeometry('pine');
+  clearFarTreeCache();
+  assert.notEqual(farTreeMaterial(), matBefore, 'far-tree material rebuilt');
+  assert.notEqual(farTreeGeometry('pine'), geoBefore, 'far-tree geometry rebuilt');
+  clearPropCaches();
+  clearGroundCoverCaches();
+  const map = synthMap();
+  const f = createForest(map, null, { quality: 'medium' });
+  const c = createGroundCover(map, null, { quality: 'high' });
+  assert.ok(f.count > 0 && c.count() > 0, 'forest and ground cover rebuild after cache clear');
+  const depthBefore = foliageDepthMaterial();
+  const leafBefore = leafTexture();
+  const needleBefore = needleTexture();
+  clearFoliageDepthCache();
+  clearLeafTextureCache();
+  assert.notEqual(foliageDepthMaterial(), depthBefore, 'foliage depth material rebuilt');
+  assert.notEqual(leafTexture(), leafBefore, 'leaf texture rebuilt');
+  assert.notEqual(needleTexture(), needleBefore, 'needle texture rebuilt');
+  f.dispose();
+  c.dispose();
 });

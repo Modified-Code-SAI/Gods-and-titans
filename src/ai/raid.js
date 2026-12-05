@@ -7,6 +7,7 @@
 import { newForce, addToForce, fightRatio, unitInfo } from './unit-info.js';
 import { localForces, command, computeRoute } from './military.js';
 import { powersFor } from '../data/powers.js';
+import { hyp } from '../sim/common.js';
 
 /** Has this player a strike or cataclysm power it could still call down on the squad? */
 function strikeInHand(p) {
@@ -121,10 +122,10 @@ function pickTarget(ai, s, squadForce) {
     if (c.n < 3) continue;
     const x = c.x / c.n;
     const y = c.y / c.n;
-    if (armies.some((a) => Math.hypot(a.x - x, a.y - y) < ARMY_CLEAR)) continue;
+    if (armies.some((a) => hyp(a.x - x, a.y - y) < ARMY_CLEAR)) continue;
     const lf = localForces(ai, x, y, 12);
     if (lf.theirs.n > 0 && fightRatio(squadForce, lf.theirs) < 1.6) continue;
-    const d = Math.hypot(x - home.x, y - home.y);
+    const d = hyp(x - home.x, y - home.y);
     const score = (c.n / (1 + lf.theirs.n * 0.7)) / (1 + d / 60);
     if (score > bestScore) {
       bestScore = score;
@@ -209,7 +210,7 @@ export function runRaids(ai, s) {
   const c = centroidOf(units);
   if (r.phase === 'home') {
     const rp = ai.rallyPoint();
-    if (Math.hypot(c.x - rp.x, c.y - rp.y) < 10 || s.t - r.since > HOME_TIME) release(ai, s);
+    if (hyp(c.x - rp.x, c.y - rp.y) < 10 || s.t - r.since > HOME_TIME) release(ai, s);
     else command(ai, units, 'move', rp.x, rp.y);
     return;
   }
@@ -222,9 +223,9 @@ export function runRaids(ai, s) {
   if (lf.theirs.n > 0 && fightRatio(own, lf.theirs) < 1.1) return goHome(ai, s, units, 'outmatched');
   if (r.phase === 'go') {
     const route = r.route;
-    while (r.wp < route.length - 1 && Math.hypot(c.x - route[r.wp].x, c.y - route[r.wp].y) < 5) r.wp++;
+    while (r.wp < route.length - 1 && hyp(c.x - route[r.wp].x, c.y - route[r.wp].y) < 5) r.wp++;
     const wp = route[r.wp];
-    if (Math.hypot(c.x - r.target.x, c.y - r.target.y) < 9) {
+    if (hyp(c.x - r.target.x, c.y - r.target.y) < 9) {
       r.phase = 'hit';
       r.since = s.t;
     } else if (s.t - r.since > TRIP_TIME) {
@@ -253,7 +254,7 @@ export function runRaids(ai, s) {
     let bestD = Infinity;
     for (const e of tmp) {
       if (e.dead || e.kind !== 'unit' || e.def.class !== 'worker' || !ai.world.canHarm(ai.me, e.owner)) continue;
-      const d = Math.hypot(e.x - u.x, e.y - u.y) + (e.hp / e.maxHp) * 2;
+      const d = hyp(e.x - u.x, e.y - u.y) + (e.hp / e.maxHp) * 2;
       if (d < bestD) {
         bestD = d;
         best = e;
@@ -270,7 +271,7 @@ export function runRaids(ai, s) {
     // Nobody left here: try the next cluster once if it is close, else go home.
     const f = own;
     const next = pickTarget(ai, s, f);
-    if (next && Math.hypot(next.x - c.x, next.y - c.y) < 25 && s.t - r.since < HIT_TIME - 10) {
+    if (next && hyp(next.x - c.x, next.y - c.y) < 25 && s.t - r.since < HIT_TIME - 10) {
       r.target = next;
       r.route = [next];
       r.wp = 0;

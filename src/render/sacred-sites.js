@@ -131,15 +131,17 @@ function buildShared() {
   const bowl = new THREE.CylinderGeometry(0.34, 0.2, 0.06, 6).translate(0, 1.11, 0); // the glowing dish under the crystal
   const beam = new THREE.CylinderGeometry(0.12, 0.42, 5, 8, 1, true).translate(0, CRYSTAL_Y + 2.5, 0);
   const arc = new THREE.RingGeometry(SITE_RADIUS - 0.3, SITE_RADIUS + 0.1, 64, 1);
+  const flatRing = flat(ring);
+  const flatBowl = flat(bowl);
   const geo = {
     stone: mergeGeometries(stone, false),
     runes: mergeGeometries(runes, false),
-    glowParts: mergeGeometries([flat(ring), flat(bowl)], false),
+    glowParts: mergeGeometries([flatRing, flatBowl], false),
     crystal,
     beam,
     arc,
   };
-  for (const g of [...stone, ...runes]) g.dispose();
+  for (const g of new Set([...stone, ...runes, ring, bowl, flatRing, flatBowl])) g.dispose();
   const stoneMat = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.95, metalness: 0, flatShading: true });
   patchWorldMaterial(stoneMat, { cloud: true, rim: 0.2 });
   stoneMat.name = 'sacred-stone';
@@ -147,6 +149,15 @@ function buildShared() {
   for (const g of [geo.stone, geo.runes, geo.glowParts, geo.crystal]) tris += (g.index ? g.index.count : g.attributes.position.count) / 3;
   SHARED = { geo, stoneMat, tris };
   return SHARED;
+}
+
+/** Free cached sacred-site geometries and stone material (renderer teardown). */
+export function clearSacredSiteCache() {
+  if (!SHARED) return;
+  const s = SHARED;
+  SHARED = null;
+  for (const g of Object.values(s.geo)) g.dispose();
+  s.stoneMat.dispose();
 }
 
 function glowColor(hex) {

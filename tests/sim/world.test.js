@@ -1,6 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { godsFor } from '../../src/data/index.js';
+import { teamSees } from '../../src/sim/powers.js';
 import { makeWorld, run, runCollect, runUntil, place, spawn, defineUnit, eventsOf, errorsOf } from './helpers.js';
 
 const workers = (w, p = 0) => w.unitsOf(p).filter((u) => u.type === 'worshipper');
@@ -322,4 +323,56 @@ test('error event shape', () => {
   const e = eventsOf(w.events, 'error')[0];
   assert.deepEqual(e, { type: 'error', player: 0, message: 'Not enough gold.' });
   assert.deepEqual(errorsOf(w.events, 1), []);
+});
+
+test('defeat via last building immediately prunes dead walls and aura holders', () => {
+  const w = makeWorld({ players: 3, teams: [1, 2, 3], map: { width: 64, height: 64 } });
+  const tc1 = w.buildingsOf(1)[0];
+  const wall = place(w, 1, 'wooden_wall', tc1.tx + 5, tc1.ty);
+  const auraGod = godsFor(w.players[1].pantheon).find((g) => (g.passives || []).some((p) => p.type === 'aura'));
+  assert.ok(auraGod, 'pantheon has an aura-holding god');
+  const g = spawn(w, 1, auraGod.id, tc1.x + 2, tc1.y);
+  assert.ok(w.auraHolders.includes(g));
+  assert.ok(w.buildingList.includes(wall));
+  w.killEntity(tc1, null);
+  w.tick();
+  assert.equal(w.players[1].defeated, true);
+  assert.ok(!w.buildingList.some((b) => b.dead), 'dead walls pruned from buildingList on defeat tick');
+  assert.ok(!w.auraHolders.some((u) => u.dead), 'dead aura holders pruned from auraHolders on defeat tick');
+  assert.equal(w.entities.has(wall.id), false);
+  assert.equal(w.entities.has(g.id), false);
+});
+
+test('queryRadius unitsOnly and noMines options match unfiltered kind subsets', () => {
+  const w = makeWorld();
+  const mine = w.mineList[0];
+  const all = w.queryRadius(mine.x, mine.y, 12);
+  assert.ok(all.some((e) => e.kind === 'mine'), 'mine included in unfiltered query');
+  assert.ok(all.some((e) => e.kind === 'building'), 'building included in unfiltered query');
+  assert.ok(all.some((e) => e.kind === 'unit'), 'unit included in unfiltered query');
+  const ids = (list) => list.map((e) => e.id).sort((a, b) => a - b);
+  assert.deepEqual(
+    ids(w.queryRadius(mine.x, mine.y, 12, null, { unitsOnly: true })),
+    ids(all.filter((e) => e.kind === 'unit')),
+  );
+  assert.deepEqual(
+    ids(w.queryRadius(mine.x, mine.y, 12, null, { noMines: true })),
+    ids(all.filter((e) => e.kind !== 'mine')),
+  );
+});
+
+test('teamSees detects own/ally units, buildings, and reveals while ignoring enemy or distant spots', () => {
+  const w = makeWorld({ map: { width: 64, height: 64 } });
+  const tc0 = w.buildingsOf(0)[0];
+  const tc1 = w.buildingsOf(1)[0];
+  assert.equal(teamSees(w, 0, tc0.x, tc0.y), true, 'sees own town center');
+  assert.equal(teamSees(w, 0, tc1.x, tc1.y), false, 'does not see distant enemy base');
+  const scout = spawn(w, 0, 'warrior', 32, 32);
+  assert.equal(teamSees(w, 0, 34, 32), true, 'sees tile near own unit');
+  assert.equal(teamSees(w, 1, 34, 32), false, 'enemy does not share vision');
+  w.killEntity(scout, null);
+  w.tick();
+  assert.equal(teamSees(w, 0, 34, 32), false, 'dead unit no longer grants sight');
+  w.reveals.push({ team: w.teamOf(0), x: 34, y: 32, r: 4, until: 100 });
+  assert.equal(teamSees(w, 0, 34, 32), true, 'temporary reveal grants sight');
 });

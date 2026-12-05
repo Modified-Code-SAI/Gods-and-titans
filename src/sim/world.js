@@ -35,8 +35,10 @@ import { isTutorial, tutorialStart } from './tutorial.js';
 import { campaignOn, missionOf, campaignStart, createCampaign, updateCampaign, campaignVictory } from './campaign.js';
 import { startOf } from '../data/twists.js';
 import { createSites, updateSites, accrueSiteFaith, sacredVictoryOn, siteBlocksFootprint } from './sacred.js';
-import { hyp, distPointRect } from './common.js';
+import { hyp, distPointRectSq } from './common.js';
 import { buildingsNear } from './building-grid.js';
+
+const queryBuildingsTmp = [];
 
 const ERRORS_GOLD = 'Not enough gold.';
 const ERRORS_WOOD = 'Not enough wood.';
@@ -81,6 +83,7 @@ export class World {
     // every unit whose edge is in reach. It shrinks again when the last unit that big is gone (dropDead).
     this.maxRadius = 0.5;
     this._bgrid = null; // building-grid.js, rebuilt on demand (not saved)
+    this._defeatCounts = null; // scratch counts for checkDefeats (not saved)
     this._tmpQuery = [];
     this._tmpTarget = [];
     this._tmpSteer = [];
@@ -437,28 +440,61 @@ export class World {
   /**
    * Entities touching a circle: units by edge distance, buildings and mines by footprint distance.
    * @param {function} [filter] (entity) => boolean
+   * @param {{ unitsOnly?: boolean, noMines?: boolean }} [opts]
    */
-  queryRadius(x, y, r, filter) {
+  queryRadius(x, y, r, filter, opts) {
     const out = [];
-    const tmp = [];
-    this.hash.query(x, y, r + this.maxRadius, tmp);
-    for (let i = 0; i < tmp.length; i++) {
-      const u = tmp[i];
-      if (u.dead) continue;
-      if (hyp(u.x - x, u.y - y) - u.radius > r) continue;
-      if (!filter || filter(u)) out.push(u);
+    const hash = this.hash;
+    const cs = hash.cell;
+    const qr = r + this.maxRadius;
+    if (qr >= 0) {
+      let cx0 = Math.floor((x - qr) / cs);
+      let cy0 = Math.floor((y - qr) / cs);
+      let cx1 = Math.floor((x + qr) / cs);
+      let cy1 = Math.floor((y + qr) / cs);
+      if (cx0 < 0) cx0 = 0;
+      if (cy0 < 0) cy0 = 0;
+      if (cx1 >= hash.cols) cx1 = hash.cols - 1;
+      if (cy1 >= hash.rows) cy1 = hash.rows - 1;
+      const start = hash.start;
+      const items = hash.items;
+      const cols = hash.cols;
+      for (let cy = cy0; cy <= cy1; cy++) {
+        const row = cy * cols;
+        for (let cx = cx0; cx <= cx1; cx++) {
+          const c = row + cx;
+          for (let i = start[c], e = start[c + 1]; i < e; i++) {
+            const u = items[i];
+            if (u.dead) continue;
+            const lim = r + u.radius;
+            if (lim < 0) continue;
+            const dx = u.x - x;
+            const dy = u.y - y;
+            if (dx * dx + dy * dy > lim * lim) continue;
+            if (!filter || filter(u)) out.push(u);
+          }
+        }
+      }
     }
-    tmp.length = 0;
-    const near = buildingsNear(this, x, y, r, tmp);
+    if (opts && opts.unitsOnly) return out;
+    if (r < 0) return out;
+    const r2 = r * r;
+    const near = queryBuildingsTmp;
+    near.length = 0;
+    buildingsNear(this, x, y, r, near);
     for (let i = 0; i < near.length; i++) {
       const b = near[i];
       if (b.dead) continue;
-      if (distPointRect(x, y, b.tx, b.ty, b.tx + b.size, b.ty + b.size) > r) continue;
+      if (distPointRectSq(x, y, b.tx, b.ty, b.tx + b.size, b.ty + b.size) > r2) continue;
       if (!filter || filter(b)) out.push(b);
     }
-    for (const m of this.mineList) {
+    near.length = 0;
+    if (opts && opts.noMines) return out;
+    const mines = this.mineList;
+    for (let i = 0; i < mines.length; i++) {
+      const m = mines[i];
       if (m.dead) continue;
-      if (distPointRect(x, y, m.tx, m.ty, m.tx + m.size, m.ty + m.size) > r) continue;
+      if (distPointRectSq(x, y, m.tx, m.ty, m.tx + m.size, m.ty + m.size) > r2) continue;
       if (!filter || filter(m)) out.push(m);
     }
     return out;
@@ -816,11 +852,14 @@ export class World {
     for (let i = 0; i < units.length; i++) {
       const u = units[i];
       if (u.dead) continue;
-      const cd = u.cooldowns;
-      for (const k in cd) {
-        const v = cd[k] - DT;
-        if (v <= 1e-9) delete cd[k];
-        else cd[k] = v;
+      const abs = u.def.abilities;
+      if (abs && abs.length) {
+        const cd = u.cooldowns;
+        for (const k in cd) {
+          const v = cd[k] - DT;
+          if (v <= 1e-9) delete cd[k];
+          else cd[k] = v;
+        }
       }
       if (u.attackCd > 0) u.attackCd -= DT;
       if (u.statuses.length) tickStatuses(this, u, dealDamage);
@@ -908,22 +947,38 @@ export class World {
       this.auraHolders = this.auraHolders.filter((u) => !u.dead);
       if (bigGone) this.recomputeMaxRadius();
     }
-    if (this.buildingList.some((b) => b.dead)) {
-      for (const b of this.buildingList) if (b.dead) this.entities.delete(b.id);
-      this.buildingList = this.buildingList.filter((b) => !b.dead);
+    const bl = this.buildingList;
+    let deadB = false;
+    for (let i = 0; i < bl.length; i++) {
+      const b = bl[i];
+      if (!b.dead) continue;
+      this.entities.delete(b.id);
+      deadB = true;
     }
-    if (this.mineList.some((m) => m.dead)) {
-      for (const m of this.mineList) if (m.dead) this.entities.delete(m.id);
-      this.mineList = this.mineList.filter((m) => !m.dead);
+    if (deadB) this.buildingList = bl.filter((b) => !b.dead);
+    const ml = this.mineList;
+    let deadM = false;
+    for (let i = 0; i < ml.length; i++) {
+      const m = ml[i];
+      if (!m.dead) continue;
+      this.entities.delete(m.id);
+      deadM = true;
     }
+    if (deadM) this.mineList = ml.filter((m) => !m.dead);
     if (this.tickCount % 20 === 0) this.recomputePop();
   }
 
   checkDefeats() {
     if (this.gameOver) return;
-    const counts = new Array(this.players.length).fill(0);
+    let counts = this._defeatCounts;
+    if (!counts || counts.length !== this.players.length) counts = this._defeatCounts = new Int32Array(this.players.length);
+    else counts.fill(0);
     // (Wall segments do not keep a player in the game.)
-    for (const b of this.buildingList) if (!b.dead && b.owner >= 0 && !b.def.wall) counts[b.owner]++;
+    const bl = this.buildingList;
+    for (let i = 0; i < bl.length; i++) {
+      const b = bl[i];
+      if (!b.dead && b.owner >= 0 && !b.def.wall) counts[b.owner]++;
+    }
     // Everyone left without a building falls on this tick, then the winner is
     // decided once: a mutual wipe-out is a draw, not a win for the higher index.
     let fell = false;
@@ -933,11 +988,9 @@ export class World {
         fell = true;
       }
     }
-    if (fell) this.checkVictory();
-    if (this.unitList.some((u) => u.dead)) {
-      for (const e of this.unitList) if (e.dead) this.entities.delete(e.id);
-      this.unitList = this.unitList.filter((u) => !u.dead);
-      this.recomputeMaxRadius();
+    if (fell) {
+      this.checkVictory();
+      this.cleanup();
     }
   }
 

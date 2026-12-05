@@ -7,6 +7,7 @@
 // The game goes back to that backup: at most HANDOFF_EVERY_MS of play is lost, nothing when the host
 // quits through the menu (the host sends a fresh one first, HostSession.handOff).
 import { toBase64, fromBase64 } from '../sim/save-graph.js';
+import { canGzip, gzipBytes, gunzipBytes } from '../gzip.js';
 import { MAX_PLAYERS } from '../config.js';
 import { HANDOFF_JOIN_MS, MAX_HOST_MESSAGE_CHARS, ONLINE_PAUSES, REASONS, isValidRoomCode, normalizeRoomCode } from './protocol.js';
 import { hostRoom } from './transport.js';
@@ -15,30 +16,23 @@ import { LobbyHost, LobbyClient } from './lobby.js';
 const isObject = (v) => v !== null && typeof v === 'object' && !Array.isArray(v);
 const TOKEN_RE = /^[0-9a-f]{8,64}$/;
 
-const canCompress = () => typeof CompressionStream === 'function' && typeof DecompressionStream === 'function' && typeof Response === 'function';
-
-async function pipeBytes(bytes, stream) {
-  const out = new Response(new Blob([bytes]).stream().pipeThrough(stream));
-  return new Uint8Array(await out.arrayBuffer());
-}
-
 /**
  * A game's JSON text as it travels to the heir: gzip + base64 where the browser has CompressionStream
  * (about a tenth of the size: some 90 KB for a 4-player game at 25 minutes), else the text itself.
  * @returns {Promise<{ enc: 'gz'|'json', data: string }>}
  */
-export async function encodeState(text, { compress = canCompress() } = {}) {
+export async function encodeState(text, { compress = canGzip() } = {}) {
   if (!compress) return { enc: 'json', data: text };
-  const gz = await pipeBytes(new TextEncoder().encode(text), new CompressionStream('gzip'));
+  const gz = await gzipBytes(new TextEncoder().encode(text));
   return { enc: 'gz', data: toBase64(gz) };
 }
 
 /** The JSON text back from encodeState's { enc, data }. Throws on anything else. */
-export async function decodeState(state) {
-  if (!isObject(state) || typeof state.data !== 'string') throw new Error('no game state');
+export async function decodeState(state, { maxBytes = MAX_HOST_MESSAGE_CHARS } = {}) {
+  if (!isObject(state) || typeof state.data !== 'string' || state.data.length > maxBytes) throw new Error('no game state');
   if (state.enc === 'json') return state.data;
-  if (state.enc !== 'gz' || !canCompress()) throw new Error('cannot read this game state');
-  const bytes = await pipeBytes(fromBase64(state.data), new DecompressionStream('gzip'));
+  if (state.enc !== 'gz' || !canGzip()) throw new Error('cannot read this game state');
+  const bytes = await gunzipBytes(fromBase64(state.data), maxBytes);
   return new TextDecoder().decode(bytes);
 }
 

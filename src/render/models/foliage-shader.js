@@ -547,6 +547,14 @@ export function foliageDepthMaterial({ pine = false, puff = false } = {}) {
   return mat;
 }
 
+/** Dispose cached foliage shadow-map depth materials (renderer teardown). */
+export function clearFoliageDepthCache() {
+  for (const k of Object.keys(DEPTH)) {
+    DEPTH[k].dispose();
+    delete DEPTH[k];
+  }
+}
+
 /**
  * Per-vertex roughness for a MeshStandardMaterial: geometry attribute `aRough`
  * (0..1) multiplies the material roughness. Call before the world / fog patches.

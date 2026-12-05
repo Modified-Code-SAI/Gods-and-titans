@@ -33,6 +33,16 @@ function sharedParts() {
   return shared;
 }
 
+/** Dispose cached shared relic geometries and material (renderer teardown). */
+export function clearRelicCache() {
+  if (!shared) return;
+  shared.gem.dispose();
+  shared.ring.dispose();
+  shared.beam.dispose();
+  shared.gold.dispose();
+  shared = null;
+}
+
 class RelicView {
   constructor(parent, type) {
     const parts = sharedParts();
@@ -77,6 +87,7 @@ export class RelicLayer {
     this.parent = parent;
     this.heightFn = heightFn;
     this.views = new Map(); // relic index → RelicView
+    this._seen = new Set();
   }
 
   /**
@@ -87,7 +98,8 @@ export class RelicLayer {
    * @param {Map} buildings id → BuildingView
    */
   update(vs, time, units, buildings) {
-    const seen = new Set();
+    const seen = this._seen;
+    seen.clear();
     for (const r of vs.relics || []) {
       if (!Number.isInteger(r.i)) continue;
       seen.add(r.i);

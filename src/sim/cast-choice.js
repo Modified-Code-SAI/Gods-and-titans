@@ -6,6 +6,7 @@
 // Pure and deterministic: reads the world, never changes it.
 import { getUnitType } from '../data/index.js';
 import { ABILITY_LEVEL_SCALE } from '../config.js';
+import { hyp } from './common.js';
 
 const HARMFUL = new Set(['damage', 'stun', 'slow', 'dot', 'chain', 'line', 'knockback', 'pull', 'dash']);
 const abilityCache = new Map();
@@ -77,7 +78,7 @@ function weight(u) {
 }
 
 function inFight(u, enemies, r = 8) {
-  for (const e of enemies) if (Math.hypot(e.x - u.x, e.y - u.y) < r) return true;
+  for (const e of enemies) if (hyp(e.x - u.x, e.y - u.y) < r) return true;
   return false;
 }
 
@@ -89,10 +90,15 @@ export function gatherNear(world, caster, r) {
   const enemies = [];
   const allies = [];
   const D = new Map(); // unit -> distance to the caster (kept off the sim's unit objects)
-  for (const u of tmp) {
+  const r2 = r * r;
+  for (let i = 0; i < tmp.length; i++) {
+    const u = tmp[i];
     if (u.dead || u.kind !== 'unit') continue;
-    const d = Math.hypot(u.x - caster.x, u.y - caster.y);
-    if (d > r) continue;
+    const dx = u.x - caster.x;
+    const dy = u.y - caster.y;
+    const d2 = dx * dx + dy * dy;
+    if (d2 > r2) continue;
+    const d = Math.sqrt(d2);
     if (world.areEnemies(caster.owner, u.owner)) {
       // (Decade of Peace: the players it protects are neither targets nor allies.)
       if (u.invuln || !world.canHarm(caster.owner, u.owner)) continue;
@@ -115,7 +121,7 @@ export function gatherNear(world, caster, r) {
 /** Units of `list` within r of (x, y) (edge distance). */
 function within(list, x, y, r, out) {
   out.length = 0;
-  for (const u of list) if (Math.hypot(u.x - x, u.y - y) - u.radius <= r) out.push(u);
+  for (const u of list) if (hyp(u.x - x, u.y - y) - u.radius <= r) out.push(u);
   return out;
 }
 
@@ -281,7 +287,7 @@ function scoreCast(ctx, prof, cand) {
   // Direction / clamped destination for lines, dashes and blinks.
   let dx = px - caster.x;
   let dy = py - caster.y;
-  let d = Math.hypot(dx, dy);
+  let d = hyp(dx, dy);
   if (d < 1e-3) {
     dx = Math.cos(caster.facing);
     dy = Math.sin(caster.facing);
@@ -364,7 +370,7 @@ function scoreChain(ctx, eff, cand) {
     let bestD = range;
     for (const e of ctx.enemies) {
       if (hit.has(e)) continue;
-      const dd = Math.hypot(e.x - cur.x, e.y - cur.y);
+      const dd = hyp(e.x - cur.x, e.y - cur.y);
       if (dd <= bestD) {
         bestD = dd;
         best = e;
@@ -410,7 +416,7 @@ function candidates(caster, prof, near, home) {
         if (home) {
           const dx = home.x - caster.x;
           const dy = home.y - caster.y;
-          const l = Math.hypot(dx, dy) || 1;
+          const l = hyp(dx, dy) || 1;
           push(caster.x + (dx / l) * range, caster.y + (dy / l) * range, null);
         }
         break;
@@ -441,7 +447,7 @@ function candidates(caster, prof, near, home) {
     }
   }
   if (out.length > MAX_CAND) {
-    out.sort((a, b) => Math.hypot(a.x - caster.x, a.y - caster.y) - Math.hypot(b.x - caster.x, b.y - caster.y));
+    out.sort((a, b) => hyp(a.x - caster.x, a.y - caster.y) - hyp(b.x - caster.x, b.y - caster.y));
     out.length = MAX_CAND;
   }
   return out;
@@ -560,6 +566,6 @@ function awayPoint(caster, near) {
   if (!e) return null;
   const dx = caster.x - e.x;
   const dy = caster.y - e.y;
-  const d = Math.hypot(dx, dy) || 1;
+  const d = hyp(dx, dy) || 1;
   return { x: caster.x + (dx / d) * 10, y: caster.y + (dy / d) * 10 };
 }

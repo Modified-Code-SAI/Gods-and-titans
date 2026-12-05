@@ -13,7 +13,7 @@ export async function resolve(spec, ctx, next) {
 }`)}`);
 
 const THREE = await import('three');
-const { RelicLayer } = await import('../../src/render/relics.js');
+const { RelicLayer, clearRelicCache } = await import('../../src/render/relics.js');
 
 function fakeVs(relics, { explored = true, visible = true } = {}) {
   return {
@@ -57,4 +57,27 @@ test('one view per relic, placed by its state, and gone when the relic list drop
   assert.equal(layer.views.get(0).type, 'peaches');
   layer.dispose();
   assert.equal(root.children.length, 0);
+});
+
+test('clearRelicCache disposes and rebuilds shared relic assets across matches', () => {
+  const root = new THREE.Group();
+  const layer1 = new RelicLayer(root, () => 0);
+  const relics = [{ i: 0, t: 'golden_fleece', s: 'g', x: 10, y: 12 }];
+  layer1.update(fakeVs(relics), 0, new Map(), new Map());
+  const gemBefore = layer1.views.get(0).jewel.children[0].geometry;
+  const beamBefore = layer1.views.get(0).beam.geometry;
+  const ringMatBefore = layer1.views.get(0).ring.material;
+  layer1.dispose();
+  clearRelicCache();
+
+  const layer2 = new RelicLayer(root, () => 0);
+  layer2.update(fakeVs(relics), 0.5, new Map(), new Map());
+  const gemAfter = layer2.views.get(0).jewel.children[0].geometry;
+  const beamAfter = layer2.views.get(0).beam.geometry;
+  const ringMatAfter = layer2.views.get(0).ring.material;
+  assert.notEqual(gemAfter, gemBefore, 'shared gem geometry rebuilt');
+  assert.notEqual(beamAfter, beamBefore, 'shared beam geometry rebuilt');
+  assert.notEqual(ringMatAfter, ringMatBefore, 'shared gold material rebuilt');
+  layer2.dispose();
+  clearRelicCache();
 });

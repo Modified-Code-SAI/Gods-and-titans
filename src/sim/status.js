@@ -79,6 +79,24 @@ export function absorbShield(u, amount) {
 
 /** Recompute derived stats from base stats, statuses and auras. */
 export function computeDerived(u) {
+  const list = u.statuses;
+  const a = u.aura;
+  if (list.length === 0 && !a) {
+    u.slowPct = 0;
+    u.stunned = false;
+    u.invuln = false;
+    u.shield = 0;
+    u.dmgMult = 1;
+    u.armorNow = u.baseArmor;
+    u.speedNow = u.baseSpeed;
+    u.atkSpeedMult = 1;
+    u.lifesteal = u.passiveLifesteal;
+    u.regen = u.baseRegen;
+    u.fxBuff = false;
+    u.fxDebuff = false;
+    u.fxDot = false;
+    return;
+  }
   let dmg = 0;
   let armor = 0;
   let speed = 0;
@@ -92,7 +110,6 @@ export function computeDerived(u) {
   let buff = false;
   let debuff = false;
   let dot = false;
-  const list = u.statuses;
   for (let i = 0; i < list.length; i++) {
     const s = list[i];
     switch (s.type) {
@@ -114,7 +131,6 @@ export function computeDerived(u) {
       default: break;
     }
   }
-  const a = u.aura;
   if (a) {
     dmg += a.damage;
     armor += a.armor;

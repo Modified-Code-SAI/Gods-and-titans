@@ -8,13 +8,14 @@ import { doneOf } from './scan.js';
 import { POP_MAX } from '../config.js';
 import { sacredTarget } from './sacred.js';
 import { markToAnswer, runMark } from './marks.js';
+import { hyp } from '../sim/common.js';
 
 const THREAT_RANGE = 12; // enemy units this close to a building threaten the base
 const ROUTE_STEP = 10; // tiles between march waypoints
 const routeBuffers = new WeakMap(); // world -> BFS scratch arrays
 
 function dist(a, b) {
-  return Math.hypot(a.x - b.x, a.y - b.y);
+  return hyp(a.x - b.x, a.y - b.y);
 }
 
 /** Distance from a point to a building footprint. */
@@ -91,7 +92,7 @@ export function localForces(ai, x, y, r, opts = {}) {
   const me = ai.me;
   for (const u of tmp) {
     if (u.dead || u.kind !== 'unit') continue;
-    if (Math.hypot(u.x - x, u.y - y) > r) continue;
+    if (hyp(u.x - x, u.y - y) > r) continue;
     if (u.def.class === 'worker' && !opts.workers) continue;
     if (u.owner === me || (u.owner >= 0 && !world.areEnemies(me, u.owner))) {
       if (u.owner === me || opts.allies !== false) addToForce(mine, u);
@@ -102,7 +103,7 @@ export function localForces(ai, x, y, r, opts = {}) {
   for (const e of ai.s.enemies) {
     if (e.defeated || !e.towers || world.peace) continue;
     for (const b of e.buildings) {
-      if (b.def.attack && b.constructed && !b.dead && Math.hypot(b.x - x, b.y - y) < r) addBuildingToForce(theirs, b, 0);
+      if (b.def.attack && b.constructed && !b.dead && hyp(b.x - x, b.y - y) < r) addBuildingToForce(theirs, b, 0);
     }
   }
   return { mine, theirs };
@@ -138,7 +139,7 @@ export function command(ai, units, type, x, y, force = false) {
     if (!force && m && m.type === type && Math.abs(m.x - x) < 2.5 && Math.abs(m.y - y) < 2.5 && tick - m.tick < 1200) {
       const o = u.order;
       if (o && (o.type === type || o.type === 'cast' || (type === 'attackMove' && o.type === 'attack'))) continue;
-      if (!o && Math.hypot(u.x - x, u.y - y) < 5) continue;
+      if (!o && hyp(u.x - x, u.y - y) < 5) continue;
     }
     ids.push(u.id);
     if (m) {
@@ -358,7 +359,7 @@ export function runMilitary(ai, s) {
     if (b && ai.threat.power >= 1.2) {
       const dx = ai.threat.x - b.x;
       const dy = ai.threat.y - b.y;
-      const l = Math.hypot(dx, dy) || 1;
+      const l = hyp(dx, dy) || 1;
       ai.towerTarget = { x: b.x + (dx / l) * 3, y: b.y + (dy / l) * 3, urgent: true, t };
     }
   } else if (ai.towerTarget && ai.towerTarget.urgent && t - ai.towerTarget.t > 90) {
@@ -430,13 +431,13 @@ export function runMilitary(ai, s) {
         const home = ai.home();
         const dx = home.x - camp.x;
         const dy = home.y - camp.y;
-        const l = Math.hypot(dx, dy) || 1;
+        const l = hyp(dx, dy) || 1;
         const st = ai.world.map.nearestPassable(camp.x + (dx / l) * 8.5, camp.y + (dy / l) * 8.5, 6, false);
         const sx = st ? st.tx + 0.5 : camp.x;
         const sy = st ? st.ty + 0.5 : camp.y;
         command(ai, all, 'attackMove', sx, sy);
         let near = 0;
-        for (const u of fighters) if (Math.hypot(u.x - sx, u.y - sy) < 6) near++;
+        for (const u of fighters) if (hyp(u.x - sx, u.y - sy) < 6) near++;
         if (near >= fighters.length * 0.75 || t - mil.since > 25 || campEngaged(camp)) mil.phase = 'fight';
         break;
       }
@@ -670,7 +671,7 @@ function manageMilitia(ai, s, armyForce, c) {
   const pool = [];
   for (const u of s.workers) {
     if (mil.has(u.id)) continue;
-    const d = Math.hypot(u.x - th.x, u.y - th.y);
+    const d = hyp(u.x - th.x, u.y - th.y);
     if (d <= 14) pool.push({ u, d });
   }
   pool.sort((a, b) => a.d - b.d || a.u.id - b.u.id);

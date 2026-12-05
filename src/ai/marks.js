@@ -6,6 +6,7 @@
 import { teamOrderFor } from '../sim/team-orders.js';
 import { localForces, centroid, command } from './military.js';
 import { fightRatio } from './unit-info.js';
+import { hyp } from '../sim/common.js';
 
 /** Share of the army (by population) sent to each kind of mark; the rest guards home. */
 export const MARK_SHARE = { attack: 0.7, defend: 0.8, help: 0.85 };
@@ -15,7 +16,7 @@ const SIEGE_RANGE = 14; // tiles: enemy buildings this close to an Attack mark a
 const FIGHT_RANGE = 12; // tiles: enemy units this close to a Defend / Help mark are fought
 
 function dist(a, b) {
-  return Math.hypot(a.x - b.x, a.y - b.y);
+  return hyp(a.x - b.x, a.y - b.y);
 }
 
 /** The teammate's order this AI answers now, or null (an Attack mark waits out a Decade of Peace). */
@@ -71,7 +72,7 @@ function enemyBuildingNear(s, x, y, r) {
     if (e.defeated) continue;
     for (const b of e.buildings) {
       if (b.dead) continue;
-      const d = Math.hypot(b.x - x, b.y - y);
+      const d = hyp(b.x - x, b.y - y);
       if (d < bestD) {
         bestD = d;
         best = b;
@@ -84,7 +85,7 @@ function enemyBuildingNear(s, x, y, r) {
 /** Where the enemy units within r of a point stand (their median), or null (none in a Decade of Peace: s.enemyUnits are not a threat then). */
 function enemiesNear(s, x, y, r) {
   if (s.peace) return null;
-  const found = s.enemyUnits.filter((u) => !u.dead && Math.hypot(u.x - x, u.y - y) <= r);
+  const found = s.enemyUnits.filter((u) => !u.dead && hyp(u.x - x, u.y - y) <= r);
   return found.length ? centroid(found) : null;
 }
 

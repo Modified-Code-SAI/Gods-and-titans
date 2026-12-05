@@ -1,7 +1,7 @@
 // Grid pathfinding: A* with a binary heap, octile heuristic, no diagonal corner
 // cutting and a node cap with closest-reachable fallback; line-of-sight path
 // smoothing; and a per-tick budgeted request queue shared by all units.
-import { distPointRect } from './common.js';
+import { distPointRect, hyp } from './common.js';
 
 const SQRT2 = Math.SQRT2;
 const DXS = [1, -1, 0, 0, 1, 1, -1, -1];
@@ -56,7 +56,7 @@ export function segmentClear(grid, w, h, x0, y0, x1, y1, r) {
   if (r <= 0.01) return true;
   const dx = x1 - x0;
   const dy = y1 - y0;
-  const len = Math.hypot(dx, dy);
+  const len = hyp(dx, dy);
   if (len < 1e-6) return true;
   const k = (0.9 * r) / len;
   const nx = -dy * k;
@@ -402,7 +402,7 @@ export class PathService {
         const cy = Math.max(g.y0, Math.min(g.y1 + 1, py));
         const dx = px - cx;
         const dy = py - cy;
-        const d = Math.hypot(dx, dy);
+        const d = hyp(dx, dy);
         if (res.reached && d > 0.01) {
           const want = Math.min(d, u.radius + 0.1);
           const nx = cx + (dx / d) * want;

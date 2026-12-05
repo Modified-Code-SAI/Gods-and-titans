@@ -67,12 +67,17 @@ function healSpot(ai, s, pw, k) {
   return best;
 }
 
+const STRIKE_OPTS_BUILDINGS = { noMines: true };
+const STRIKE_OPTS_UNITS = { unitsOnly: true };
+const isOwnedTarget = (o) => o.kind !== 'mine' && o.owner >= 0;
+
 function strikeSpot(ai, s, pw, need) {
   const world = ai.world;
   if (world.peace || !s.enemyUnits.length) return null;
   const r = powerRadius(pw);
   const me = ai.me;
   const units = s.enemyUnits;
+  const queryOpts = pw.tier >= 3 ? STRIKE_OPTS_BUILDINGS : STRIKE_OPTS_UNITS;
   // A spread of candidate centres: the enemy units themselves, a stride through the list when it is long.
   const stride = Math.max(1, Math.ceil(units.length / MAX_CANDIDATES));
   let best = null;
@@ -81,9 +86,9 @@ function strikeSpot(ai, s, pw, need) {
     const c = units[i];
     if (c.dead) continue;
     let score = 0;
-    for (const e of world.queryRadius(c.x, c.y, r, (o) => o.kind !== 'mine' && o.owner >= 0)) {
+    for (const e of world.queryRadius(c.x, c.y, r, isOwnedTarget, queryOpts)) {
       // (Powers never hurt the caster's side, so only what the enemy has there counts.)
-      if (world.canHarm(me, e.owner)) score += e.kind === 'building' ? (pw.tier >= 3 ? e.hp * BUILDING_WORTH : 0) : e.hp;
+      if (world.canHarm(me, e.owner)) score += e.kind === 'building' ? e.hp * BUILDING_WORTH : e.hp;
     }
     if (score > bestScore && !powerRefusal(world, me, pw.id, c.x, c.y)) {
       bestScore = score;

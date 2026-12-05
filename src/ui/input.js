@@ -13,7 +13,7 @@ import { MARKS, DEFAULT_MARK } from '../data/marks.js';
 import { getSettings } from '../settings.js';
 import { sfx } from '../audio/sfx.js';
 import { unitBark, BarkGate } from '../audio/sfx-voices.js';
-import { checkPlacement, checkWallLine, footprintAt, peaceAnchors, snapHouseToManor } from '../game/placement.js';
+import { checkPlacement, checkWallLine, footprintAt, manorOriginAt, peaceAnchors, snapHouseToManor } from '../game/placement.js';
 import { TouchInput } from './touch-input.js';
 import { GamepadInput } from './gamepad-input.js';
 import { HoverTag, hoverTagInfo, relicTagInfo, siteTagInfo, HOVER_TAG_DELAY } from './hover-tag.js';
@@ -1839,18 +1839,22 @@ export class InputController {
             let px = tx;
             let py = ty;
             let note = '';
+            let manorOrigin = null;
             if (this.mode.building === 'house') {
               const snap = snapHouseToManor(this.vs, this.vs.myIndex, tx, ty, planned);
               px = snap.tx;
               py = snap.ty;
-              if (snap.completesManor) note = 'Completes a 2×2 Manor!';
-              else if (snap.snapped) note = 'Aligned for a 2×2 Manor';
+              if (snap.completesManor) {
+                manorOrigin = manorOriginAt(this.vs, this.vs.myIndex, px, py, planned);
+                note = 'Completes a 2×2 Manor!';
+              } else if (snap.snapped) note = 'Aligned for a 2×2 Manor';
             }
             const chk = checkPlacement(this.vs, this.vs.myIndex, this.mode.building, px, py, planned);
-            const sig = `${this.mode.building}|${px}|${py}|${chk.tiles.map((t) => (t ? 1 : 0)).join('')}`;
+            const mSig = manorOrigin ? `${manorOrigin.tx},${manorOrigin.ty}` : '';
+            const sig = `${this.mode.building}|${px}|${py}|${mSig}|${chk.tiles.map((t) => (t ? 1 : 0)).join('')}`;
             if (sig !== this.placeSig || now - this.placeAt > 400) {
               this.placeSig = sig;
-              r.showPlacement(this.mode.building, px, py, chk.valid, chk.tiles);
+              r.showPlacement(this.mode.building, px, py, chk.valid, chk.tiles, manorOrigin);
             }
             this.placeTip(chk, note);
           }

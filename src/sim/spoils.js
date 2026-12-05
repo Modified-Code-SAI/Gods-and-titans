@@ -11,9 +11,6 @@ export const SHRINE_FAITH_BUILDINGS = 4;
 /** Maximum faith per second earned from the Karma worker blessing. */
 export const KARMA_MAX_RATE = 1.2;
 
-/** Worshipper states that count as work for karma (a repairing worshipper is in 'build'). */
-const WORKING = new Set(['gather', 'return', 'build']);
-
 const r2 = (v) => Math.round(v * 100) / 100;
 
 /**
@@ -45,22 +42,39 @@ export function awardSpoils(world, dead, killer) {
   }
 }
 
+let karmaWorkers = new Int32Array(8);
+
 /** Add this tick's karma and shrine-trickle faith to each player's faith and faith rate. */
 export function accrueBlessedFaith(world) {
   const players = world.players;
-  let workers = null;
-  if (players.some((p) => p.mods.perks.karma > 0)) {
-    workers = new Array(players.length).fill(0);
-    for (const u of world.unitList) {
-      if (!u.dead && u.owner >= 0 && u.def.class === 'worker' && WORKING.has(u.state)) workers[u.owner]++;
+  const pn = players.length;
+  let anyKarma = false;
+  for (let i = 0; i < pn; i++) {
+    if (players[i].mods.perks.karma > 0) {
+      anyKarma = true;
+      break;
     }
   }
-  for (const p of players) {
+  if (anyKarma) {
+    if (karmaWorkers.length < pn) karmaWorkers = new Int32Array(pn);
+    karmaWorkers.fill(0, 0, pn);
+    const units = world.unitList;
+    for (let i = 0; i < units.length; i++) {
+      const u = units[i];
+      if (u.dead || u.owner < 0 || u.def.class !== 'worker') continue;
+      const st = u.state;
+      if (st === 'gather' || st === 'return' || st === 'build') karmaWorkers[u.owner]++;
+    }
+  }
+  const bl = world.buildingList;
+  for (let i = 0; i < pn; i++) {
+    const p = players[i];
     const { karma, shrineFaith } = p.mods.perks;
-    let rate = karma > 0 ? Math.min(KARMA_MAX_RATE, karma * workers[p.index]) : 0;
+    let rate = karma > 0 ? Math.min(KARMA_MAX_RATE, karma * karmaWorkers[p.index]) : 0;
     if (shrineFaith > 0) {
       let n = 0;
-      for (const b of world.buildingList) {
+      for (let j = 0; j < bl.length; j++) {
+        const b = bl[j];
         if (!b.dead && b.owner === p.index && b.constructed && b.def.prayerSlots > 0 && ++n >= SHRINE_FAITH_BUILDINGS) break;
       }
       rate += shrineFaith * n;

@@ -404,7 +404,7 @@ export function onUnitAttacked(world, t, src) {
   }
   if (t.owner < 0 || world.time - (t.lastHelpT ?? -99) < 1.5) return;
   t.lastHelpT = world.time;
-  for (const o of world.queryRadius(t.x, t.y, 7, (e) => e.kind === 'unit' && e.owner === t.owner && e !== t)) {
+  for (const o of world.queryRadius(t.x, t.y, 7, (e) => e.kind === 'unit' && e.owner === t.owner && e !== t, { unitsOnly: true })) {
     if (o.order || o.forced || o.def.class === 'worker' || !canTarget(world, o, src)) continue;
     o.order = { type: 'attack', target: src.id, auto: true, ox: o.x, oy: o.y };
     o.mv = null;

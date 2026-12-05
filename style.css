@@ -450,8 +450,8 @@ kbd {
 .mw-main-nav.is-newcomer > .mw-btn--primary { grid-column: auto; }
 /* Rejoin Online Game (a dropped online game, DESIGN 7) leads on a row of its own */
 .mw-main-nav > .mw-rejoin-btn { grid-column: 1 / -1; }
-/* without Quick Match the Daily Challenge takes its row, so the pairs stay even */
-.mw-main-nav:not(.has-quick) > .mw-daily-btn { grid-column: 1 / -1; }
+/* without Quick Match (and when returning, where Play vs AI leads) Daily Challenge takes its row so pairs stay even */
+.mw-main-nav:not(.has-quick):not(.is-newcomer) > .mw-daily-btn { grid-column: 1 / -1; }
 .mw-btn--menu {
   flex-direction: column;
   gap: 0.2em;
@@ -498,8 +498,8 @@ kbd {
 .mw-orn.is-r { right: 1.2em; }
 .mw-btn--menu:hover:not(:disabled) .mw-orn, .mw-btn--menu:focus-visible .mw-orn { opacity: 0.9; transform: translateY(-50%) scale(1); }
 .mw-btn--menu.mw-btn--primary .mw-orn { color: #6b4210; }
-.mw-nav-row { display: grid; grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr); gap: 0.75em; margin-top: 0.15em; }
-.mw-nav-row .mw-btn { padding: 0.6em 0.8em; font-size: max(0.85em, var(--mw-min-text)); }
+.mw-nav-row { display: flex; flex-wrap: nowrap; gap: 0.55em; margin-top: 0.15em; }
+.mw-nav-row .mw-btn { flex: 1 1 auto; padding: 0.58em 0.72em; font-size: max(0.8em, var(--mw-min-text)); letter-spacing: 0.1em; white-space: nowrap; }
 .mw-title-foot {
   grid-row: 4;
   display: flex;
@@ -1419,7 +1419,7 @@ kbd {
   .mw-slot > :nth-child(6) { display: none; }
   .mw-title-foot { justify-content: center; text-align: center; }
   .mw-main-nav { display: flex; flex-direction: column; align-items: stretch; width: min(25em, 92vw); }
-  .mw-nav-row { grid-auto-flow: row; grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .mw-nav-row { display: grid; grid-auto-flow: row; grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .mw-lobby-head { grid-template-columns: auto 1fr; }
   .mw-lobby-head .mw-head-spacer { display: none; }
   /* a long screen title ("Chapter I: The Long Winter", "Career of …") sits beside Back instead of under it */
@@ -1427,16 +1427,17 @@ kbd {
   .mw-panel-head .mw-head-spacer { display: none; }
   .mw-panel-head .mw-h2 { font-size: 1.25em; letter-spacing: 0.08em; text-align: right; overflow-wrap: anywhere; }
 }
-/* standard laptops (1600×900, 1440×900, 1366×768, 1280×720): tighter lobby spacing so Landscape & Game Mode stay above the dock */
+/* standard laptops (1600×900, 1440×900, 1366×768, 1280×720): tighter lobby spacing so Landscape, Game Mode & map preview stay above the dock */
 @media (max-height: 940px) {
-  .mw-lobby { padding: 0.9em 2em 0.6em; gap: 0.75em 1.25em; }
-  .mw-lobby-main, .mw-lobby-side { gap: 0.75em; }
-  .mw-lobby .mw-panel { padding: 0.85em 1.15em; }
-  .mw-slots { gap: 0.35em; }
-  .mw-slot { min-height: 3.1em; padding: 0.3em 0.75em; }
-  .mw-lobby-options { gap: 0.7em 1.6em; }
-  .mw-lobby-dock { padding-bottom: 0.85em; }
-  .mw-lobby-foot { padding: 0.6em 1.2em; }
+  .mw-lobby { padding: 0.6em 2em 0.45em; gap: 0.55em 1.2em; }
+  .mw-lobby-main, .mw-lobby-side { gap: 0.55em; }
+  .mw-lobby .mw-panel { padding: 0.68em 1.05em; }
+  .mw-slot-head { padding: 0 0.75em 0.3em; }
+  .mw-slots { gap: 0.28em; }
+  .mw-slot { min-height: 2.7em; padding: 0.24em 0.7em; }
+  .mw-lobby-options { gap: 0.55em 1.5em; }
+  .mw-lobby-dock { padding-bottom: 0.65em; }
+  .mw-lobby-foot { padding: 0.52em 1.15em; }
 }
 @media (max-height: 820px) {
   .mw-title-screen { padding: 1.2em 1.5em 0.9em; }

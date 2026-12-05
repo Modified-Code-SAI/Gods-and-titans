@@ -63,6 +63,9 @@ test('handoff: the state travels compressed and comes back the same; plans and b
   assert.equal(await decodeState(gz), text);
   assert.equal(await decodeState(await encodeState(text, { compress: false })), text);
   await assert.rejects(decodeState({ enc: 'zip', data: '' }));
+  // Bounded decompression: small compressed payloads expanding past the byte cap are rejected.
+  await assert.rejects(decodeState(gz, { maxBytes: 512 }), /size limit|no game state/);
+  await assert.rejects(decodeState({ enc: 'json', data: 'x'.repeat(600) }, { maxBytes: 512 }), /no game state/);
 
   const setup = setupWith(['human', 'human', 'hard']);
   const code = makeRoomCode();

@@ -4,26 +4,21 @@
 // drops the oldest. Every call is async and never throws: storage that is off (a private window, a
 // blocked site) just keeps nothing. Tests swap in a memory backend (setReplayBackend).
 import { replayMeta, sanitizeReplay } from './replay.js';
+import { canGzip, gzipBytes, gunzipBytes } from '../gzip.js';
 
 export const MAX_REPLAYS = 12;
+const MAX_REPLAY_BYTES = 32 << 20;
 const DB_NAME = 'mythicwar-replays';
 const DB_VERSION = 1;
 
 // --------------------------------------------------------------- compression
-
-async function pipe(bytes, Stream, mode) {
-  const stream = new Blob([bytes]).stream().pipeThrough(new Stream(mode));
-  return new Uint8Array(await new Response(stream).arrayBuffer());
-}
-
-const canGzip = () => typeof CompressionStream === 'function' && typeof DecompressionStream === 'function' && typeof Blob === 'function' && typeof Response === 'function';
 
 /** JSON text as gzip bytes, or the text itself where the browser cannot compress. */
 export async function packReplay(rec) {
   const json = JSON.stringify(rec);
   if (!canGzip()) return json;
   try {
-    return await pipe(new TextEncoder().encode(json), CompressionStream, 'gzip');
+    return await gzipBytes(new TextEncoder().encode(json));
   } catch {
     return json;
   }
@@ -33,11 +28,14 @@ export async function packReplay(rec) {
 export async function unpackReplay(data) {
   try {
     let text;
-    if (typeof data === 'string') text = data;
-    else {
+    if (typeof data === 'string') {
+      if (data.length > MAX_REPLAY_BYTES) return null;
+      text = data;
+    } else {
       const bytes = data instanceof Uint8Array ? data : new Uint8Array(data);
+      if (bytes.byteLength > MAX_REPLAY_BYTES) return null;
       const gz = bytes.length > 2 && bytes[0] === 0x1f && bytes[1] === 0x8b;
-      text = gz ? new TextDecoder().decode(await pipe(bytes, DecompressionStream, 'gzip')) : new TextDecoder().decode(bytes);
+      text = gz ? new TextDecoder().decode(await gunzipBytes(bytes, MAX_REPLAY_BYTES)) : new TextDecoder().decode(bytes);
     }
     return sanitizeReplay(JSON.parse(text));
   } catch {

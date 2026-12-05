@@ -7,6 +7,7 @@ import { haveOf, doneOf } from './scan.js';
 import { findSpot, houseBlockSpot } from './placement.js';
 import { onLongHaul } from './economy.js';
 import { relicOf } from '../sim/relics.js';
+import { hyp } from '../sim/common.js';
 
 const HAUL_BUILD = 20; // tiles: how much farther a builder may be than a worker on a long haul (pickBuilder)
 
@@ -24,7 +25,7 @@ export function pickBuilder(ai, s, x, y, exclude) {
     const j = s.job.get(u.id);
     // A relic carrier is never taken (runRelics sends it back to its Temple, and the two orders swapped every think).
     if (j === 'build' || j === 'fight' || j === 'relic' || relicOf(ai.world, u)) continue;
-    let d = Math.hypot(u.x - x, u.y - y);
+    let d = hyp(u.x - x, u.y - y);
     if (j === 'pray') d += 25;
     if (j === 'idle') d -= 4;
     if (u.carry && u.carryAmount > 0) d += 3;
@@ -93,7 +94,7 @@ function townCenterSpot(ai, s) {
   const world = ai.world;
   const anchor = ai.homeAnchor || ai.home();
   const mines = world.mineList.filter((m) => !m.dead && m.amount > 500 && !ai.mineThreatened(m, s));
-  mines.sort((a, b) => Math.hypot(a.x - anchor.x, a.y - anchor.y) - Math.hypot(b.x - anchor.x, b.y - anchor.y));
+  mines.sort((a, b) => hyp(a.x - anchor.x, a.y - anchor.y) - hyp(b.x - anchor.x, b.y - anchor.y));
   for (const m of mines.slice(0, 3)) {
     const spot = findSpot(world, ai, 'town_center', m.x, m.y, { minR: 5.5, maxR: 10, ideal: 6.5, avoidReserved: false });
     if (spot) return spot;
@@ -121,7 +122,7 @@ function expansionSpot(ai) {
   if (!m || m.dead) return null;
   const home = ai.home() || m;
   const dir = sub(home, m);
-  const l = Math.hypot(dir.x, dir.y) || 1;
+  const l = hyp(dir.x, dir.y) || 1;
   return findSpot(ai.world, ai, 'storehouse', m.x, m.y, { minR: 2.8, maxR: 7, ideal: 3.4, dir: { x: dir.x / l, y: dir.y / l }, dirWeight: 2, avoidReserved: false });
 }
 
@@ -138,7 +139,7 @@ function towerSpot(ai) {
 function towersNear(s, x, y) {
   let n = 0;
   for (const list of [s.buildings, s.allyBuildings || []]) {
-    for (const b of list) if (!b.dead && b.type === 'tower' && Math.hypot(b.x - x, b.y - y) < 8) n++;
+    for (const b of list) if (!b.dead && b.type === 'tower' && hyp(b.x - x, b.y - y) < 8) n++;
   }
   return n;
 }
@@ -229,7 +230,7 @@ export function planBuildings(ai, s, wants) {
 
   // Expansion drop-off once its guards are dead.
   const ex = ai.expansion;
-  if (ex && ex.ready && !ex.built && !s.pending.some((q) => q.b === 'storehouse') && !s.sites.some((b) => b.type === 'storehouse' && Math.hypot(b.x - ex.mine.x, b.y - ex.mine.y) < 9)) {
+  if (ex && ex.ready && !ex.built && !s.pending.some((q) => q.b === 'storehouse') && !s.sites.some((b) => b.type === 'storehouse' && hyp(b.x - ex.mine.x, b.y - ex.mine.y) < 9)) {
     add(78, 'storehouse', () => expansionSpot(ai));
   }
 

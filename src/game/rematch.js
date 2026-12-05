@@ -6,19 +6,12 @@
 
 import { SURVIVAL_NAME } from '../config.js';
 import { landscapeInfo } from '../data/landscapes.js';
+import { safeStorage as storage } from '../storage.js';
 
 /** The lobby's name for a computer player of a level, as src/net/lobby.js aiName gives it. */
 const defaultAiName = (d) => `AI (${d[0].toUpperCase()}${d.slice(1)})`;
 
 export const LAST_SKIRMISH_KEY = 'mythicwar-last-skirmish';
-
-function storage() {
-  try {
-    return typeof localStorage !== 'undefined' ? localStorage : null;
-  } catch {
-    return null; // storage blocked
-  }
-}
 
 /** True for a match hosted here with no other people in it: only AI players besides me. */
 export function isSoloLaunch(launch) {

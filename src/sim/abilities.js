@@ -599,13 +599,13 @@ export function updateFields(world) {
         f.acc -= FIELD_TICK;
         const owner = f.owner;
         if (f.dps > 0 || f.slowPct > 0) {
-          for (const e of world.queryRadius(f.x, f.y, f.r, (o) => o.kind !== 'mine' && world.canHarm(owner, o.owner))) {
+          for (const e of world.queryRadius(f.x, f.y, f.r, (o) => o.kind !== 'mine' && world.canHarm(owner, o.owner), { noMines: true })) {
             if (f.dps > 0) dealDamage(world, e, f.dps * FIELD_TICK, f.src, { spell: true });
             if (f.slowPct > 0 && e.kind === 'unit' && !e.dead) addStatus(e, { type: 'slow', key: `field${f.id}`, pct: f.slowPct, rem: FIELD_TICK + 0.15 });
           }
         }
         if (f.hps > 0) {
-          for (const e of world.queryRadius(f.x, f.y, f.r, (o) => o.kind === 'unit' && !world.areEnemies(owner, o.owner))) heal(e, f.hps * FIELD_TICK);
+          for (const e of world.queryRadius(f.x, f.y, f.r, (o) => o.kind === 'unit' && !world.areEnemies(owner, o.owner), { unitsOnly: true })) heal(e, f.hps * FIELD_TICK);
         }
       }
       fields[w++] = f;
@@ -638,11 +638,15 @@ function useOf(ab) {
 
 function nearestEnemyUnit(world, u, range) {
   let best = null;
-  let bestD = Infinity;
-  for (const e of world.queryRadius(u.x, u.y, range, (o) => o.kind === 'unit' && world.canHarm(u.owner, o.owner))) {
-    const d = hyp(e.x - u.x, e.y - u.y);
-    if (d < bestD) {
-      bestD = d;
+  let bestD2 = Infinity;
+  const ux = u.x;
+  const uy = u.y;
+  for (const e of world.queryRadius(ux, uy, range, (o) => o.kind === 'unit' && world.canHarm(u.owner, o.owner), { unitsOnly: true })) {
+    const dx = e.x - ux;
+    const dy = e.y - uy;
+    const d2 = dx * dx + dy * dy;
+    if (d2 < bestD2) {
+      bestD2 = d2;
       best = e;
     }
   }
@@ -655,7 +659,7 @@ export function pickAutocastTarget(world, u, ab) {
   const range = ab.target === 'none' ? Math.max(1.5, abilityRadius(ab)) : ab.range;
   if (use === 'heal') {
     const amt = Math.max(10, ...ab.effects.filter((e) => e.type === 'heal').map((e) => e.amount || 0));
-    const hurt = world.queryRadius(u.x, u.y, range, (o) => o.kind === 'unit' && !world.areEnemies(u.owner, o.owner) && o.maxHp - o.hp >= Math.min(amt * 0.6, o.maxHp * 0.25));
+    const hurt = world.queryRadius(u.x, u.y, range, (o) => o.kind === 'unit' && !world.areEnemies(u.owner, o.owner) && o.maxHp - o.hp >= Math.min(amt * 0.6, o.maxHp * 0.25), { unitsOnly: true });
     if (hurt.length === 0) return null;
     if (ab.target === 'none') return { x: u.x, y: u.y, target: null };
     if (ab.target === 'point') {

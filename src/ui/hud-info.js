@@ -238,7 +238,10 @@ export class InfoView {
     // until the first one lands, and stays for anything else
     const pcanvas = e.k === 'u' || e.k === 'b' ? el('canvas', 'hi-portrait-3d') : null;
     portrait.append(...(pcanvas ? [pcanvas] : []), picon, lvl);
-    const hpBar = el('div', 'hi-bar is-hp', el('i', 'hi-bar-fill'), el('i', 'hi-bar-shield'));
+    const hpGhost = el('i', 'hi-bar-ghost');
+    const hpFill = el('i', 'hi-bar-fill');
+    const shFill = el('i', 'hi-bar-shield');
+    const hpBar = el('div', 'hi-bar is-hp', hpGhost, hpFill, shFill);
     const hpText = el('div', 'hi-hp-text');
     const left = el('div', 'hi-left', portrait, hpBar, hpText);
 
@@ -250,7 +253,7 @@ export class InfoView {
     const wrap = el('div', 'hi-single', left, right);
     this.root.appendChild(wrap);
 
-    const s = { e, def, nameEl: name, portrait, pcanvas, lvl, hpBar, hpFill: hpBar.children[0], shFill: hpBar.children[1], hpText, sub, stats, extra, parts: {} };
+    const s = { e, def, nameEl: name, portrait, pcanvas, lvl, hpBar, hpGhost, hpFill, shFill, hpText, sub, stats, extra, parts: {}, prevHpF: null };
     this.single = s;
 
     // Subtitle.
@@ -426,8 +429,15 @@ export class InfoView {
     // hp
     if (e.k !== 'm') {
       const f = e.mhp > 0 ? e.hp / e.mhp : 0;
-      setStyle(s.hpFill, 'width', pct(f));
+      const w = pct(f);
+      setStyle(s.hpFill, 'width', w);
       setStyle(s.hpFill, 'background', hpColor(f));
+      if (s.hpGhost) {
+        // Snap immediately on first render or heal; smoothly trail downward on damage via CSS transition
+        setClass(s.hpGhost, 'is-instant', s.prevHpF === null || f >= s.prevHpF);
+        setStyle(s.hpGhost, 'width', w);
+      }
+      s.prevHpF = f;
       const sh = e.sh > 0 && e.mhp > 0 ? Math.min(1, e.sh / e.mhp) : 0;
       setStyle(s.shFill, 'width', pct(sh));
       setText(s.hpText, `${fmt(e.hp)} / ${fmt(e.mhp)}${e.sh > 0 ? ` +${fmt(e.sh)}` : ''}`);
@@ -559,6 +569,8 @@ export class InfoView {
       const rankBadge = !e.lv && e.k === 'u' && canRank(UNITS[e.t]) ? el('span', 'hi-cell-lv is-rank') : null;
       if (e.lv) c.appendChild(el('span', 'hi-cell-lv', String(e.lv)));
       else if (rankBadge) c.appendChild(rankBadge);
+      const udef = e.k === 'u' ? UNITS[e.t] : null;
+      if (udef && (udef.class === 'god' || udef.class === 'titan')) c.classList.add('is-hero');
       if (active && e.t === active.type) c.classList.add('is-active');
       c.addEventListener('click', (ev) => {
         if (ev.shiftKey) this.o.onRemove(e.id);

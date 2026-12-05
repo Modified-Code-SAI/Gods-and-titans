@@ -8,9 +8,11 @@ import { applyEffect } from './abilities.js';
 import { round2 } from './common.js';
 import { peaceClock } from './peace.js';
 import { tileInSight } from './visibility.js';
+import { buildingsNear } from './building-grid.js';
 
 const DEFAULT_SIGHT = 6; // as ViewState.sightOf
 const SIGHT_SEARCH = 24; // farther than any unit or building sees
+const sightBuildings = [];
 
 /** A player's god power state at the start of a game. */
 export function newPowerState() {
@@ -39,11 +41,45 @@ export function teamSees(world, owner, x, y) {
   const ty = Math.floor(y);
   const team = world.teamOf(owner);
   for (const v of world.reveals) if (v.team === team && tileInSight(v.x, v.y, v.r, tx, ty)) return true;
-  const near = world.queryRadius(x, y, SIGHT_SEARCH, (e) => e.kind !== 'mine' && e.owner >= 0 && !world.areEnemies(owner, e.owner));
-  for (const e of near) {
-    const sight = e.def && typeof e.def.sight === 'number' ? e.def.sight : DEFAULT_SIGHT;
-    if (tileInSight(e.x, e.y, sight, tx, ty)) return true;
+  const hash = world.hash;
+  const cs = hash.cell;
+  const qr = SIGHT_SEARCH + world.maxRadius;
+  let cx0 = Math.floor((x - qr) / cs);
+  let cy0 = Math.floor((y - qr) / cs);
+  let cx1 = Math.floor((x + qr) / cs);
+  let cy1 = Math.floor((y + qr) / cs);
+  if (cx0 < 0) cx0 = 0;
+  if (cy0 < 0) cy0 = 0;
+  if (cx1 >= hash.cols) cx1 = hash.cols - 1;
+  if (cy1 >= hash.rows) cy1 = hash.rows - 1;
+  const start = hash.start;
+  const items = hash.items;
+  const cols = hash.cols;
+  for (let cy = cy0; cy <= cy1; cy++) {
+    const row = cy * cols;
+    for (let cx = cx0; cx <= cx1; cx++) {
+      const c = row + cx;
+      for (let i = start[c], e = start[c + 1]; i < e; i++) {
+        const u = items[i];
+        if (u.dead || u.owner < 0 || world.areEnemies(owner, u.owner)) continue;
+        const sight = u.def && typeof u.def.sight === 'number' ? u.def.sight : DEFAULT_SIGHT;
+        if (tileInSight(u.x, u.y, sight, tx, ty)) return true;
+      }
+    }
   }
+  const near = sightBuildings;
+  near.length = 0;
+  buildingsNear(world, x, y, SIGHT_SEARCH, near);
+  for (let i = 0; i < near.length; i++) {
+    const b = near[i];
+    if (b.dead || b.owner < 0 || world.areEnemies(owner, b.owner)) continue;
+    const sight = b.def && typeof b.def.sight === 'number' ? b.def.sight : DEFAULT_SIGHT;
+    if (tileInSight(b.x, b.y, sight, tx, ty)) {
+      near.length = 0;
+      return true;
+    }
+  }
+  near.length = 0;
   return false;
 }
 

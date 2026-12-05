@@ -2,6 +2,7 @@
 // sim/cast-choice.js, with the AI profile's pickiness), wounded gods retreat
 // to the temple, and ranged units focus fire.
 import { chooseCast, gatherNear } from '../sim/cast-choice.js';
+import { hyp } from '../sim/common.js';
 
 const FOCUS_PER_THINK = 20; // units examined for re-targeting per think at most
 
@@ -51,7 +52,7 @@ export function runMicro(ai, s) {
     const frac = g.hp / g.maxHp;
     const retreating = ai.godRetreat.has(g.id);
     if (!retreating) {
-      if (frac < prof.godRetreat && rp && Math.hypot(g.x - rp.x, g.y - rp.y) > 6) {
+      if (frac < prof.godRetreat && rp && hyp(g.x - rp.x, g.y - rp.y) > 6) {
         const near = gatherNear(ai.world, g, 10);
         if (near.enemies.some((e) => e.def.attack && e.owner !== -2)) {
           ai.godRetreat.add(g.id);
@@ -63,11 +64,11 @@ export function runMicro(ai, s) {
       }
     } else {
       const homeFight = ai.mil.mode === 'defend' && !ai.mil.ally;
-      if (frac >= prof.godRejoin || (homeFight && frac > 0.4) || (rp && Math.hypot(g.x - rp.x, g.y - rp.y) < 5 && frac > prof.godRejoin - 0.2 && !ai.threat)) {
+      if (frac >= prof.godRejoin || (homeFight && frac > 0.4) || (rp && hyp(g.x - rp.x, g.y - rp.y) < 5 && frac > prof.godRejoin - 0.2 && !ai.threat)) {
         ai.godRetreat.delete(g.id);
         ai.cmdMemo.delete(g.id);
       } else {
-        if (rp && (!g.order || g.order.type !== 'move') && Math.hypot(g.x - rp.x, g.y - rp.y) > 4) {
+        if (rp && (!g.order || g.order.type !== 'move') && hyp(g.x - rp.x, g.y - rp.y) > 4) {
           ai.issue({ type: 'move', units: [g.id], x: rp.x, y: rp.y });
         }
         tryCast(ai, g);
@@ -91,7 +92,7 @@ const PULL_MAX = 15; // most seconds a soldier stays back
 function behind(ai, healer, from) {
   const dx = healer.x - from.x;
   const dy = healer.y - from.y;
-  const l = Math.hypot(dx, dy) || 1;
+  const l = hyp(dx, dy) || 1;
   const map = ai.world.map;
   const x = Math.max(0.5, Math.min(map.width - 0.5, healer.x + (dx / l) * 2));
   const y = Math.max(0.5, Math.min(map.height - 0.5, healer.y + (dy / l) * 2));
@@ -117,7 +118,7 @@ function pullWounded(ai, s) {
     }
     // Stand just behind the Priest, on the side away from the enemy; a soldier that turned to fight again is called back.
     const spot = behind(ai, healer, w.from);
-    const far = Math.hypot(u.x - spot.x, u.y - spot.y) > 1.5;
+    const far = hyp(u.x - spot.x, u.y - spot.y) > 1.5;
     const fighting = u.order && (u.order.type === 'attack' || u.order.type === 'attackMove');
     if (far || fighting) ai.issue({ type: 'move', units: [u.id], x: spot.x, y: spot.y });
   }
@@ -134,7 +135,7 @@ function pullWounded(ai, s) {
     let healer = null;
     let hd = 14;
     for (const p of priests) {
-      const d = Math.hypot(p.x - u.x, p.y - u.y);
+      const d = hyp(p.x - u.x, p.y - u.y);
       if (d < hd && p.hp > p.maxHp * 0.4) {
         hd = d;
         healer = p;
@@ -188,7 +189,7 @@ function focusFire(ai, s) {
     const cur = world.entities.get(u.target);
     if (!cur || cur.kind !== 'unit') continue;
     looked++;
-    const reach = (e) => Math.hypot(e.x - u.x, e.y - u.y) - e.radius - u.radius <= atk.range + (melee ? 0.25 : 0);
+    const reach = (e) => hyp(e.x - u.x, e.y - u.y) - e.radius - u.radius <= atk.range + (melee ? 0.25 : 0);
     if (melee && reach(cur)) continue;
     tmp.length = 0;
     world.hash.query(u.x, u.y, atk.range + u.radius + 2, tmp);

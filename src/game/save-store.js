@@ -8,19 +8,15 @@
 //   await readSave(slot)             // the save object (save-game.js packMatch), or null
 //   await deleteSave(slot)
 
+import { safeStorage as storage } from '../storage.js';
+import { canGzip, gzipBytes, gunzipBytes } from '../gzip.js';
+
 export const SAVES_KEY = 'mythicwar-saves';
 export const AUTO_SLOT = 'auto';
 export const SLOTS = ['1', '2', '3'];
 const DB_NAME = 'mythicwar-saves';
 const STORE = 'saves';
-
-function storage() {
-  try {
-    return typeof localStorage !== 'undefined' ? localStorage : null;
-  } catch {
-    return null; // storage blocked
-  }
-}
+const MAX_SAVE_BYTES = 32 << 20;
 
 /** The slot index: { slot: info }. */
 function readIndex(store) {
@@ -101,18 +97,16 @@ export const idbBackend = {
 // ------------------------------------------------------------------ compression
 
 async function gzip(text) {
-  if (typeof CompressionStream !== 'function' || typeof Blob !== 'function' || typeof Response !== 'function') return null;
+  if (!canGzip()) return null;
   try {
-    const stream = new Blob([text]).stream().pipeThrough(new CompressionStream('gzip'));
-    return new Uint8Array(await new Response(stream).arrayBuffer());
+    return await gzipBytes(new TextEncoder().encode(text));
   } catch {
     return null;
   }
 }
 
 async function gunzip(bytes) {
-  const stream = new Blob([bytes]).stream().pipeThrough(new DecompressionStream('gzip'));
-  return new Response(stream).text();
+  return new TextDecoder().decode(await gunzipBytes(bytes, MAX_SAVE_BYTES));
 }
 
 // ------------------------------------------------------------------ slots

@@ -19,7 +19,7 @@ const _c = new THREE.Color();
 // ---------------------------------------------------------------------------
 
 const RING_VS = `
-attribute vec4 aRing; // alpha, thickness (world), pulse, shape (0 circle, 1 rounded square)
+attribute vec4 aRing; // alpha, thickness (world), pulse, shape (0 circle, 1 rounded square, -1 ornate hero circle)
 varying vec2 vUv;
 varying vec3 vCol;
 varying vec4 vRing;
@@ -48,10 +48,23 @@ void main() {
   float inner = smoothstep( 1.0 - t - aa, 1.0 - t, r );
   float ring = outer * inner;
   float glow = smoothstep( 1.0 - t * 4.5, 1.0 - t, r ) * outer * 0.22;
+  float heroAccent = 0.0;
+  if ( vRing.w < -0.5 ) {
+    // Gods & Titans: delicate inner halo + 4 slowly rotating cardinal diamond pips
+    float rIn = 1.0 - t * 2.15;
+    float innerRing = ( 1.0 - smoothstep( rIn - aa, rIn, r ) ) * smoothstep( rIn - t * 0.42 - aa, rIn - t * 0.42, r );
+    float ang = atan( vUv.y, vUv.x ) - uTime * 0.65;
+    float sec = abs( mod( ang + 0.785398, 1.570796 ) - 0.785398 ) * r;
+    float pipDist = abs( r - ( 1.0 - t * 1.1 ) ) + sec * 1.35;
+    float pips = 1.0 - smoothstep( t * 0.75, t * 0.75 + aa * 1.4, pipDist );
+    heroAccent = max( innerRing * 0.78, pips * 0.95 );
+    glow = max( glow, smoothstep( 1.0 - t * 5.8, 1.0 - t, r ) * outer * 0.30 );
+  }
   float pulse = 1.0 - vRing.z * ( 0.35 + 0.35 * sin( uTime * 6.0 ) );
-  float a = max( ring, glow ) * vRing.x * pulse;
+  float a = max( max( ring, heroAccent ), glow ) * vRing.x * pulse;
   if ( a < 0.004 ) discard;
-  vec3 c = mix( vCol * 0.8, vCol * 1.15 + 0.08, ring );
+  vec3 c = mix( vCol * 0.8, vCol * 1.15 + 0.08, max( ring, heroAccent ) );
+  if ( heroAccent > 0.1 ) c = mix( c, vec3( 1.0, 0.93, 0.72 ), heroAccent * 0.42 );
   gl_FragColor = vec4( c, a );
   #include <colorspace_fragment>
 }`;
@@ -104,7 +117,7 @@ export class RingLayer {
    * @param {number} alpha
    * @param {number} thickness world units
    * @param {number} pulse 0..1
-   * @param {number} shape 0 = circle, 1 = rounded square (a building's footprint; radius is half the side)
+   * @param {number} shape 0 = circle, 1 = rounded square (building footprint), -1 = ornate hero circle (God/Titan)
    */
   add(x, y, z, normal, radius, color, alpha, thickness, pulse = 0, shape = 0) {
     if (this.n >= this.max) return;
@@ -335,8 +348,10 @@ export class StarLayer {
 
 const BAR_VS = `
 attribute vec4 aBar; // fill fraction, shield fraction, style (0 health, 1 progress), alpha
+attribute vec2 aBarExtra; // trailing damage ghost fraction (0..1), tick segment count (0..16)
 varying vec2 vUv;
 varying vec4 vBar;
+varying vec2 vExtra;
 varying vec3 vCol;
 varying vec2 vSize;
 void main() {
@@ -346,6 +361,7 @@ void main() {
   gl_Position = projectionMatrix * c;
   vUv = uv;
   vBar = aBar;
+  vExtra = aBarExtra;
   vCol = instanceColor;
   vSize = size;
 }`;
@@ -353,31 +369,64 @@ void main() {
 const BAR_FS = `
 varying vec2 vUv;
 varying vec4 vBar;
+varying vec2 vExtra;
 varying vec3 vCol;
 varying vec2 vSize;
 void main() {
   vec2 p = vUv * vSize;
-  float b = min( 0.03, vSize.y * 0.24 );
+  float b = min( 0.038, vSize.y * 0.28 );
   vec3 col;
   if ( p.x < b || p.y < b || p.x > vSize.x - b || p.y > vSize.y - b ) {
-    col = vec3( 0.015, 0.012, 0.01 );
+    // subtle dark bronze top rim, deep obsidian border
+    float topRim = smoothstep( vSize.y - b * 1.4, vSize.y, p.y ) * 0.08;
+    col = vec3( 0.015 + topRim, 0.012 + topRim * 0.85, 0.01 + topRim * 0.45 );
   } else {
     float x = ( p.x - b ) / max( 1e-4, vSize.x - 2.0 * b );
     float y = ( p.y - b ) / max( 1e-4, vSize.y - 2.0 * b );
-    float shade = 0.72 + 0.42 * smoothstep( 0.0, 1.0, y ) - 0.18 * smoothstep( 0.55, 1.0, y );
-    if ( x <= vBar.x ) {
+    float shade = 0.72 + 0.44 * smoothstep( 0.0, 0.85, y ) - 0.18 * smoothstep( 0.58, 1.0, y );
+    float fillEnd = vBar.x;
+    float shieldEnd = vBar.x + vBar.y;
+    if ( x <= fillEnd ) {
       col = vCol * shade;
+      // subtle top specular gleam
+      col += vec3( 0.14 ) * smoothstep( 0.72, 0.96, y ) * ( 1.0 - smoothstep( 0.96, 1.0, y ) );
       // progress bars: a brighter leading edge
-      if ( vBar.z > 0.5 ) col += vCol * 0.5 * smoothstep( vBar.x - 0.06, vBar.x, x );
-    } else if ( x <= vBar.x + vBar.y ) {
-      col = vec3( 0.72, 0.86, 1.0 ) * shade;
+      if ( vBar.z > 0.5 ) col += vCol * 0.52 * smoothstep( fillEnd - 0.06, fillEnd, x );
+    } else if ( x <= shieldEnd ) {
+      col = vec3( 0.72, 0.88, 1.0 ) * shade;
+    } else if ( vBar.z < 0.5 && x <= vExtra.x ) {
+      // trailing damage-drain ghost bar: glowing warm alabaster/amber
+      float edge = smoothstep( fillEnd, max( fillEnd + 0.01, vExtra.x ), x );
+      col = mix( vec3( 1.0, 0.94, 0.78 ), vec3( 1.0, 0.72, 0.34 ), edge ) * shade;
     } else {
-      col = vec3( 0.07, 0.06, 0.05 ) * ( 0.8 + 0.4 * y );
+      col = vec3( 0.065, 0.055, 0.048 ) * ( 0.8 + 0.4 * y );
+    }
+    // segmented HP tick notches on high-HP heroes, titans & buildings (health bars only)
+    if ( vBar.z < 0.5 && vExtra.y > 1.5 ) {
+      float seg = x * vExtra.y;
+      float idx = floor( seg + 0.5 );
+      if ( idx >= 1.0 && idx < vExtra.y - 0.15 ) {
+        float dist = abs( seg - idx );
+        float fw = max( fwidth( seg ), 0.02 );
+        float major = abs( mod( idx, 4.0 ) ) < 0.25 ? 1.0 : 0.0;
+        float halfW = mix( 0.034, 0.056, major ) + fw * 0.45;
+        float notchY = smoothstep( mix( 0.26, 0.08, major ), mix( 0.46, 0.22, major ), y );
+        float notch = ( 1.0 - smoothstep( halfW * 0.5, halfW, dist ) ) * notchY;
+        col = mix( col, vec3( 0.015, 0.014, 0.012 ), notch * mix( 0.62, 0.88, major ) );
+      }
     }
   }
   gl_FragColor = vec4( col, vBar.w );
   #include <colorspace_fragment>
 }`;
+
+/** Number of HP segment tick divisions to draw on a unit/building health bar (0 = unsegmented). */
+export function barTicksFor(mhp, emphasize = false) {
+  if (!(mhp >= 260)) return 0;
+  const step = mhp >= 2400 ? 500 : mhp >= 1000 ? 250 : emphasize ? 150 : 200;
+  const n = mhp / step;
+  return n >= 2 ? Math.min(12, n) : 0;
+}
 
 /** Instanced camera-facing bars (health, shield, construction, training). */
 export class BarLayer {
@@ -387,6 +436,9 @@ export class BarLayer {
     this.aBar = new THREE.InstancedBufferAttribute(new Float32Array(max * 4), 4);
     this.aBar.setUsage(THREE.DynamicDrawUsage);
     geo.setAttribute('aBar', this.aBar);
+    this.aBarExtra = new THREE.InstancedBufferAttribute(new Float32Array(max * 2), 2);
+    this.aBarExtra.setUsage(THREE.DynamicDrawUsage);
+    geo.setAttribute('aBarExtra', this.aBarExtra);
     this.material = new THREE.ShaderMaterial({
       vertexShader: BAR_VS,
       fragmentShader: BAR_FS,
@@ -418,8 +470,10 @@ export class BarLayer {
    * @param {THREE.Color} color fill color
    * @param {number} style 0 health, 1 progress
    * @param {number} alpha
+   * @param {number} [ghost] trailing damage-drain fraction 0..1 (health bars)
+   * @param {number} [ticks] HP segment count (0 = none)
    */
-  add(x, y, z, w, h, frac, shield, color, style = 0, alpha = 1) {
+  add(x, y, z, w, h, frac, shield, color, style = 0, alpha = 1, ghost = 0, ticks = 0) {
     if (this.n >= this.max) return;
     const i = this.n++;
     const e = _m.elements;
@@ -430,10 +484,14 @@ export class BarLayer {
     this.mesh.setMatrixAt(i, _m);
     this.mesh.setColorAt(i, color);
     const a = this.aBar.array;
-    a[i * 4] = frac < 0 ? 0 : frac > 1 ? 1 : frac;
-    a[i * 4 + 1] = shield > 0 ? Math.min(shield, 1 - a[i * 4]) : 0;
+    const f = frac < 0 ? 0 : frac > 1 ? 1 : frac;
+    a[i * 4] = f;
+    a[i * 4 + 1] = shield > 0 ? Math.min(shield, 1 - f) : 0;
     a[i * 4 + 2] = style;
     a[i * 4 + 3] = alpha;
+    const ex = this.aBarExtra.array;
+    ex[i * 2] = ghost > f ? (ghost > 1 ? 1 : ghost) : 0;
+    ex[i * 2 + 1] = ticks > 0 ? ticks : 0;
   }
 
   end() {
@@ -448,6 +506,9 @@ export class BarLayer {
       this.aBar.clearUpdateRanges();
       this.aBar.addUpdateRange(0, this.n * 4);
       this.aBar.needsUpdate = true;
+      this.aBarExtra.clearUpdateRanges();
+      this.aBarExtra.addUpdateRange(0, this.n * 2);
+      this.aBarExtra.needsUpdate = true;
     }
   }
 

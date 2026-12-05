@@ -4,6 +4,7 @@
 // private window, blocked storage or Node (tests) keep the career in memory instead.
 import { PANTHEON_LIST } from '../data/pantheon-list.js';
 import { ACHIEVEMENTS, ACHIEVEMENT_BY_ID, earnedWin } from '../data/achievements.js';
+import { safeStorage as storage } from '../storage.js';
 
 const STORAGE_KEY = 'mythicwar-career';
 const HISTORY = 12; // the last games shown on the career screen
@@ -55,13 +56,6 @@ export function sanitizeCareer(raw) {
   return out;
 }
 
-function storage() {
-  try {
-    return typeof localStorage !== 'undefined' ? localStorage : null;
-  } catch {
-    return null;
-  }
-}
 
 function persist() {
   try {

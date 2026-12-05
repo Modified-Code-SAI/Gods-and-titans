@@ -25,3 +25,15 @@ test('a ring carries its shape: 0 for a circle, 1 for a building\'s rounded squa
   assert.match(layer.material.fragmentShader, /vRing\.w > 0\.5 \? pow\( pow\( q\.x, 8\.0 \)/);
   layer.dispose();
 });
+
+test('hero selection rings carry shape -1 for ornate dual-ring cardinal accents', () => {
+  const layer = new RingLayer(new THREE.Group(), 4);
+  const c = new THREE.Color(0.2, 0.9, 0.3);
+  layer.begin(1.2);
+  layer.add(2, 0, 2, null, 1.4, c, 0.95, 0.1, 0, -1);
+  layer.end();
+  assert.equal(layer.aRing.array[3], -1);
+  assert.match(layer.material.fragmentShader, /vRing\.w < -0\.5/);
+  layer.dispose();
+});
+

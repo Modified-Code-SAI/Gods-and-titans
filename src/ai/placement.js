@@ -1,6 +1,7 @@
 // Base layout for the AI: where to put each building so the paths between the
 // Town Center, its gold mine and the wood line stay open.
 import { BUILDINGS } from '../data/index.js';
+import { hyp } from '../sim/common.js';
 
 const reserveCache = new WeakMap();
 
@@ -41,7 +42,7 @@ function reservedMask(world, ai) {
     }
   };
   const markLane = (ax, ay, bx, by, half) => {
-    const len = Math.hypot(bx - ax, by - ay);
+    const len = hyp(bx - ax, by - ay);
     const steps = Math.max(1, Math.ceil(len * 2));
     for (let i = 0; i <= steps; i++) {
       const x = ax + ((bx - ax) * i) / steps;
@@ -132,7 +133,7 @@ export function findSpot(world, ai, typeId, x, y, opts = {}) {
       for (let tx = cx - r; tx <= cx + r; tx += edge ? 1 : Math.max(1, 2 * r)) {
         const fx = tx + size / 2;
         const fy = ty + size / 2;
-        const d = Math.hypot(fx - x, fy - y);
+        const d = hyp(fx - x, fy - y);
         if (d < minR || d > maxR) continue;
         if (tx < 1 || ty < 1 || tx + size > map.width - 1 || ty + size > map.height - 1) continue;
         let score = (d - ideal) * (d - ideal) + mirrorTie(ai, fx - x, fy - y);
@@ -198,7 +199,7 @@ export function houseBlockSpot(world, ai, x, y, maxR = 16) {
       const cells = [[bx, by], [bx + hs, by], [bx, by + hs], [bx + hs, by + hs]];
       const free = cells.filter(([cx, cy]) => !at.has(`${cx},${cy}`));
       if (!free.length) continue;
-      const d = Math.hypot(bx + hs - x, by + hs - y);
+      const d = hyp(bx + hs - x, by + hs - y);
       if (d > maxR) continue;
       const score = free.length * 100 + d;
       if (score >= bestScore) continue;

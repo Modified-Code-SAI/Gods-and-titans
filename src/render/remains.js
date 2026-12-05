@@ -128,7 +128,9 @@ export function rubblePieces(size, seed, { wood = false, amount = 1 } = {}) {
 }
 
 function chunkGeometry() {
-  const g = new THREE.DodecahedronGeometry(1, 0).toNonIndexed();
+  const src = new THREE.DodecahedronGeometry(1, 0);
+  const g = src.index ? src.toNonIndexed() : src;
+  if (g !== src) src.dispose();
   const p = g.attributes.position;
   const r = rng(11);
   // dent the corners so no two faces match: a broken stone, not a solid
@@ -144,7 +146,9 @@ function chunkGeometry() {
 }
 
 function blockGeometry() {
-  const g = new THREE.BoxGeometry(1, 1, 1).toNonIndexed();
+  const src = new THREE.BoxGeometry(1, 1, 1);
+  const g = src.index ? src.toNonIndexed() : src;
+  if (g !== src) src.dispose();
   const p = g.attributes.position;
   const r = rng(5);
   for (let i = 0; i < p.count; i++) p.setXYZ(i, p.getX(i) * (0.9 + 0.2 * r()), p.getY(i) * (0.9 + 0.2 * r()), p.getZ(i));

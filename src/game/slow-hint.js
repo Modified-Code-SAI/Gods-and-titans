@@ -3,19 +3,12 @@
 // device, that the F10 menu can lower it. Nothing is changed for the player. Pure: the Game feeds it the
 // requestAnimationFrame times.
 import { QUALITY_OPTIONS } from '../ui/speed-options.js';
+import { safeStorage as storage } from '../storage.js';
 
 export const SLOW_HINT_KEY = 'mythicwar-slow-hint';
 export const SLOW_FRAME_MS = 33; // a median frame interval above this is under 30 frames a second
 export const SLOW_WINDOW_MS = 10000; // the stretch the median is taken over
 const GAP_MS = 250; // a longer interval is a hidden tab, a pause or a stall: the stretch starts over
-
-function storage() {
-  try {
-    return typeof localStorage !== 'undefined' ? localStorage : null;
-  } catch {
-    return null; // storage blocked
-  }
-}
 
 /** The hint's words for a quality id ('medium' → "… (now: Medium)."). */
 export function slowHintText(quality) {

@@ -5,6 +5,7 @@
 import { GAME_SPEEDS, UI_SCALES } from './config.js';
 import { TEAM_PALETTES } from './team-colors.js';
 import { CARD_LAYOUTS, cleanBindings } from './ui/key-bindings.js';
+import { safeStorage as storage } from './storage.js';
 
 const STORAGE_KEY = 'mythicwar-settings';
 const QUALITIES = ['low', 'medium', 'high', 'ultra'];
@@ -130,13 +131,6 @@ function sanitize(raw, base) {
   return out;
 }
 
-function storage() {
-  try {
-    return typeof localStorage !== 'undefined' ? localStorage : null;
-  } catch {
-    return null;
-  }
-}
 
 function readStored() {
   try {

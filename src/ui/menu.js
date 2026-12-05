@@ -215,7 +215,7 @@ export function createMenu({ root, onStart, onIntro = null, onLoad = null, onRep
       ));
     root.appendChild(overlay);
     document.addEventListener('keydown', onKey, true);
-    requestAnimationFrame(() => cancelBtn.focus({ preventScroll: true }));
+    requestAnimationFrame(() => { if (!closed) cancelBtn.focus({ preventScroll: true }); });
   }
 
   // Button clicks get a soft click sound (delegated).
@@ -280,7 +280,13 @@ export function createMenu({ root, onStart, onIntro = null, onLoad = null, onRep
     return () => el.remove();
   }
 
+  let focusTimer = null;
+
   function go(name, opts = {}) {
+    if (focusTimer) {
+      clearTimeout(focusTimer);
+      focusTimer = null;
+    }
     if (current && current.cleanup) {
       try {
         current.cleanup();
@@ -299,7 +305,13 @@ export function createMenu({ root, onStart, onIntro = null, onLoad = null, onRep
     // the full sky show on the title; a quieter one behind panels full of controls
     backdrop.setMode(name === 'title' ? 'full' : 'calm');
     live.setMode(name === 'title' ? 'full' : 'calm');
-    if (screen.focus) setTimeout(() => screen.focus.focus && screen.focus.focus({ preventScroll: true }), 60);
+    if (screen.focus) {
+      const target = screen.focus;
+      focusTimer = setTimeout(() => {
+        focusTimer = null;
+        if (target.isConnected !== false && target.focus) target.focus({ preventScroll: true });
+      }, 60);
+    }
   }
 
   // ------------------------------------------------------------ actions

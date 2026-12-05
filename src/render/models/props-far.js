@@ -90,7 +90,10 @@ function ball(cy, rx, ry, low, high) {
     col.set([_c.r, _c.g, _c.b], i * 3);
     p.setXYZ(i, p.getX(i) * rx, cy + p.getY(i) * ry, p.getZ(i) * rx);
   }
-  return finishCrown(Array.from(p.array), Array.from(col), Array.from(m.index.array));
+  const out = finishCrown(Array.from(p.array), Array.from(col), Array.from(m.index.array));
+  g.dispose();
+  m.dispose();
+  return out;
 }
 
 const BUILD = {
@@ -101,10 +104,14 @@ const BUILD = {
   // the spruce: three bands narrowing to a point, dark at the foot, fresher up the tree
   pine: () => lathe([[0.3, 0.62, '#1f4223'], [1.05, 0.42, '#2a5429'], [1.75, 0.22, '#35693a'], [2.25, 0, '#49803f']], 6, 0.3),
   // the palm: a six-spoked umbrella of fronds on a thin stem
-  palm: () => mergeGeometries([
-    lathe([[1.42, 0.86, '#2e6a28'], [1.74, 0, '#4f8f33']], 6),
-    lathe([[0, 0.07, '#6b4f30'], [1.45, 0.05, '#8a6b45'], [1.5, 0, '#8a6b45']], 4),
-  ]),
+  palm: () => {
+    const canopy = lathe([[1.42, 0.86, '#2e6a28'], [1.74, 0, '#4f8f33']], 6);
+    const stem = lathe([[0, 0.07, '#6b4f30'], [1.45, 0.05, '#8a6b45'], [1.5, 0, '#8a6b45']], 4);
+    const merged = mergeGeometries([canopy, stem]);
+    canopy.dispose();
+    stem.dispose();
+    return merged;
+  },
 };
 
 const GEOS = new Map();
@@ -138,6 +145,16 @@ export function farTreeMaterial() {
 export function farTreeTriangles(variant) {
   const g = farTreeGeometry(variant);
   return g.index.count / 3;
+}
+
+/** Free cached far-crown geometries and material (renderer teardown). */
+export function clearFarTreeCache() {
+  for (const g of GEOS.values()) g.dispose();
+  GEOS.clear();
+  if (MAT) {
+    MAT.dispose();
+    MAT = null;
+  }
 }
 
 /**

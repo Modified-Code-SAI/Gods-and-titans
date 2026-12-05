@@ -71,3 +71,18 @@ test('rubble lies, sinks and is cleared by a new building', () => {
   layer.dispose();
   assert.equal(parent.children.length, 0);
 });
+
+test('RubbleLayer initializes cleanly without console warnings', () => {
+  const warns = [];
+  const origWarn = console.warn;
+  console.warn = (...args) => warns.push(args.join(' '));
+  try {
+    const parent = new THREE.Group();
+    const layer = new RubbleLayer(parent, () => 0, { quality: 'high' });
+    layer.dispose();
+  } finally {
+    console.warn = origWarn;
+  }
+  assert.deepEqual(warns, []);
+});
+

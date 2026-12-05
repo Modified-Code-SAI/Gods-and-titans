@@ -877,6 +877,20 @@ export function getPropInfo() {
   return { trees, stump: tri(s.stump), decor };
 }
 
+/** Free cached prop geometries and shared materials (renderer teardown). */
+export function clearPropCaches() {
+  if (!SHARED) return;
+  const s = SHARED;
+  SHARED = null;
+  for (const m of Object.values(s.mat)) m.dispose();
+  s.depth.dispose();
+  s.depthPine.dispose();
+  s.depthPuff.dispose();
+  const geos = new Set([...Object.values(s.trees), s.stump]);
+  for (const list of Object.values(s.decor)) for (const g of list) geos.add(g);
+  for (const g of geos) g.dispose();
+}
+
 // ---------------------------------------------------------------------------
 // noise
 // ---------------------------------------------------------------------------

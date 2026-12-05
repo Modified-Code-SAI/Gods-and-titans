@@ -2,6 +2,7 @@
 // kept in localStorage under 'mythicwar-campaign' (nothing goes over the wire). A mission opens once the one before
 // it is won, so a chapter's first mission opens with the last of the chapter before. Every storage access is guarded like src/game/career.js: blocked storage or Node keeps it in memory.
 import { CHAPTERS, CHAPTER_BY_ID, MISSIONS, chapterOf } from '../data/campaign.js';
+import { safeStorage as storage } from '../storage.js';
 
 const STORAGE_KEY = 'mythicwar-campaign';
 
@@ -24,13 +25,6 @@ export function sanitizeProgress(raw) {
   return out;
 }
 
-function storage() {
-  try {
-    return typeof localStorage !== 'undefined' ? localStorage : null;
-  } catch {
-    return null;
-  }
-}
 
 export function getProgress() {
   if (current) return current;

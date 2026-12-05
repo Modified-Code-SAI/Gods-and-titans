@@ -4,6 +4,7 @@
 import { doneOf } from './scan.js';
 import { mirrorTie } from './placement.js';
 import { TICK_RATE } from '../config.js';
+import { hyp } from '../sim/common.js';
 
 const MINE_DROP_RANGE = 7; // a mine counts as "owned" with a drop-off this close (footprint gap)
 const FAR_TRIP = 40; // tiles: sending a worker farther than this is a long haul, only worth it for real room
@@ -20,7 +21,7 @@ const JOB_LOCK = 15 * TICK_RATE; // any other worker given a new job is left at 
  * each time walked it between the jobs (and between far-apart mines) without gathering.
  */
 function settle(ai, u, x, y) {
-  const far = Math.hypot(x - u.x, y - u.y) > FAR_TRIP;
+  const far = hyp(x - u.x, y - u.y) > FAR_TRIP;
   ai.hauls.set(u.id, { until: ai.world.tickCount + (far ? HAUL_LOCK : JOB_LOCK), far });
 }
 
@@ -85,7 +86,7 @@ export function refreshEconomy(ai, s) {
     // Keep the current wood line while it is nearly as good (chopping thins a
     // forest; hopping between lines would strand the planned storehouse).
     if (best && cur && cur.drop === best.drop && !cur.drop.dead && world.map.isTreeAccessible(cur.tx, cur.ty)) {
-      const curDist = Math.hypot(cur.tx + 0.5 - cur.drop.x, cur.ty + 0.5 - cur.drop.y) - cur.drop.size / 2;
+      const curDist = hyp(cur.tx + 0.5 - cur.drop.x, cur.ty + 0.5 - cur.drop.y) - cur.drop.size / 2;
       if (curDist <= best.dist + 1.5) best = { tx: cur.tx, ty: cur.ty, drop: cur.drop, dist: curDist };
     }
     if (!best && drops.length === 0 && s.workers.length) {
@@ -107,7 +108,7 @@ function pickWoodTile(ai, d) {
   const map = ai.world.map;
   const first = map.nearestForest(d.x, d.y, 22, true);
   if (!first) return null;
-  const dist = (tx, ty) => Math.hypot(tx + 0.5 - d.x, ty + 0.5 - d.y) - d.size / 2;
+  const dist = (tx, ty) => hyp(tx + 0.5 - d.x, ty + 0.5 - d.y) - d.size / 2;
   const limit = dist(first.tx, first.ty) + 1;
   const R = Math.ceil(limit + d.size / 2 + 1);
   const cx = Math.floor(d.x);
@@ -142,7 +143,7 @@ function treesNear(ai) {
   for (let y = spot.ty - R; y <= spot.ty + R; y++) {
     for (let x = spot.tx - R; x <= spot.tx + R; x++) {
       if (!map.isTreeAccessible(x, y)) continue;
-      const d = spot.drop ? Math.hypot(x + 0.5 - spot.drop.x, y + 0.5 - spot.drop.y) : Math.hypot(x - spot.tx, y - spot.ty);
+      const d = spot.drop ? hyp(x + 0.5 - spot.drop.x, y + 0.5 - spot.drop.y) : hyp(x - spot.tx, y - spot.ty);
       list.push({ tx: x, ty: y, d });
     }
   }
@@ -304,7 +305,7 @@ function prayerBuildingFor(ai, s, u, praying) {
       const used = praying.get(b.id) || 0;
       if (used >= b.def.prayerSlots) continue;
       // Temples pray faster: prefer them a little.
-      const d = Math.hypot(b.x - u.x, b.y - u.y) - (t === 'temple' ? 4 : 0);
+      const d = hyp(b.x - u.x, b.y - u.y) - (t === 'temple' ? 4 : 0);
       if (d < bestD) {
         bestD = d;
         best = b;
@@ -320,7 +321,7 @@ function bestPair(ai, u) {
   let bestScore = Infinity;
   for (const pr of ai.pairs) {
     const room = minersFor(ai, pr) - pr.workers;
-    const d = u ? Math.hypot(pr.mine.x - u.x, pr.mine.y - u.y) : 0;
+    const d = u ? hyp(pr.mine.x - u.x, pr.mine.y - u.y) : 0;
     // A long haul across the map costs a minute of walking: only a lot of room pays for it, and
     // when every mine is full a worker waits at the nearest rather than at a slightly emptier queue far off.
     // Any open slot is worth about the same (a little more room only breaks ties), so a worker takes
@@ -512,7 +513,7 @@ function pickGoldMover(ai, list, pairOf, to) {
     if (u.carry === 'g' && u.carryAmount > 0) v -= 3;
     // The one nearest the new job goes: taking one from a mine across the map walked it there and,
     // when the jobs swapped back, a worker by the other base walked the other way.
-    if (to) v -= Math.hypot(u.x - to.x, u.y - to.y) * MOVER_DIST;
+    if (to) v -= hyp(u.x - to.x, u.y - to.y) * MOVER_DIST;
     if (v > bestV) {
       bestV = v;
       best = u;
@@ -539,7 +540,7 @@ function moveBetweenMines(ai, gold, pairOf) {
     if (pairOf.get(w.id) !== over || !movable(ai, w)) continue;
     const o = w.order;
     const waiting = !!(o && o.type === 'gather' && o.phase === 'wait');
-    const d = Math.hypot(under.mine.x - w.x, under.mine.y - w.y);
+    const d = hyp(under.mine.x - w.x, under.mine.y - w.y);
     // Across the map only a worker queued at the full mine goes: one still walking there would be
     // turned round mid-trip, and turned round again when the counts flip back (it never arrives);
     // and only to a mine two short: for one slot the next worker trained or freed fills it, and a
@@ -579,7 +580,7 @@ function nearestToGold(ai, list) {
   let bestV = Infinity;
   for (const u of list) {
     let d = Infinity;
-    for (const pr of open) d = Math.min(d, Math.hypot(pr.mine.x - u.x, pr.mine.y - u.y));
+    for (const pr of open) d = Math.min(d, hyp(pr.mine.x - u.x, pr.mine.y - u.y));
     const v = d * MOVER_DIST + (u.carry === 'w' && u.carryAmount > 0 ? 1 : 0);
     if (v < bestV) {
       bestV = v;
@@ -593,7 +594,7 @@ function nearestTo(list, pt) {
   let best = null;
   let bestD = Infinity;
   for (const u of list) {
-    const d = pt ? Math.hypot(u.x - pt.x, u.y - pt.y) : 0;
+    const d = pt ? hyp(u.x - pt.x, u.y - pt.y) : 0;
     if (d < bestD) {
       bestD = d;
       best = u;

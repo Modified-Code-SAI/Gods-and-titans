@@ -5,6 +5,7 @@
 // of their sites (sacredTarget) and a pilgrim follows it in. Only reads the World and acts through
 // ai.issue, like the rest of the AI.
 import { SITE_RADIUS } from '../config.js';
+import { hyp } from '../sim/common.js';
 
 const GUARD_RANGE = 8; // enemy soldiers this close to a site keep pilgrims away (unless the army is there)
 const GIVE_UP = 90; // seconds a pilgrim may take before it is sent back to work
@@ -20,7 +21,7 @@ function guards(s, x, y, r) {
   let n = 0;
   for (const u of s.enemyUnits) {
     if (u.dead || u.def.class === 'worker') continue;
-    if (Math.hypot(u.x - x, u.y - y) <= r) n++;
+    if (hyp(u.x - x, u.y - y) <= r) n++;
   }
   return n;
 }
@@ -31,7 +32,7 @@ function segDist(px, py, ax, ay, bx, by) {
   const dy = by - ay;
   const l2 = dx * dx + dy * dy;
   const t = l2 > 0 ? Math.max(0, Math.min(1, ((px - ax) * dx + (py - ay) * dy) / l2)) : 0;
-  return Math.hypot(px - (ax + t * dx), py - (ay + t * dy));
+  return hyp(px - (ax + t * dx), py - (ay + t * dy));
 }
 
 /** Would a Worshipper walking from home to the site pass a creep camp that is still alive? */
@@ -58,7 +59,7 @@ export function sacredTarget(ai, s) {
   let bestD = Infinity;
   for (const site of sitesFor(world)) {
     if (site.owner < 0 || world.players[site.owner].team === s.team) continue;
-    const d = Math.hypot(site.x - home.x, site.y - home.y);
+    const d = hyp(site.x - home.x, site.y - home.y);
     if (d < bestD) {
       bestD = d;
       best = site;
@@ -105,7 +106,7 @@ export function runSacred(ai, s) {
     const escorted = army === site;
     if (rival && !prof.stealSites && !escorted) return;
     if (!escorted && (s.t < (ai.siteRetry.get(i) ?? 0) || guards(s, site.x, site.y, GUARD_RANGE) > 0 || creepsInTheWay(s, home, site))) return;
-    wanted.push({ i, site, d: Math.hypot(site.x - home.x, site.y - home.y) - (escorted ? 1000 : 0) });
+    wanted.push({ i, site, d: hyp(site.x - home.x, site.y - home.y) - (escorted ? 1000 : 0) });
   });
   wanted.sort((a, b) => a.d - b.d || a.i - b.i);
   const room = prof.pilgrims + (ai.world.sacredVictory ? 1 : 0) - pilgrims.size;
@@ -120,7 +121,7 @@ export function runSacred(ai, s) {
       if (used.has(u.id) || (ai.militia && ai.militia.has(u.id))) continue;
       const job = s.job.get(u.id);
       if (job !== 'gold' && job !== 'wood' && job !== 'idle') continue;
-      const d = Math.hypot(u.x - w.site.x, u.y - w.site.y);
+      const d = hyp(u.x - w.site.x, u.y - w.site.y);
       if (d < bestD) {
         bestD = d;
         best = u;
@@ -132,7 +133,7 @@ export function runSacred(ai, s) {
     // Stand a little off the middle, on the side facing home.
     const dx = home.x - w.site.x;
     const dy = home.y - w.site.y;
-    const l = Math.hypot(dx, dy) || 1;
+    const l = hyp(dx, dy) || 1;
     const off = SITE_RADIUS * 0.4;
     ai.issue({ type: 'move', units: [best.id], x: w.site.x + (dx / l) * off, y: w.site.y + (dy / l) * off });
   }

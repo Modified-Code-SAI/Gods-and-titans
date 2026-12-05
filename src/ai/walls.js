@@ -5,6 +5,7 @@
 import { BUILDINGS } from '../data/index.js';
 import { pickBuilder } from './build.js';
 import { wallLine } from '../data/walls.js';
+import { hyp } from '../sim/common.js';
 
 const WALL = 'wooden_wall';
 const WALL_REACH = 16; // tiles from the Town Center to the middle of the line, toward the map's middle
@@ -84,7 +85,7 @@ export function cutsOff(map, home, mines, plan) {
   const mid = map.nearestPassable(map.width / 2, map.height / 2, 20, false);
   if (mid && before[mid.ty * w + mid.tx] && !after[mid.ty * w + mid.tx]) return true;
   for (const m of mines) {
-    if (m.dead || m.amount <= 0 || Math.hypot(m.x - home.x, m.y - home.y) > 40) continue;
+    if (m.dead || m.amount <= 0 || hyp(m.x - home.x, m.y - home.y) > 40) continue;
     if (reach(before, m.tx, m.ty, m.size) && !reach(after, m.tx, m.ty, m.size)) return true;
   }
   return false;

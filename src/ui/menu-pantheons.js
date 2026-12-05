@@ -174,6 +174,7 @@ export function openPantheonPicker({ host, current = null, title = 'Choose your 
   document.addEventListener('keydown', onKey, true);
   const sel = grid.querySelector && grid.querySelector('.is-selected');
   requestAnimationFrame(() => {
+    if (closed) return;
     if (sel && sel.scrollIntoView) sel.scrollIntoView({ block: 'nearest' });
     (sel || (browse ? closeBtn : grid.firstElementChild))?.focus({ preventScroll: true });
   });

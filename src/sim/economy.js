@@ -4,7 +4,7 @@
 // (with prayer slots).
 import { MINE_TIME, CARRY_AMOUNT, CHOP_INTERVAL, DT } from '../config.js';
 import { moveToRect, moveToPoint, stopMove } from './movement.js';
-import { hyp, distPointRect } from './common.js';
+import { hyp, distPointRect, distPointRectSq } from './common.js';
 import { NO_MODS, workSpeed, chopSpeed } from '../data/upgrades.js';
 import { boonPct } from './powers.js';
 
@@ -39,12 +39,17 @@ function reachRect(u, tx, ty, size) {
 /** Nearest completed drop-off building (Town Center / Storehouse) of the unit's owner. */
 export function nearestDropOff(world, u) {
   let best = null;
-  let bestD = Infinity;
-  for (const b of world.buildingList) {
-    if (b.dead || b.owner !== u.owner || !b.constructed || !b.def.dropOff) continue;
-    const d = distPointRect(u.x, u.y, b.tx, b.ty, b.tx + b.size, b.ty + b.size);
-    if (d < bestD) {
-      bestD = d;
+  let bestD2 = Infinity;
+  const bl = world.buildingList;
+  const ux = u.x;
+  const uy = u.y;
+  const owner = u.owner;
+  for (let i = 0; i < bl.length; i++) {
+    const b = bl[i];
+    if (b.dead || b.owner !== owner || !b.constructed || !b.def.dropOff) continue;
+    const d2 = distPointRectSq(ux, uy, b.tx, b.ty, b.tx + b.size, b.ty + b.size);
+    if (d2 < bestD2) {
+      bestD2 = d2;
       best = b;
     }
   }
@@ -54,12 +59,14 @@ export function nearestDropOff(world, u) {
 /** Nearest completed drop-off of a player to a point. */
 export function nearestDropOffTo(world, owner, x, y) {
   let best = null;
-  let bestD = Infinity;
-  for (const b of world.buildingList) {
+  let bestD2 = Infinity;
+  const bl = world.buildingList;
+  for (let i = 0; i < bl.length; i++) {
+    const b = bl[i];
     if (b.dead || b.owner !== owner || !b.constructed || !b.def.dropOff) continue;
-    const d = distPointRect(x, y, b.tx, b.ty, b.tx + b.size, b.ty + b.size);
-    if (d < bestD) {
-      bestD = d;
+    const d2 = distPointRectSq(x, y, b.tx, b.ty, b.tx + b.size, b.ty + b.size);
+    if (d2 < bestD2) {
+      bestD2 = d2;
       best = b;
     }
   }
@@ -69,12 +76,14 @@ export function nearestDropOffTo(world, owner, x, y) {
 /** Nearest gold mine to a point (optionally within maxR). */
 export function nearestMine(world, x, y, maxR = Infinity) {
   let best = null;
-  let bestD = maxR;
-  for (const m of world.mineList) {
+  let bestD2 = maxR === Infinity ? Infinity : maxR * maxR;
+  const ml = world.mineList;
+  for (let i = 0; i < ml.length; i++) {
+    const m = ml[i];
     if (m.dead) continue;
-    const d = distPointRect(x, y, m.tx, m.ty, m.tx + m.size, m.ty + m.size);
-    if (d < bestD) {
-      bestD = d;
+    const d2 = distPointRectSq(x, y, m.tx, m.ty, m.tx + m.size, m.ty + m.size);
+    if (d2 < bestD2) {
+      bestD2 = d2;
       best = m;
     }
   }

@@ -1296,6 +1296,7 @@ export class Game {
       case 'underAttack': {
         if (ev.player !== me) break;
         hud.message(`${underAttackText(vs.entities.get(ev.id))}  [[Space]]`, 'alert', { icon: '⚔️', at: ev });
+        if (typeof hud.pulseDanger === 'function') hud.pulseDanger();
         sfx.play('horn');
         hud.minimap.ping(ev.x, ev.y, '#ff3a2a');
         if (this.input) this.input.noteAlert(ev.x, ev.y);

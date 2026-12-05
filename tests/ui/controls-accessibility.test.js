@@ -9,7 +9,7 @@ import { WASD_PRESET, isWasdPreset, cleanBindings, bindingsOf } from '../../src/
 import { buildKeyPanel } from '../../src/ui/key-panel.js';
 import { getSettings, saveSettings } from '../../src/settings.js';
 import { Selection, MAX_SELECTION } from '../../src/ui/hud-selection.js';
-import { snapHouseToManor } from '../../src/game/placement.js';
+import { snapHouseToManor, manorOriginAt } from '../../src/game/placement.js';
 import { tapButton } from '../../src/ui/touch-input.js';
 import { CardView } from '../../src/ui/hud-card.js';
 import { GamepadInput, MenuPad, PAD } from '../../src/ui/gamepad-input.js';
@@ -55,6 +55,8 @@ test('snapHouseToManor aligns a House onto a 2x2 Manor grid and detects completi
   // Cursor 1 tile off the 4th corner (19, 19) snaps cleanly to (18, 18) and flags completesManor.
   const s = snapHouseToManor(vs, 0, 19, 19);
   assert.deepEqual(s, { tx: 18, ty: 18, snapped: true, completesManor: true });
+  assert.deepEqual(manorOriginAt(vs, 0, 18, 18), { tx: 16, ty: 16, size: 4 });
+  assert.equal(manorOriginAt(vs, 0, 24, 24), null);
 });
 
 test('touch tapButton selects own completed buildings while preserving worker repair, build, and Shrine pray', () => {

@@ -40,7 +40,7 @@ import {
 } from './building-core.js';
 import {
   TIME, bodyMaterial, baseMaterial, glowMaterial, mineGoldMaterial, teamMaterial,
-  clipMaterial, vortexMaterial,
+  clipMaterial, vortexMaterial, clearBuildingMaterials,
 } from './building-materials.js';
 import {
   makePalette, flag, standard, banner, shield, crate,
@@ -1825,5 +1825,10 @@ export function clearBuildingCaches() {
     for (const g of MINE_GEO.levels) if (g) g.dispose();
     MINE_GEO = null;
   }
+  if (VORTEX_GEO) {
+    VORTEX_GEO.dispose();
+    VORTEX_GEO = null;
+  }
+  clearBuildingMaterials();
 }
 

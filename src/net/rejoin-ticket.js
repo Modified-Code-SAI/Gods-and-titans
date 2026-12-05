@@ -5,18 +5,11 @@
 // game would go if its host left (`next`: the heir's room and this seat's proof there, from the host's PLAN),
 // so that a reload while the host moves finds the game at the heir's (seekGame).
 import { normalizeRoomCode, isValidRoomCode, sanitizeName } from './protocol.js';
+import { safeStorage as storage } from '../storage.js';
 
 export const REJOIN_KEY = 'mythicwar-rejoin';
 export const TICKET_MAX_AGE_MS = 6 * 60 * 60 * 1000;
 const TRANSPORTS = ['peer', 'local'];
-
-function storage() {
-  try {
-    return typeof localStorage !== 'undefined' ? localStorage : null;
-  } catch {
-    return null; // storage blocked
-  }
-}
 
 /** Keep the ticket of the game that just started: { roomCode, token, myIndex, name, transport }. */
 export function saveTicket(t, store = storage(), nowMs = Date.now()) {

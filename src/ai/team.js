@@ -4,6 +4,7 @@
 // so allies that think on different ticks agree.
 import { TRADE_MIN } from '../config.js';
 import { tradePartners } from '../sim/trade.js';
+import { hyp } from '../sim/common.js';
 
 const registry = new WeakMap(); // world -> Map(team -> { target, until })
 
@@ -41,7 +42,7 @@ export function teamTarget(world, team) {
     if (b.dead || b.owner < 0 || b.def.wall || !valid(b.owner)) continue;
     counts.set(b.owner, (counts.get(b.owner) || 0) + 1);
     if (center) {
-      const d = Math.hypot(b.x - center.x, b.y - center.y);
+      const d = hyp(b.x - center.x, b.y - center.y);
       if (d < (near.get(b.owner) ?? Infinity)) near.set(b.owner, d);
     }
   }

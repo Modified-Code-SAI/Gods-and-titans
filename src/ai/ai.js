@@ -5,6 +5,7 @@
 // resource cheats) and never throws: a failing think is logged once and the
 // AI carries on.
 import { RNG, hashSeed } from '../sim/rng.js';
+import { hyp } from '../sim/common.js';
 import { profileFor, STYLE_IDS } from './profiles.js';
 import { scanWorld } from './scan.js';
 import { refreshEconomy, manageWorkers, minersFor } from './economy.js';
@@ -214,7 +215,7 @@ export class AIPlayer {
     let tc = s.tcs.find((b) => this.homeTcId === b.id) || null;
     if (!tc && s.tcs.length) {
       const anchor = this.homeAnchor;
-      tc = anchor ? s.tcs.reduce((a, b) => (Math.hypot(b.x - anchor.x, b.y - anchor.y) < Math.hypot(a.x - anchor.x, a.y - anchor.y) ? b : a)) : s.tcs[0];
+      tc = anchor ? s.tcs.reduce((a, b) => (hyp(b.x - anchor.x, b.y - anchor.y) < hyp(a.x - anchor.x, a.y - anchor.y) ? b : a)) : s.tcs[0];
       this.homeTcId = tc.id;
     }
     if (tc) {
@@ -242,7 +243,7 @@ export class AIPlayer {
     const map = this.world.map;
     const dx = map.width / 2 - h.x;
     const dy = map.height / 2 - h.y;
-    const l = Math.hypot(dx, dy);
+    const l = hyp(dx, dy);
     if (l < 1) return { x: 0, y: 1 };
     return { x: dx / l, y: dy / l };
   }
@@ -300,12 +301,12 @@ export class AIPlayer {
    */
   mineThreatened(m, s, held = false) {
     for (const camp of s.camps) {
-      if (Math.hypot(camp.x - m.x, camp.y - m.y) < 8) return true;
+      if (hyp(camp.x - m.x, camp.y - m.y) < 8) return true;
     }
     for (const e of s.enemies) {
       if (e.defeated) continue;
       for (const b of e.buildings) {
-        if (b.dead || Math.hypot(b.x - m.x, b.y - m.y) >= 10) continue;
+        if (b.dead || hyp(b.x - m.x, b.y - m.y) >= 10) continue;
         if (!held || (b.constructed && (b.def.attack || b.type === 'town_center'))) return true;
       }
     }
@@ -316,7 +317,7 @@ export class AIPlayer {
   threatNear(x, y, r) {
     const th = this.threat;
     if (!th) return false;
-    for (const u of th.units) if (Math.hypot(u.x - x, u.y - y) < r) return true;
+    for (const u of th.units) if (hyp(u.x - x, u.y - y) < r) return true;
     return false;
   }
 
@@ -373,13 +374,13 @@ export class AIPlayer {
       let blocked = false;
       for (const b of world.buildingList) {
         if (b.dead || b.owner === this.me || b.owner < 0 || b.def.wall) continue;
-        if (Math.hypot(b.x - m.x, b.y - m.y) < 12) {
+        if (hyp(b.x - m.x, b.y - m.y) < 12) {
           blocked = true;
           break;
         }
       }
       if (blocked) continue;
-      const d = Math.hypot(m.x - home.x, m.y - home.y);
+      const d = hyp(m.x - home.x, m.y - home.y);
       if (d < bestD) {
         bestD = d;
         best = m;
@@ -389,7 +390,7 @@ export class AIPlayer {
     let camp = null;
     let campD = 9;
     for (const c of s.camps) {
-      const d = Math.hypot(c.x - best.x, c.y - best.y);
+      const d = hyp(c.x - best.x, c.y - best.y);
       if (d < campD) {
         campD = d;
         camp = c;
@@ -410,7 +411,7 @@ export class AIPlayer {
         let pr = null;
         let room = 0;
         for (const q of this.pairs) {
-          const r = minersFor(this, q) - q.workers + (q.drop === b ? 0.5 : 0) - Math.hypot(q.mine.x - b.x, q.mine.y - b.y) * 0.01;
+          const r = minersFor(this, q) - q.workers + (q.drop === b ? 0.5 : 0) - hyp(q.mine.x - b.x, q.mine.y - b.y) * 0.01;
           if (r > room) {
             room = r;
             pr = q;

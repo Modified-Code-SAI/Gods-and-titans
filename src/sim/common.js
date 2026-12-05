@@ -5,6 +5,13 @@ export function hyp(x, y) {
   return Math.sqrt(x * x + y * y);
 }
 
+/** Squared distance from a point to an axis-aligned rectangle [x0, x1] × [y0, y1] (0 inside). */
+export function distPointRectSq(px, py, x0, y0, x1, y1) {
+  const dx = px < x0 ? x0 - px : px > x1 ? px - x1 : 0;
+  const dy = py < y0 ? y0 - py : py > y1 ? py - y1 : 0;
+  return dx * dx + dy * dy;
+}
+
 /** Distance from a point to an axis-aligned rectangle [x0, x1] × [y0, y1] (0 inside). */
 export function distPointRect(px, py, x0, y0, x1, y1) {
   const dx = px < x0 ? x0 - px : px > x1 ? px - x1 : 0;

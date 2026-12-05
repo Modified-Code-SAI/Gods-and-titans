@@ -442,30 +442,47 @@ function stepUnit(world, u) {
   let diry = dy / d;
   // Local separation steering.
   if (!u.ghost) {
-    const tmp = world._tmpSteer;
-    tmp.length = 0;
-    world.hash.query(u.x, u.y, u.radius + world.maxRadius + 0.3, tmp);
+    const hash = world.hash;
+    const cs = hash.cell;
+    const sr = u.radius + world.maxRadius + 0.3;
+    let cx0 = Math.floor((u.x - sr) / cs);
+    let cy0 = Math.floor((u.y - sr) / cs);
+    let cx1 = Math.floor((u.x + sr) / cs);
+    let cy1 = Math.floor((u.y + sr) / cs);
+    if (cx0 < 0) cx0 = 0;
+    if (cy0 < 0) cy0 = 0;
+    if (cx1 >= hash.cols) cx1 = hash.cols - 1;
+    if (cy1 >= hash.rows) cy1 = hash.rows - 1;
+    const start = hash.start;
+    const items = hash.items;
+    const cols = hash.cols;
     let sx = 0;
     let sy = 0;
-    for (let i = 0; i < tmp.length; i++) {
-      const o = tmp[i];
-      if (o === u || o.dead || o.ghost || o.air !== u.air) continue;
-      if ((squeezing(world, u) || squeezing(world, o)) && !world.areEnemies(u.owner, o.owner)) continue;
-      const ox = u.x - o.x;
-      const oy = u.y - o.y;
-      const minD = u.radius + o.radius + 0.2;
-      const od2 = ox * ox + oy * oy;
-      if (od2 >= minD * minD || od2 < 1e-12) continue;
-      const od = Math.sqrt(od2);
-      const wgt = (minD - od) / minD;
-      sx += (ox / od) * wgt;
-      sy += (oy / od) * wgt;
-      // Something standing still ahead of us: sidestep away from it.
-      const oMoving = o.mv && !o.mv.arrived && !o.mv.pending;
-      if (!oMoving && -(ox * dirx + oy * diry) > 0) {
-        const side = sideOf((ox * diry - oy * dirx) / od, o.id);
-        sx -= -diry * side * wgt * 0.8;
-        sy -= dirx * side * wgt * 0.8;
+    for (let cy = cy0; cy <= cy1; cy++) {
+      const row = cy * cols;
+      for (let cx = cx0; cx <= cx1; cx++) {
+        const c = row + cx;
+        for (let i = start[c], e = start[c + 1]; i < e; i++) {
+          const o = items[i];
+          if (o === u || o.dead || o.ghost || o.air !== u.air) continue;
+          const ox = u.x - o.x;
+          const oy = u.y - o.y;
+          const minD = u.radius + o.radius + 0.2;
+          const od2 = ox * ox + oy * oy;
+          if (od2 >= minD * minD || od2 < 1e-12) continue;
+          if ((squeezing(world, u) || squeezing(world, o)) && !world.areEnemies(u.owner, o.owner)) continue;
+          const od = Math.sqrt(od2);
+          const wgt = (minD - od) / minD;
+          sx += (ox / od) * wgt;
+          sy += (oy / od) * wgt;
+          // Something standing still ahead of us: sidestep away from it.
+          const oMoving = o.mv && !o.mv.arrived && !o.mv.pending;
+          if (!oMoving && -(ox * dirx + oy * diry) > 0) {
+            const side = sideOf((ox * diry - oy * dirx) / od, o.id);
+            sx -= -diry * side * wgt * 0.8;
+            sy -= dirx * side * wgt * 0.8;
+          }
+        }
       }
     }
     if (sx !== 0 || sy !== 0) {
@@ -544,83 +561,101 @@ function pushWeight(u) {
 
 function resolveCollisions(world) {
   const units = world.unitList;
-  const tmp = world._tmpQuery;
+  const hash = world.hash;
+  const cs = hash.cell;
+  const cols = hash.cols;
+  const rows = hash.rows;
+  const start = hash.start;
+  const items = hash.items;
   const maxR = world.maxRadius;
   for (let i = 0; i < units.length; i++) {
     const a = units[i];
     if (a.dead || a.ghost) continue;
-    tmp.length = 0;
-    world.hash.query(a.x, a.y, a.radius + maxR, tmp);
-    for (let j = 0; j < tmp.length; j++) {
-      const b = tmp[j];
-      if (b.id <= a.id || b.dead || b.ghost || b.air !== a.air) continue;
-      let dx = b.x - a.x;
-      let dy = b.y - a.y;
-      const minD = a.radius + b.radius;
-      const d2 = dx * dx + dy * dy;
-      if (d2 >= minD * minD) continue;
-      let d = Math.sqrt(d2);
-      if (d < 1e-5) {
-        const ang = ((a.id * 7919 + b.id * 104729) % 628) / 100;
-        dx = Math.cos(ang);
-        dy = Math.sin(ang);
-        d = 0;
-      } else {
-        dx /= d;
-        dy /= d;
-      }
-      const allies = !world.areEnemies(a.owner, b.owner);
-      if (allies && (squeezing(world, a) || squeezing(world, b))) continue;
-      const pen = minD - d;
-      const aMoving = a.moving;
-      const bMoving = b.moving;
-      let wa = pushWeight(a);
-      let wb = pushWeight(b);
-      if (allies) {
-        if (aMoving && !bMoving) wb *= 4;
-        else if (bMoving && !aMoving) wa *= 4;
-      }
-      wa /= a.mass;
-      wb /= b.mass;
-      let k = 1;
-      if (!aMoving && !bMoving) {
-        if (pen < 0.03) continue;
-        k = 0.35;
-      }
-      const tot = wa + wb;
-      const sa = Math.min(MAX_PUSH, (wa / tot) * pen * k);
-      const sb = Math.min(MAX_PUSH, (wb / tot) * pen * k);
-      let bx = dx;
-      let by = dy;
-      let ax = -dx;
-      let ay = -dy;
-      // Idle allies step aside instead of being bulldozed ahead.
-      if (allies && aMoving && !bMoving && (a.vx || a.vy)) {
-        const vl = hyp(a.vx, a.vy);
-        const side = sideOf((a.vx * dy - a.vy * dx) / vl, b.id);
-        bx = dx + (-a.vy / vl) * side * 0.9;
-        by = dy + (a.vx / vl) * side * 0.9;
-        const l = hyp(bx, by);
-        bx /= l;
-        by /= l;
-      } else if (allies && bMoving && !aMoving && (b.vx || b.vy)) {
-        const vl = hyp(b.vx, b.vy);
-        const side = sideOf((b.vx * -dy - b.vy * -dx) / vl, a.id);
-        ax = -dx + (-b.vy / vl) * side * 0.9;
-        ay = -dy + (b.vx / vl) * side * 0.9;
-        const l = hyp(ax, ay);
-        ax /= l;
-        ay /= l;
-      }
-      a.x += ax * sa;
-      a.y += ay * sa;
-      b.x += bx * sb;
-      b.y += by * sb;
-      // Crowd arrival: bumping into a unit of the same group that already arrived.
-      if (aMoving && !bMoving && a.mv && a.mv.group && b.arrivedGroup === a.mv.group && !a.mv.arrived) {
-        if (hyp(a.mv.gx - a.x, a.mv.gy - a.y) < 0.6 + 0.6 * Math.sqrt(a.mv.group.n)) arrive(a, a.mv);
-      } else if (bMoving && !aMoving && b.mv && b.mv.group && a.arrivedGroup === b.mv.group && !b.mv.arrived) {
-        if (hyp(b.mv.gx - b.x, b.mv.gy - b.y) < 0.6 + 0.6 * Math.sqrt(b.mv.group.n)) arrive(b, b.mv);
+    const qr = a.radius + maxR;
+    let cx0 = Math.floor((a.x - qr) / cs);
+    let cy0 = Math.floor((a.y - qr) / cs);
+    let cx1 = Math.floor((a.x + qr) / cs);
+    let cy1 = Math.floor((a.y + qr) / cs);
+    if (cx0 < 0) cx0 = 0;
+    if (cy0 < 0) cy0 = 0;
+    if (cx1 >= cols) cx1 = cols - 1;
+    if (cy1 >= rows) cy1 = rows - 1;
+    for (let cy = cy0; cy <= cy1; cy++) {
+      const row = cy * cols;
+      for (let cx = cx0; cx <= cx1; cx++) {
+        const c = row + cx;
+        for (let j = start[c], e = start[c + 1]; j < e; j++) {
+          const b = items[j];
+          if (b.id <= a.id || b.dead || b.ghost || b.air !== a.air) continue;
+          let dx = b.x - a.x;
+          let dy = b.y - a.y;
+          const minD = a.radius + b.radius;
+          const d2 = dx * dx + dy * dy;
+          if (d2 >= minD * minD) continue;
+          let d = Math.sqrt(d2);
+          if (d < 1e-5) {
+            const ang = ((a.id * 7919 + b.id * 104729) % 628) / 100;
+            dx = Math.cos(ang);
+            dy = Math.sin(ang);
+            d = 0;
+          } else {
+            dx /= d;
+            dy /= d;
+          }
+          const allies = !world.areEnemies(a.owner, b.owner);
+          if (allies && (squeezing(world, a) || squeezing(world, b))) continue;
+          const pen = minD - d;
+          const aMoving = a.moving;
+          const bMoving = b.moving;
+          let wa = pushWeight(a);
+          let wb = pushWeight(b);
+          if (allies) {
+            if (aMoving && !bMoving) wb *= 4;
+            else if (bMoving && !aMoving) wa *= 4;
+          }
+          wa /= a.mass;
+          wb /= b.mass;
+          let k = 1;
+          if (!aMoving && !bMoving) {
+            if (pen < 0.03) continue;
+            k = 0.35;
+          }
+          const tot = wa + wb;
+          const sa = Math.min(MAX_PUSH, (wa / tot) * pen * k);
+          const sb = Math.min(MAX_PUSH, (wb / tot) * pen * k);
+          let bx = dx;
+          let by = dy;
+          let ax = -dx;
+          let ay = -dy;
+          // Idle allies step aside instead of being bulldozed ahead.
+          if (allies && aMoving && !bMoving && (a.vx || a.vy)) {
+            const vl = hyp(a.vx, a.vy);
+            const side = sideOf((a.vx * dy - a.vy * dx) / vl, b.id);
+            bx = dx + (-a.vy / vl) * side * 0.9;
+            by = dy + (a.vx / vl) * side * 0.9;
+            const l = hyp(bx, by);
+            bx /= l;
+            by /= l;
+          } else if (allies && bMoving && !aMoving && (b.vx || b.vy)) {
+            const vl = hyp(b.vx, b.vy);
+            const side = sideOf((b.vx * -dy - b.vy * -dx) / vl, a.id);
+            ax = -dx + (-b.vy / vl) * side * 0.9;
+            ay = -dy + (b.vx / vl) * side * 0.9;
+            const l = hyp(ax, ay);
+            ax /= l;
+            ay /= l;
+          }
+          a.x += ax * sa;
+          a.y += ay * sa;
+          b.x += bx * sb;
+          b.y += by * sb;
+          // Crowd arrival: bumping into a unit of the same group that already arrived.
+          if (aMoving && !bMoving && a.mv && a.mv.group && b.arrivedGroup === a.mv.group && !a.mv.arrived) {
+            if (hyp(a.mv.gx - a.x, a.mv.gy - a.y) < 0.6 + 0.6 * Math.sqrt(a.mv.group.n)) arrive(a, a.mv);
+          } else if (bMoving && !aMoving && b.mv && b.mv.group && a.arrivedGroup === b.mv.group && !b.mv.arrived) {
+            if (hyp(b.mv.gx - b.x, b.mv.gy - b.y) < 0.6 + 0.6 * Math.sqrt(b.mv.group.n)) arrive(b, b.mv);
+          }
+        }
       }
     }
   }
