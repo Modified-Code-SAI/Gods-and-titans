@@ -5,6 +5,9 @@
   "description": "Mythic RTS: command worshippers, raise cities, and summon gods, titans and mythical creatures. Browser game with online play.",
   "type": "module",
   "scripts": {
+    "dev": "http-server . -p 3000 -a 0.0.0.0 -c-1 --silent",
+    "build": "node tools/build-site.mjs --out _site",
+    "start": "http-server _site -p 3000 -a 0.0.0.0 -c-1 --silent",
     "serve": "http-server . -p 8080 -c-1 --silent",
     "test": "node --test \"tests/**/*.test.js\"",
     "e2e": "node tools/play-test.mjs --only sp",
