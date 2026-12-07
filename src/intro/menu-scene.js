@@ -40,6 +40,8 @@ export class MenuScene {
    */
   constructor({ canvas, Renderer, quality = 'medium', webgl = null }) {
     this.stage = new IntroStage({ density: quality === 'low' ? 0.6 : 1, peaceful: true });
+    // a few seconds of the village at work before the renderer builds, so workers are already busy on frame 1
+    for (let i = 0; i < 40; i++) this.stage.advance(0.1);
     this.t = 0;
     this.pose = menuPose(this.stage.anchors.village, 0);
     this.renderer = new Renderer(canvas, { viewState: this.stage.vs, setup: this.stage.setup, quality, webgl, timeOfDay: MENU_HOUR });
@@ -54,8 +56,7 @@ export class MenuScene {
     this.sky = new FilmSky();
     this.renderer.scene.add(this.sky.mesh);
     if (this.renderer.terrain && this.renderer.terrain.border) this.renderer.terrain.border.visible = false;
-    // a few seconds of the village at work before the first frame, so the workers are already busy
-    for (let i = 0; i < 40; i++) this.stage.advance(0.1);
+    if (this.renderer.atmo) this.renderer.atmo.setMode(MENU_HOUR);
     this.paintSky();
   }
 
@@ -65,7 +66,6 @@ export class MenuScene {
     this.t += dt;
     this.stage.advance(dt);
     menuPose(this.stage.anchors.village, this.t, this.pose);
-    this.renderer.atmo.setMode(MENU_HOUR);
     this.renderer.update(dt);
     this.paintSky();
   }

@@ -115,7 +115,7 @@ export function runMark(ai, s, fighters, rams, minions) {
   // Like a wave (military.js runAttack): back home when the fight there is lost (the allies' units count
   // on our side). The order is then answered: the army does not walk back into the same fight.
   if (c) {
-    const lf = localForces(ai, c.x, c.y, 14);
+    const lf = localForces(ai, c.x, c.y, 14, { neutral: !!ai.world.survival });
     if ((lf.theirs.n >= 2 || lf.theirs.dpsG > 30) && fightRatio(lf.mine, lf.theirs) < ai.prof.retreatRatio) {
       mil.markDone = m.id;
       command(ai, party, 'move', rally.x, rally.y, true);

@@ -2,6 +2,7 @@
 // motes by day, softly glowing twinkling fireflies at dusk and night. One instanced
 // draw call moved entirely on the GPU, zero per-frame CPU allocation, disabled on Low.
 import * as THREE from 'three';
+import { FOW_UNIFORMS } from './fog.js';
 
 const COUNT = { low: 0, medium: 90, high: 160, ultra: 240 };
 
@@ -15,9 +16,10 @@ const smooth = (v) => {
  * Pure atmosphere mapping for ambient motes at a given 24-hour clock and weather.
  * @param {number} hour 0..24
  * @param {{ rain?: number, snow?: number, mist?: number } | null} weather
+ * @param {{ density: number, night: number, alpha: number }} [out]
  * @returns {{ density: number, night: number, alpha: number }}
  */
-export function ambientState(hour, weather) {
+export function ambientState(hour, weather, out = { density: 0, night: 0, alpha: 0 }) {
   const h = Number.isFinite(hour) ? ((hour % 24) + 24) % 24 : 10;
   // Night/dusk firefly factor: 1 during night (19.5..5.0), smoothly ramping across dusk (17.5..19.5) and dawn (5.0..7.0)
   let night = 0;
@@ -28,9 +30,10 @@ export function ambientState(hour, weather) {
   const dryFactor = 1 - smooth((wet - 0.12) / 0.6);
   // Slightly sparser at noon, richer during golden hours and night firefly hours
   const goldenBoost = (1 - smooth(Math.abs(h - 8.5) / 3.0)) * 0.25 + (1 - smooth(Math.abs(h - 17.8) / 2.2)) * 0.3;
-  const density = clamp01((0.68 + 0.32 * night + goldenBoost) * dryFactor);
-  const alpha = (0.34 + 0.46 * night) * dryFactor;
-  return { density, night, alpha };
+  out.density = clamp01((0.68 + 0.32 * night + goldenBoost) * dryFactor);
+  out.night = night;
+  out.alpha = (0.34 + 0.46 * night) * dryFactor;
+  return out;
 }
 
 const VS = `
@@ -46,6 +49,7 @@ varying vec2 vUv;
 varying float vFade;
 varying float vTwinkle;
 varying float vSeed;
+varying vec2 vWorldXZ;
 void main() {
   vUv = position.xy;
   vSeed = aSeed.z;
@@ -62,6 +66,7 @@ void main() {
   float wander = mix( 0.45, 1.15, uNight );
   xz.x += sin( t * ( 0.42 + 0.35 * aSeed.z ) + phase ) * wander;
   xz.y += cos( t * ( 0.36 + 0.32 * aSeed.y ) + phase * 1.3 ) * wander;
+  vWorldXZ = xz;
   // hover low above the ground (fireflies hug meadows and treetops; sun motes float a little higher)
   float hBand = mix( uHeight, uHeight * 0.55, uNight );
   float y = 0.45 + fract( aSeed.z + t * ( 0.018 + 0.012 * aSeed.x ) * ( 1.0 - 0.5 * uNight ) ) * hBand;
@@ -85,22 +90,29 @@ const FS = `
 uniform vec3 uColorA;
 uniform vec3 uColorB;
 uniform float uAlpha;
+uniform sampler2D uFowTex;
+uniform vec4 uFowSize;
 varying vec2 vUv;
 varying float vFade;
 varying float vTwinkle;
 varying float vSeed;
+varying vec2 vWorldXZ;
 void main() {
   float r = length( vUv - 0.5 ) * 2.0;
   if ( r > 1.0 ) discard;
+  float fow = smoothstep( 0.1, 0.55, texture2D( uFowTex, vWorldXZ * uFowSize.zw ).r );
+  if ( fow < 0.01 ) discard;
   float core = 1.0 - smoothstep( 0.0, 0.42, r );
   float halo = ( 1.0 - smoothstep( 0.18, 1.0, r ) ) * 0.55;
   float shape = clamp( core + halo, 0.0, 1.0 );
-  float a = shape * vFade * vTwinkle * uAlpha;
+  float a = shape * vFade * vTwinkle * uAlpha * fow;
   if ( a < 0.004 ) discard;
   vec3 tint = mix( uColorA, uColorB, fract( vSeed * 3.7 ) );
   vec3 col = mix( tint, vec3( 1.0, 0.98, 0.9 ), core * 0.55 );
   gl_FragColor = vec4( col, a );
 }`;
+
+const _state = { density: 0, night: 0, alpha: 0 };
 
 /** Drifting sunlit dust/pollen motes by day and twinkling fireflies at dusk/night. One draw call, zero CPU allocation. */
 export class AmbientMotesLayer {
@@ -132,6 +144,8 @@ export class AmbientMotesLayer {
       uColorA: { value: new THREE.Color(1.0, 0.91, 0.68) },
       uColorB: { value: new THREE.Color(1.0, 0.82, 0.45) },
       uAlpha: { value: 0.4 },
+      uFowTex: FOW_UNIFORMS.uFowTex,
+      uFowSize: FOW_UNIFORMS.uFowSize,
     };
     this.material = new THREE.ShaderMaterial({
       vertexShader: VS,
@@ -173,7 +187,7 @@ export class AmbientMotesLayer {
       return;
     }
     const far = 1 - smooth((distance - 38) / 32);
-    const st = ambientState(hour, weather);
+    const st = ambientState(hour, weather, _state);
     const visAlpha = st.alpha * far;
     this.mesh.visible = visAlpha > 0.015 && st.density > 0.01;
     if (!this.mesh.visible) return;

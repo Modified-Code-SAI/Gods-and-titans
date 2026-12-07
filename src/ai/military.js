@@ -8,7 +8,8 @@ import { doneOf } from './scan.js';
 import { POP_MAX } from '../config.js';
 import { sacredTarget } from './sacred.js';
 import { markToAnswer, runMark } from './marks.js';
-import { hyp } from '../sim/common.js';
+import { relicOf } from '../sim/relics.js';
+import { hyp, distPointRect } from '../sim/common.js';
 
 const THREAT_RANGE = 12; // enemy units this close to a building threaten the base
 const ROUTE_STEP = 10; // tiles between march waypoints
@@ -20,9 +21,7 @@ function dist(a, b) {
 
 /** Distance from a point to a building footprint. */
 function distToBuilding(x, y, b) {
-  const dx = x < b.tx ? b.tx - x : x > b.tx + b.size ? x - (b.tx + b.size) : 0;
-  const dy = y < b.ty ? b.ty - y : y > b.ty + b.size ? y - (b.ty + b.size) : 0;
-  return Math.sqrt(dx * dx + dy * dy);
+  return distPointRect(x, y, b.tx, b.ty, b.tx + b.size, b.ty + b.size);
 }
 
 /** Group threats near a set of buildings (none while the Decade of Peace holds: nobody can attack). */
@@ -104,6 +103,17 @@ export function localForces(ai, x, y, r, opts = {}) {
     if (e.defeated || !e.towers || world.peace) continue;
     for (const b of e.buildings) {
       if (b.def.attack && b.constructed && !b.dead && hyp(b.x - x, b.y - y) < r) addBuildingToForce(theirs, b, 0);
+    }
+  }
+  for (const b of ai.s.buildings) {
+    if (b.def.attack && b.constructed && !b.dead && hyp(b.x - x, b.y - y) < r) addBuildingToForce(mine, b, 0);
+  }
+  if (opts.allies !== false && ai.s.allies) {
+    for (const a of ai.s.allies) {
+      if (a.defeated || !a.towers) continue;
+      for (const b of a.buildings) {
+        if (b.def.attack && b.constructed && !b.dead && hyp(b.x - x, b.y - y) < r) addBuildingToForce(mine, b, 0);
+      }
     }
   }
   return { mine, theirs };
@@ -388,8 +398,8 @@ export function runMilitary(ai, s) {
     const big = ai.threat.power >= Math.max(1.5, armyPower * 0.3) || (ai.threat.urgent && armed);
     // (An army answering a teammate's mark has left a guard at home: like a wave, only a big threat calls it back.)
     const away = mil.mode === 'attack' || mil.mode === 'mark';
-    if (mil.mode !== 'defend' && (!away || (big && (farAway || ai.threat.power >= armyPower * 0.5)))) {
-      if (!away || big) setMode(ai, 'defend', { ally: false });
+    if (!defendingHome(mil) && (!away || (big && (farAway || ai.threat.power >= armyPower * 0.5)))) {
+      setMode(ai, 'defend', { ally: false });
     }
   } else if (allyThreat && (mil.mode === 'home' || mil.mode === 'creep')) {
     setMode(ai, 'defend', { ally: true });
@@ -606,13 +616,17 @@ function runAttack(ai, s, fighters, rams, all, c, armyForce) {
     setMode(ai, 'home');
     return;
   }
-  if (c && dist(c, tb) > 30) {
+  if (c && dist(c, tb) > 30 && t - (mil.marchRetry || 0) > 20) {
     // The base is far (we were pushed back or the target moved): march again.
-    mil.route = computeRoute(world, c, tb, 4) || [{ x: tb.x, y: tb.y }];
-    mil.wp = 0;
-    mil.phase = 'march';
-    mil.marchStart = t;
-    return;
+    const r = computeRoute(world, c, tb, 4);
+    mil.marchRetry = t;
+    if (r) {
+      mil.route = r;
+      mil.wp = 0;
+      mil.phase = 'march';
+      mil.marchStart = t;
+      return;
+    }
   }
   const tx = tb.x;
   const ty = tb.y + tb.size / 2 + 0.8;
@@ -654,6 +668,14 @@ function manageMilitia(ai, s, armyForce, c) {
     return;
   }
   if (!prof.militia) return;
+  // Keep already-drafted militia directed at the current threat if they went idle or the threat moved.
+  const active = [];
+  for (const id of mil) {
+    const u = world.entities.get(id);
+    if (!u || u.dead) { mil.delete(id); continue; }
+    if (!u.order || (u.order.type === 'attackMove' && hyp(u.order.x - th.x, u.order.y - th.y) > 8)) active.push(id);
+  }
+  if (active.length) ai.issue({ type: 'attackMove', units: active, x: th.x, y: th.y });
   const near = localForces(ai, th.x, th.y, 14);
   const ratio = fightRatio(near.mine, th.force);
   // Near parity the army and Town Center handle a raid; pulling workers then cost far more of them than it saved.
@@ -670,7 +692,7 @@ function manageMilitia(ai, s, armyForce, c) {
   }
   const pool = [];
   for (const u of s.workers) {
-    if (mil.has(u.id)) continue;
+    if (mil.has(u.id) || (ai.pilgrims && ai.pilgrims.has(u.id)) || relicOf(world, u)) continue;
     const d = hyp(u.x - th.x, u.y - th.y);
     if (d <= 14) pool.push({ u, d });
   }

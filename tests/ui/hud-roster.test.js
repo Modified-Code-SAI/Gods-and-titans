@@ -83,13 +83,13 @@ test('the speaker on another player\'s row mutes their chat for the match and un
   assert.equal(button(rows()[0]), undefined, 'not on my own row');
   assert.equal(rows().filter((r) => button(r)).length, 2);
   const target = rows().find((r) => r.dataset.player === '1');
-  button(target).fire('pointerdown', { button: 0 });
+  button(target).click();
   assert.deepEqual([...muted], [1]);
   assert.deepEqual(calls, [[1, true, 'P1']]);
   const again = rows().find((r) => r.dataset.player === '1');
   assert.equal(again.classList.contains('is-muted'), true);
   assert.equal(button(again).getAttribute('aria-pressed'), 'true');
-  button(again).fire('pointerdown', { button: 0 });
+  button(again).click();
   assert.deepEqual([...muted], []);
   assert.deepEqual(calls[1], [1, false, 'P1']);
 });

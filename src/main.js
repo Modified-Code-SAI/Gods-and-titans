@@ -35,6 +35,7 @@ function loadGameModule() {
 
 /** Tear down the running game (if any) and show the title screen (or another menu screen). */
 function backToMenu(screen = 'title', opts = {}) {
+  ++launchSeq;
   if (current) {
     const g = current;
     current = null;
@@ -78,11 +79,14 @@ function clearStartNotice(el = document.getElementById('start-message'), fade = 
   setTimeout(() => el.remove(), 900);
 }
 
+let launchSeq = 0;
+
 /**
  * Called by the menu when a lobby starts.
  * @param {{ role: 'host'|'client', setup: object, myIndex: number, conns?: Map<number, object>, conn?: object, lobby: object }} launch
  */
 export async function startGame(launch) {
+  const seq = ++launchSeq;
   globalThis.__mythicwarLaunch = launch; // debug / test hook
   hideMenu();
   if (current) {
@@ -101,7 +105,9 @@ export async function startGame(launch) {
   if (skirmish) import('./net/lobby.js').then((mod) => saveSkirmish(mod, skirmish)).catch(() => {});
   try {
     await paintedFrame();
+    if (seq !== launchSeq) return;
     const { Game } = await loadGameModule();
+    if (seq !== launchSeq) return;
     const game = new Game({
       launch,
       settings: getSettings(),
@@ -145,7 +151,7 @@ export async function startGame(launch) {
     await game.ready;
   } catch (err) {
     console.error('[main] the game failed to start', err);
-    if (!current) {
+    if (!current && seq === launchSeq) {
       // Nothing on screen to show the error: go back to the menu (which also closes
       // the lobby, so joined friends hear that the room is gone) and say what happened.
       showMenu('title');
@@ -161,6 +167,7 @@ export async function startGame(launch) {
  * or a replay starting over at an earlier moment, with { startAt, viewer, speed, camera }).
  */
 export async function startReplay(what, opts = {}) {
+  const seq = ++launchSeq;
   hideMenu();
   if (current) {
     current.dispose();
@@ -169,13 +176,16 @@ export async function startReplay(what, opts = {}) {
   const notice = showStartNotice('Unrolling the chronicle…');
   try {
     await paintedFrame();
+    if (seq !== launchSeq) return;
     let record = what;
     if (typeof what === 'string') {
       const store = await import('./game/replay-store.js');
       record = await store.loadReplay(what);
     }
+    if (seq !== launchSeq) return;
     if (!record) throw new Error('that replay could not be read');
     const { Game } = await loadGameModule();
+    if (seq !== launchSeq) return;
     const game = new Game({
       replay: { ...opts, record },
       settings: getSettings(),
@@ -189,7 +199,7 @@ export async function startReplay(what, opts = {}) {
     await game.ready;
   } catch (err) {
     console.error('[main] the replay failed to start', err);
-    if (!current) {
+    if (!current && seq === launchSeq) {
       showMenu('career');
       if (menu) menu.toast('That replay could not be played.');
     }
@@ -307,7 +317,8 @@ function boot() {
   // A controller works the menus too (DESIGN 9, "Gamepad"); in a match the InputController reads it instead.
   new MenuPad({ inMatch: () => !!(window.__game && window.__game.input) }).startLazy();
   // Keep a copy of the game so the next start works offline (DESIGN 11 "Offline"); after the page is up.
-  window.addEventListener('load', () => registerOffline(), { once: true });
+  if (document.readyState === 'complete') registerOffline();
+  else window.addEventListener('load', () => registerOffline(), { once: true });
   const webgl2 = hasWebGL2();
   const notices = [];
   if (!webgl2) {

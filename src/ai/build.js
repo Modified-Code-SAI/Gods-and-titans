@@ -22,6 +22,7 @@ export function pickBuilder(ai, s, x, y, exclude) {
   for (const u of s.workers) {
     if (exclude && exclude.has(u.id)) continue;
     if (ai.militia && ai.militia.has(u.id)) continue;
+    if (ai.pilgrims && ai.pilgrims.has(u.id)) continue;
     const j = s.job.get(u.id);
     // A relic carrier is never taken (runRelics sends it back to its Temple, and the two orders swapped every think).
     if (j === 'build' || j === 'fight' || j === 'relic' || relicOf(ai.world, u)) continue;

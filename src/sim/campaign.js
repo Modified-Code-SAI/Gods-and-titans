@@ -32,10 +32,10 @@ export function campaignOn(setup) {
   return !!missionOf(setup);
 }
 
-const DIFF_LADDER = ['tutorial', 'easy', 'normal', 'hard', 'brutal'];
+const DIFF_LADDER = ['easy', 'normal', 'hard', 'brutal'];
 function scaleCampaignDiff(base, mode) {
   const b = base || 'normal';
-  if (!mode || mode === 'normal') return b;
+  if (b === 'tutorial' || !mode || mode === 'normal') return b;
   const idx = DIFF_LADDER.indexOf(b);
   if (idx < 0) return b;
   if (mode === 'story') return DIFF_LADDER[Math.max(0, idx - 1)];
@@ -225,6 +225,7 @@ function fire(world, cp, i, sayLater = null) {
       world.emit({ type: 'objective', i: k, s: cp.state[k] });
     }
   }
+  let spawned = true;
   if (e.spawn) {
     const s = e.spawn;
     cp.spawned.add(s.tag);
@@ -242,9 +243,11 @@ function fire(world, cp, i, sayLater = null) {
         else if (s.guard) u.cGuard = true;
       }
       if (s.march) march(world, units, s.target);
+    } else {
+      spawned = false;
     }
   }
-  if (e.say) {
+  if (e.say && spawned) {
     if (sayLater) sayLater.push(i);
     else world.emit({ type: 'campaignSay', e: i });
   }
@@ -441,6 +444,7 @@ export function updateCampaign(world) {
   const says = []; // the lines of events fired by an objective done now: said unless the mission ends with it
   for (let i = 0; i < m.objectives.length; i++) {
     const o = m.objectives[i];
+    if (cp.state[i] !== OPEN && o.kind !== 'protect') continue;
     const [ok, v] = judge(world, cp, o);
     cp.value[i] = v;
     if (cp.state[i] !== OPEN) continue;
@@ -458,10 +462,10 @@ export function updateCampaign(world) {
         if (!cp.fired[k] && e.after === o.id) fire(world, cp, k, says);
       });
     } else if (Number.isFinite(o.limit) && world.time >= o.limit - 1e-9) {
-      // Out of time: not done by its limit, the objective fails, and the mission with it.
+      // Out of time: not done by its limit, the objective fails (and the mission if mandatory).
       cp.state[i] = FAILED;
       cp.shown[i] = true;
-      failed = true;
+      if (!o.optional) failed = true;
       world.emit({ type: 'objective', i, s: FAILED });
     }
   }

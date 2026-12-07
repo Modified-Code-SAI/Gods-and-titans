@@ -138,6 +138,11 @@ export class MarketView {
     this.update();
   }
 
+  invalidate() {
+    this.partnerSig = '';
+    if (this.isOpen) this.update();
+  }
+
   /** Refresh the panel (partners, amounts, summary); cheap while closed. */
   update() {
     const vs = this.vs;

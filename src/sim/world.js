@@ -17,14 +17,14 @@ import { SpatialHash } from './spatial.js';
 import { updateMovement } from './movement.js';
 import { computeDerived, tickStatuses, updateAuras } from './status.js';
 import { dealDamage, updateProjectiles, updateTower } from './combat.js';
-import { updateDelayed, updateFields, defaultManualMask, refreshAutocast } from './abilities.js';
+import { updateDelayed, updateFields, defaultManualMask, refreshAutocast, applyDashHits } from './abilities.js';
 import { computePrayerSpots, mineSpots, nearestMine } from './economy.js';
 import { canPlace, placementError, findPlacement, updateConstruction, updateBuildingRepair } from './construction.js';
 import { updateProduction } from './production.js';
 import { cancelMerge } from './homes.js';
 import { awardSpoils, accrueBlessedFaith } from './spoils.js';
 import { spawnCreeps } from './creeps.js';
-import { setupRelics, updateRelics, onCampMemberKilled } from './relics.js';
+import { setupRelics, updateRelics, onCampMemberKilled, onCarrierKilled } from './relics.js';
 import { setOrder, discardOrder, updateUnit, onUnitAttacked } from './orders.js';
 import { applyCommand, normalizeCommand, MAX_COMMANDS_PER_TICK } from './commands.js';
 import { buildSnapshot } from './snapshot.js';
@@ -35,7 +35,7 @@ import { isTutorial, tutorialStart } from './tutorial.js';
 import { campaignOn, missionOf, campaignStart, createCampaign, updateCampaign, campaignVictory } from './campaign.js';
 import { startOf } from '../data/twists.js';
 import { createSites, updateSites, accrueSiteFaith, sacredVictoryOn, siteBlocksFootprint } from './sacred.js';
-import { hyp, distPointRectSq } from './common.js';
+import { hyp, distPointRectSq, round2 } from './common.js';
 import { buildingsNear } from './building-grid.js';
 
 const queryBuildingsTmp = [];
@@ -84,6 +84,7 @@ export class World {
     this.maxRadius = 0.5;
     this._bgrid = null; // building-grid.js, rebuilt on demand (not saved)
     this._defeatCounts = null; // scratch counts for checkDefeats (not saved)
+    this._dropOffs = null; // per-player drop-off cache (not saved)
     this._tmpQuery = [];
     this._tmpTarget = [];
     this._tmpSteer = [];
@@ -322,7 +323,9 @@ export class World {
     const p = this.players[b.owner];
     const m = buildingMods(p ? p.mods : NO_MODS, b.type);
     const newMax = b.def.hp + m.hp;
-    b.hp = Math.max(1, Math.min(newMax, b.hp + (newMax - b.maxHp)));
+    const delta = newMax - b.maxHp;
+    const add = b.constructed ? delta : delta * (0.1 + 0.9 * b.buildProgress);
+    b.hp = Math.max(1, Math.min(newMax, b.hp + add));
     b.maxHp = newMax;
     b.armor = b.def.armor + m.armor;
     b.dmgMult = 1 + m.damage;
@@ -532,6 +535,8 @@ export class World {
     p.gold -= cost.gold || 0;
     p.wood -= cost.wood || 0;
     p.faith -= cost.faith || 0;
+    if (p.gold < 0 && p.gold > -1e-6) p.gold = 0;
+    if (p.wood < 0 && p.wood > -1e-6) p.wood = 0;
     if (p.faith < 0 && p.faith > -1e-6) p.faith = 0;
   }
 
@@ -581,7 +586,7 @@ export class World {
       const p = this.players[t.owner];
       if (p && this.time - p.lastAlert >= UNDER_ATTACK_COOLDOWN) {
         p.lastAlert = this.time;
-        this.emit({ type: 'underAttack', player: t.owner, x: Math.round(t.x * 100) / 100, y: Math.round(t.y * 100) / 100, id: t.id });
+        this.emit({ type: 'underAttack', player: t.owner, x: round2(t.x), y: round2(t.y), id: t.id });
       }
     }
     if (t.kind === 'unit' && src && amount > 0) onUnitAttacked(this, t, src);
@@ -596,15 +601,15 @@ export class World {
     e.dead = true;
     e.hp = 0;
     const killer = src ? src.owner : undefined;
-    const r2 = (v) => Math.round(v * 100) / 100;
     if (e.kind === 'unit') {
-      this.emit({ type: 'death', id: e.id, t: e.type, o: e.owner, x: r2(e.x), y: r2(e.y), k: 'u' });
+      this.emit({ type: 'death', id: e.id, t: e.type, o: e.owner, x: round2(e.x), y: round2(e.y), k: 'u' });
       discardOrder(this, e, e.order);
       for (const q of e.orders) discardOrder(this, e, q);
       e.order = null;
       e.orders.length = 0;
       e.mv = null;
       e.forced = null;
+      onCarrierKilled(this, e);
       const p = this.players[e.owner];
       if (p) {
         if (!expired) {
@@ -625,12 +630,12 @@ export class World {
         if (e.owner === NEUTRAL && kp) {
           const amount = 10 + 10 * (e.def.tier || 1);
           kp.gold += amount;
-          this.emit({ type: 'bounty', player: killer, amount, x: r2(e.x), y: r2(e.y) });
+          this.emit({ type: 'bounty', player: killer, amount, x: round2(e.x), y: round2(e.y) });
         }
       }
       if (e.camp) onCampMemberKilled(this, e, killer);
     } else if (e.kind === 'building') {
-      this.emit({ type: 'death', id: e.id, t: e.type, o: e.owner, x: r2(e.x), y: r2(e.y), k: 'b' });
+      this.emit({ type: 'death', id: e.id, t: e.type, o: e.owner, x: round2(e.x), y: round2(e.y), k: 'b' });
       this.releaseBuilding(e, true);
       if (e.constructed && !e.def.wall) {
         // A loss whoever (or whatever) brought it down, as for units: creatures, a surrender.
@@ -875,7 +880,7 @@ export class World {
     }
 
     this.paths.process();
-    updateMovement(this);
+    updateMovement(this, applyDashHits);
 
     const bl = this.buildingList;
     for (let i = 0; i < bl.length; i++) {
@@ -955,7 +960,10 @@ export class World {
       this.entities.delete(b.id);
       deadB = true;
     }
-    if (deadB) this.buildingList = bl.filter((b) => !b.dead);
+    if (deadB) {
+      this.buildingList = bl.filter((b) => !b.dead);
+      this._dropOffs = null;
+    }
     const ml = this.mineList;
     let deadM = false;
     for (let i = 0; i < ml.length; i++) {
@@ -965,6 +973,13 @@ export class World {
       deadM = true;
     }
     if (deadM) this.mineList = ml.filter((m) => !m.dead);
+    if (removed || deadB || deadM) {
+      this._tmpQuery.length = 0;
+      this._tmpTarget.length = 0;
+      this._tmpSteer.length = 0;
+      this._tmpSurround.length = 0;
+      queryBuildingsTmp.length = 0;
+    }
     if (this.tickCount % 20 === 0) this.recomputePop();
   }
 

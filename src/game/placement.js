@@ -8,31 +8,38 @@
 import { TERRAIN, DROPOFF_MINE_GAP, WALL_PLACE_RANGE } from '../config.js';
 import { BUILDINGS, UNITS, GOLD_MINE } from '../data/index.js';
 import { wallLine } from '../data/walls.js';
+import { distPointRect } from '../sim/common.js';
+import {
+  CANT_BUILD, TOO_CLOSE_TO_MINE, TREES_IN_WAY, BUILDING_IN_WAY, MINE_IN_WAY,
+  UNIT_IN_WAY, WALL_THERE, WALL_TOO_FAR,
+} from '../sim/construction.js';
 import { PEACE_ANCHOR, peaceBlocksFootprint, peaceBuildNotice } from '../sim/peace.js';
 import { SITE_IN_WAY, siteBlocksFootprint } from '../sim/sacred.js';
 
 /** Minimum Chebyshev gap (empty tiles) between a drop-off (Town Center, Storehouse) and a gold mine. */
 export const MINE_GAP = DROPOFF_MINE_GAP;
-/** @deprecated same as MINE_GAP (it applies to every drop-off now). */
-export const TC_MINE_GAP = DROPOFF_MINE_GAP;
 
-/** Error texts, identical to the sim's (UNEXPLORED excepted: the sim does not know the fog). */
-export const CANT_BUILD = "Can't build there.";
-export const TOO_CLOSE_TO_MINE = 'Too close to a gold mine.';
-export const TREES_IN_WAY = 'Trees in the way.';
-export const BUILDING_IN_WAY = 'Another building is in the way.';
-export const MINE_IN_WAY = 'A gold mine is in the way.';
-export const UNIT_IN_WAY = 'Something is in the way.';
+/** Error texts, shared with the sim (UNEXPLORED excepted: the sim does not know the fog). */
+export {
+  CANT_BUILD, TOO_CLOSE_TO_MINE, TREES_IN_WAY, BUILDING_IN_WAY, MINE_IN_WAY,
+  UNIT_IN_WAY, WALL_THERE, WALL_TOO_FAR,
+};
 export const UNEXPLORED = 'Unexplored ground.';
-export const WALL_THERE = 'The wall is already there.';
-export const WALL_TOO_FAR = 'Too far from your Worshippers.';
 
 const WALKABLE = new Set([TERRAIN.GRASS, TERRAIN.DIRT, TERRAIN.SAND]);
 
-function distPointRect(px, py, x0, y0, x1, y1) {
-  const dx = px < x0 ? x0 - px : px > x1 ? px - x1 : 0;
-  const dy = py < y0 ? y0 - py : py > y1 ? py - y1 : 0;
-  return Math.hypot(dx, dy);
+function mineExplored(vs, e) {
+  if (!vs.explored || vs.revealAll) return true;
+  const W = vs.map.width;
+  const H = vs.map.height;
+  for (let dy = 0; dy < GOLD_MINE.size; dy++) {
+    for (let dx = 0; dx < GOLD_MINE.size; dx++) {
+      const x = e.tx + dx;
+      const y = e.ty + dy;
+      if (x >= 0 && y >= 0 && x < W && y < H && vs.explored[y * W + x] === 1) return true;
+    }
+  }
+  return false;
 }
 
 /**
@@ -40,7 +47,8 @@ function distPointRect(px, py, x0, y0, x1, y1) {
  * segments (a tower may be raised over it); joins: my own wall segment or a tower that joined
  * the wall (a dragged wall skips the tile).
  */
-function knownFootprints(vs, planned) {
+function knownFootprints(vs, playerIndex, planned) {
+  const me = Number.isInteger(playerIndex) ? playerIndex : vs.myIndex;
   const out = [];
   for (const p of planned || []) {
     const def = p && BUILDINGS[p.b];
@@ -48,6 +56,8 @@ function knownFootprints(vs, planned) {
   }
   for (const e of vs.entities.values()) {
     if (e.k === 'm') {
+      // Unexplored mines must not leak through the drop-off ghost's mine gap.
+      if (!mineExplored(vs, e)) continue;
       out.push({ tx: e.tx, ty: e.ty, size: GOLD_MINE.size, mine: true });
       continue;
     }
@@ -55,7 +65,7 @@ function knownFootprints(vs, planned) {
     // Enemy buildings only when seen (no information leak through the ghost).
     if (vs.isEnemy(e.o) && !(vs.lastSeen && vs.lastSeen.has(e.id)) && !vs.isEntityVisible(e)) continue;
     const d = BUILDINGS[e.t];
-    const mine = e.o === vs.myIndex;
+    const mine = e.o === me;
     out.push({ tx: e.tx, ty: e.ty, size: (d && d.size) || 2, mine: false, wall: mine && !!(d && d.wall), joins: mine && !!(d && (d.wall || d.joinsWalls)) });
   }
   if (vs.lastSeen) {
@@ -110,7 +120,7 @@ export function peaceAnchors(vs) {
 export function checkPlacement(vs, playerIndex, buildingTypeId, tx, ty, planned = null) {
   const def = typeof buildingTypeId === 'string' && Object.hasOwn(BUILDINGS, buildingTypeId) ? BUILDINGS[buildingTypeId] : null;
   if (!def || !Number.isFinite(tx) || !Number.isFinite(ty)) return { valid: false, tiles: [], size: 0, message: CANT_BUILD, peace: false };
-  return checkFootprint(vs, def, Math.floor(tx), Math.floor(ty), knownFootprints(vs, planned), peaceAnchors(vs));
+  return checkFootprint(vs, def, Math.floor(tx), Math.floor(ty), knownFootprints(vs, playerIndex, planned), peaceAnchors(vs));
 }
 
 /** checkPlacement for a known building def, with the blocking footprints and kept-clear Town Centers worked out once. */
@@ -254,7 +264,7 @@ export function checkWallLine(vs, playerIndex, typeId, x0, y0, x1, y1, planned =
   const def = typeof typeId === 'string' && Object.hasOwn(BUILDINGS, typeId) ? BUILDINGS[typeId] : null;
   const none = { tiles: [], build: 0, cost: { gold: 0, wood: 0, faith: 0 }, message: CANT_BUILD };
   if (!def || !def.wall || ![x0, y0, x1, y1].every(Number.isFinite)) return none;
-  const footprints = knownFootprints(vs, planned);
+  const footprints = knownFootprints(vs, playerIndex, planned);
   const anchors = peaceAnchors(vs);
   const held = (tx, ty) => footprints.some((f) => f.joins && tx >= f.tx && tx < f.tx + f.size && ty >= f.ty && ty < f.ty + f.size);
   const inReach = (tx, ty) => !workers || workers.some((w) => Math.hypot(w.x - (tx + 0.5), w.y - (ty + 0.5)) <= WALL_PLACE_RANGE);

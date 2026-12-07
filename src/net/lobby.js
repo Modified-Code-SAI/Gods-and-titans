@@ -27,7 +27,7 @@ const KICK_CLOSE_DELAY_MS = 300;
 // After the game started, closing the lobby (back at the title) also drops any game
 // connection still open, e.g. when the game never got to create its session. A normal
 // quit has closed them by then: the session closes each 300 ms after its `end`.
-const GAME_CLOSE_DELAY_MS = 1000;
+const GAME_CLOSE_DELAY_MS = 3000;
 // Connections that have not said HELLO yet. An honest client says it as soon as
 // its link opens, so only a few are ever waiting; more are turned away at once
 // (they hold no member, limiters or timer), which bounds what a flood of
@@ -275,13 +275,12 @@ export class LobbyHost {
     this.chatCbs = new Set();
     this.started = started;
     this.closed = false;
-    this.gameConns = null;
     this.rejoinTokens = new Map(); // token → player index, for the humans of the started game
     this.rejoining = new Set(); // connections after the start that have not said HELLO yet
     this.rejoinHandler = null; // (index, conn) → reason | null, set by the game's HostSession
     this.hostToken = null; // the host's own token: a new host (migration) seats this browser with it
     this.playerSlots = null; // player index → slot index of the started game (the rematch seats its players again)
-    this.seats = new Map(); // after a rematch opens: rejoin token → { slot, pantheon, team, color } held for that player
+    this.seats = new Map(); // after a rematch opens: rejoin token → { slot, pantheon, team, color, handicap } held for that player
     this.lastFullNotice = -Infinity;
     this.state = {
       roomCode: this.roomCode,
@@ -509,6 +508,7 @@ export class LobbyHost {
         team: keep ? seat.team : prev.team,
         pantheon: keep ? seat.pantheon : 'random',
         color: this.freeColor(keep ? seat.color : prev.color, index),
+        handicap: keep && HANDICAPS.includes(seat.handicap) ? seat.handicap : prev.handicap,
         peerId: m.peerId,
       });
       m.joined = true;
@@ -804,7 +804,6 @@ export class LobbyHost {
     this.members.clear();
     this.started = true;
     this.state.started = true;
-    this.gameConns = conns;
     for (const cb of [...this.changeCbs]) cb(this.state);
     // The endpoint (the PeerJS peer of the room code) stays open for the whole game, so that a player
     // who drops out can come back (handleRejoin); close() drops it when the host leaves the game.
@@ -834,7 +833,6 @@ export class LobbyHost {
       this.refuse(r.conn, REASONS.REJOIN_OVER);
     }
     this.rejoinHandler = null;
-    this.gameConns = null; // the game's links belong to its session, which closes them
     let slots;
     let playerSlots = this.playerSlots;
     if (playerSlots) {
@@ -846,7 +844,8 @@ export class LobbyHost {
       playerSlots = new Map(order.map((index, slot) => [index, slot]));
       slots = order.map((index, slot) => {
         const p = players[index];
-        const color = Math.max(0, PLAYER_COLORS.indexOf(p.color));
+        const pc = typeof p.color === 'string' ? p.color.toLowerCase() : '';
+        const color = Math.max(0, PLAYER_COLORS.findIndex((c) => c.toLowerCase() === pc));
         const extra = { team: intIn(p.team, 1, MAX_PLAYERS) ?? 1, color, pantheon: isPantheonChoice(p.pantheon) ? p.pantheon : 'random', handicap: HANDICAPS.includes(p.handicap) ? p.handicap : 100 };
         if (slot === 0) return slotOf('host', { ...extra, name: sanitizeName(name || p.name, 'Host'), peerId: 'host' });
         if (p.kind === 'ai') {
@@ -870,9 +869,9 @@ export class LobbyHost {
       const slot = playerSlots.get(index);
       if (slot === undefined || !slots[slot] || slots[slot].kind !== 'human') continue;
       const s = slots[slot];
-      this.seats.set(token, { slot, pantheon: s.pantheon, team: s.team, color: s.color });
+      this.seats.set(token, { slot, pantheon: s.pantheon, team: s.team, color: s.color, handicap: s.handicap });
     }
-    slots = slots.map((s) => (s.kind === 'human' ? slotOf('open', { team: s.team, color: s.color }) : s));
+    slots = slots.map((s) => (s.kind === 'human' ? slotOf('open', { team: s.team, color: s.color, handicap: s.handicap }) : s));
     this.state.slots = slots;
     this.rejoinTokens = new Map();
     this.hostToken = null;
@@ -897,7 +896,8 @@ export class LobbyHost {
         r.done();
         this.refuse(r.conn, REASONS.HOST_CLOSED);
       }
-      setTimeout(() => this.endpoint.close(), GAME_CLOSE_DELAY_MS);
+      if (!this.endpoint.conns || this.endpoint.conns.size === 0) this.endpoint.close();
+      else setTimeout(() => this.endpoint.close(), GAME_CLOSE_DELAY_MS);
       return;
     }
     for (const m of [...this.members]) {
@@ -933,8 +933,19 @@ export class LobbyClient {
       } catch (err) {
         if (left <= 0 || !err || err.message !== REASONS.REMATCH_LATER || (opts.signal && opts.signal.aborted)) throw err;
       }
-      await new Promise((r) => setTimeout(r, 1000));
-      if (opts.signal && opts.signal.aborted) throw abortError();
+      await new Promise((resolve, reject) => {
+        const sig = opts.signal;
+        if (sig && sig.aborted) return reject(abortError());
+        const onAbort = () => {
+          clearTimeout(timer);
+          reject(abortError());
+        };
+        const timer = setTimeout(() => {
+          if (sig) sig.removeEventListener('abort', onAbort);
+          resolve();
+        }, 1000);
+        if (sig) sig.addEventListener('abort', onAbort, { once: true });
+      });
     }
   }
 
@@ -1186,6 +1197,10 @@ export class LobbyClient {
 
   /** Leave the lobby. */
   leave() {
+    if (this.notifyTimer) {
+      clearTimeout(this.notifyTimer);
+      this.notifyTimer = null;
+    }
     if (this.started) {
       this.conn.close('left'); // the game session closes it too; this covers a game that never started
       return;

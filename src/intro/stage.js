@@ -44,15 +44,16 @@ function clearForest(map, { x0, y0, x1, y1 }) {
   }
 }
 
-function stageSetup() {
+function stageSetup(peaceful = false) {
+  const players = [
+    { index: 0, name: 'Athens', team: 1, pantheon: 'greek', color: PLAYER_COLORS[0], kind: 'human', difficulty: null },
+  ];
+  if (!peaceful) players.push({ index: 1, name: 'Midgard', team: 2, pantheon: 'norse', color: PLAYER_COLORS[1], kind: 'human', difficulty: null });
   return {
     version: '0.1.0',
     seed: STAGE_SEED,
     mapSize: 'small',
-    players: [
-      { index: 0, name: 'Athens', team: 1, pantheon: 'greek', color: PLAYER_COLORS[0], kind: 'human', difficulty: null },
-      { index: 1, name: 'Midgard', team: 2, pantheon: 'norse', color: PLAYER_COLORS[1], kind: 'human', difficulty: null },
-    ],
+    players,
   };
 }
 
@@ -65,7 +66,7 @@ export class IntroStage {
   constructor({ density = 1, peaceful = false } = {}) {
     this.density = Math.max(0.3, Math.min(1, density));
     this.peaceful = !!peaceful;
-    this.setup = stageSetup();
+    this.setup = stageSetup(this.peaceful);
     const mapData = generateMap(mapOptions(this.setup));
     mapData.camps = []; // no neutral creatures: the cast is the film's own
     clearForest(mapData, GLADE);
@@ -155,7 +156,7 @@ export class IntroStage {
     // the Greek village is a city: the town centre at its grandest, so the temple, the Titan Gate and the whole roster are open
     tc.tier = 3;
     w.players[greek].tier = 3;
-    w.players[norse].tier = 3;
+    if (w.players[norse]) w.players[norse].tier = 3;
     const mine = w.mineList[greek];
     const C = { x: tc.x, y: tc.y };
     this.anchors.village = C;

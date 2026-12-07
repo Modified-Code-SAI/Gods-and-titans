@@ -57,16 +57,27 @@ export function styleLine(s) {
   return s.tagline ? h('p.mw-pcard-style', h('b', s.tagline), ` — ${s.playstyle}`) : null;
 }
 
-function card(s, selected, onPick) {
+function card(s, selected, onPick, browse = false) {
   const c = s.colors;
-  const el = h('button.mw-pcard', {
-    type: 'button',
+  const tag = browse ? 'article.mw-pcard' : 'div.mw-pcard';
+  const attrs = {
     class: selected ? 'is-selected' : '',
     dataset: { pantheon: s.id },
     style: { '--p-accent': c.accent || '#d4af37', '--p-head-a': s.head[0], '--p-head-b': s.head[1] },
-    onclick: () => onPick(s.id),
-    'aria-pressed': selected ? 'true' : 'false',
-  },
+  };
+  if (!browse) {
+    attrs.role = 'button';
+    attrs.tabindex = '0';
+    attrs['aria-pressed'] = selected ? 'true' : 'false';
+    attrs.onclick = () => onPick(s.id);
+    attrs.onkeydown = (e) => {
+      if (e.key === 'Enter' || e.key === ' ') {
+        e.preventDefault();
+        onPick(s.id);
+      }
+    };
+  }
+  const el = h(tag, attrs,
   h('div.mw-pcard-head',
     h('span.mw-pcard-emblem', { 'aria-hidden': 'true' }, s.emblem),
     h('span.mw-pcard-titles',
@@ -94,11 +105,18 @@ function card(s, selected, onPick) {
 
 function randomCard(selected, onPick) {
   const icons = allSummaries().map((s) => s.emblem).join(' ');
-  return h('button.mw-pcard.mw-pcard--random', {
-    type: 'button',
+  return h('div.mw-pcard.mw-pcard--random', {
+    role: 'button',
+    tabindex: '0',
     class: selected ? 'is-selected' : '',
     dataset: { pantheon: 'random' },
     onclick: () => onPick('random'),
+    onkeydown: (e) => {
+      if (e.key === 'Enter' || e.key === ' ') {
+        e.preventDefault();
+        onPick('random');
+      }
+    },
     'aria-pressed': selected ? 'true' : 'false',
   },
   h('div.mw-pcard-head',
@@ -149,10 +167,25 @@ export function openPantheonPicker({ host, current = null, title = 'Choose your 
       e.stopPropagation();
       e.preventDefault();
       close();
+      return;
+    }
+    if (e.key === 'Tab' && typeof dialog.querySelectorAll === 'function') {
+      const focusables = [...dialog.querySelectorAll('button:not([disabled]), [tabindex]:not([tabindex="-1"])')];
+      if (!focusables.length) return;
+      const first = focusables[0];
+      const last = focusables[focusables.length - 1];
+      const active = typeof document !== 'undefined' ? document.activeElement : null;
+      if (e.shiftKey && (active === first || (typeof dialog.contains === 'function' && !dialog.contains(active)))) {
+        e.preventDefault();
+        last.focus({ preventScroll: true });
+      } else if (!e.shiftKey && (active === last || (typeof dialog.contains === 'function' && !dialog.contains(active)))) {
+        e.preventDefault();
+        first.focus({ preventScroll: true });
+      }
     }
   };
   const grid = h('div.mw-pgrid',
-    allSummaries().map((s) => card(s, !browse && s.id === current, pick)),
+    allSummaries().map((s) => card(s, !browse && s.id === current, pick, browse)),
     browse ? null : randomCard(current === 'random', pick),
   );
   const closeBtn = h('button.mw-icon-btn.mw-modal-close', { type: 'button', title: 'Close (Esc)', 'aria-label': 'Close', onclick: () => {

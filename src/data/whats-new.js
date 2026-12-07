@@ -3,8 +3,21 @@
 // opened. Add an update at the top with a fresh id; the badge comes back for everyone who has seen the last one.
 // Kept per browser (localStorage), like the settings. Plain words: what a player can now do, not how it was built.
 
+import { safeStorage as store } from '../storage.js';
+
 /** The updates, newest first: { id, date, title, items: string[] }. */
 export const NEWS = [
+  {
+    id: '2026-12-06-polish-and-fixes',
+    date: '6 December 2026',
+    title: 'Polish, sharper battles and smoother frames',
+    items: [
+      'Loki now evades incoming blows and Hanuman mends himself in battle, while invulnerability shields gods from stuns and slows too.',
+      'Town Centers can now rally new Worshippers straight to a Shrine to pray, and Trial of the Titans waves land cleanly on Islands.',
+      'Computer players research upgrades and spend their stone more wisely, and the after-game chronicle now shows your full victory and speed score.',
+      'Crisper shadows, smoother Low-quality frame rates, cleaner tooltips and menus, steadier music fade-ins and better offline support.',
+    ],
+  },
   {
     id: '2026-11-19-poisoned-river',
     date: '19 November 2026',
@@ -192,14 +205,6 @@ export const NEWS = [
 ];
 
 const KEY = 'mythicwar-news-seen';
-
-function store() {
-  try {
-    return typeof localStorage !== 'undefined' ? localStorage : null;
-  } catch {
-    return null;
-  }
-}
 
 /** The id of the newest update this browser has opened, or null. */
 export function newsSeen() {

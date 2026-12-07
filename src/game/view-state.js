@@ -599,7 +599,10 @@ export class ViewState {
     for (const v of this.entities.values()) {
       if (v.k !== 'b' || !this.isEnemy(v.o)) continue;
       const size = (BUILDINGS[v.t] && BUILDINGS[v.t].size) || 2;
-      if (this.footprintVisible(v.tx, v.ty, size)) this.lastSeen.set(v.id, { ...v });
+      if (this.footprintVisible(v.tx, v.ty, size)) {
+        const ls = { ...v, ix: v.x, iy: v.y, if: v.f || 0 };
+        this.lastSeen.set(v.id, ls);
+      }
     }
     for (const [id, ls] of this.lastSeen) {
       const cur = this.entities.get(id);
@@ -691,11 +694,6 @@ export class ViewState {
         v.iy = h.y[i] + dy * u;
         v.if = lerpAngle(h.f[i], h.f[j], u);
       }
-    }
-    for (const ls of this.lastSeen.values()) {
-      ls.ix = ls.x;
-      ls.iy = ls.y;
-      ls.if = ls.f || 0;
     }
   }
 }

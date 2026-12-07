@@ -100,8 +100,16 @@ export class HoverTag {
       }
       this.node.className = `hud-hovertag is-${info.rel}`;
     }
-    this.node.style.transform = `translate(${Math.round(x + 16)}px, ${Math.round(y + 20)}px)`;
     this.node.hidden = false;
+    const winW = typeof window !== 'undefined' && window.innerWidth ? window.innerWidth : 1280;
+    const winH = typeof window !== 'undefined' && window.innerHeight ? window.innerHeight : 720;
+    const w = this.node.offsetWidth || 180;
+    const h = this.node.offsetHeight || 64;
+    let tx = Math.round(x + 16);
+    let ty = Math.round(y + 20);
+    if (tx + w > winW - 8) tx = Math.max(8, Math.round(x - w - 12));
+    if (ty + h > winH - 8) ty = Math.max(8, Math.round(y - h - 12));
+    this.node.style.transform = `translate(${tx}px, ${ty}px)`;
   }
 
   hide() {

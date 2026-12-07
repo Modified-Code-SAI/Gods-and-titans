@@ -24,8 +24,6 @@ export const CLIMATES = Object.freeze({
   forest: { rain: 0.24, snow: 0, mist: 0.3 },
 });
 
-export const WEATHER_KINDS = ['rain', 'snow', 'mist'];
-
 const clamp01 = (v) => (v < 0 ? 0 : v > 1 ? 1 : v);
 const smooth = (v) => {
   const t = clamp01(v);
@@ -85,6 +83,13 @@ const RAIN_GREY = new THREE.Color(0.55, 0.6, 0.66);
 const SNOW_GREY = new THREE.Color(0.8, 0.83, 0.88);
 const MIST_GREY = new THREE.Color(0.72, 0.75, 0.76);
 
+function tintGrey(c, base, k) {
+  const l = 0.2126 * c.r + 0.7152 * c.g + 0.0722 * c.b;
+  const bl = 0.2126 * base.r + 0.7152 * base.g + 0.0722 * base.b;
+  _grey.copy(base).multiplyScalar(l / bl);
+  c.lerp(_grey, k);
+}
+
 /**
  * Overcast the resolved look (in place): less key light, a flatter and greyer grade, a thicker and nearer haze.
  * @param {object} s an atmosphere state (createState / resolveHour)
@@ -102,17 +107,11 @@ export function applyWeather(s, w) {
   s.keyColor.copy(s.keyHue).multiplyScalar(s.keyIntensity);
   if (s.keyIsMoon) s.moonColor.copy(s.keyColor);
   // the sky goes grey (at its own brightness: a rainy night is still dark)
-  const tint = (c, base, k) => {
-    const l = 0.2126 * c.r + 0.7152 * c.g + 0.0722 * c.b;
-    const bl = 0.2126 * base.r + 0.7152 * base.g + 0.0722 * base.b;
-    _grey.copy(base).multiplyScalar(l / bl);
-    c.lerp(_grey, k);
-  };
   const greyOf = snowy ? SNOW_GREY : wet > mist ? RAIN_GREY : MIST_GREY;
-  tint(s.haze, greyOf, 0.7 * Math.max(over, mist));
-  tint(s.skyZenith, greyOf, 0.6 * over);
-  tint(s.skyHorizon, greyOf, 0.6 * over);
-  tint(s.hemiSky, greyOf, 0.45 * over);
+  tintGrey(s.haze, greyOf, 0.7 * Math.max(over, mist));
+  tintGrey(s.skyZenith, greyOf, 0.6 * over);
+  tintGrey(s.skyHorizon, greyOf, 0.6 * over);
+  tintGrey(s.hemiSky, greyOf, 0.45 * over);
   // the light comes from all the sky at once
   s.hemiIntensity *= 1 + 0.2 * over;
   s.ambientSky.copy(s.hemiSky).multiplyScalar(s.hemiIntensity);
@@ -234,6 +233,7 @@ export class WeatherLayer {
       transparent: true,
       depthWrite: false,
       side: THREE.DoubleSide, // a streak's quad winds either way, as its direction on screen turns
+      forceSinglePass: true,
     });
     this.material.name = 'weather';
     this.mesh = new THREE.Mesh(quad, this.material);

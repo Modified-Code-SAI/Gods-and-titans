@@ -99,6 +99,7 @@ class AmbienceEngine {
   /** Build the continuous layers on the shared chain. shared = sfx.shared ({ ctx, master, noise }). */
   start(shared) {
     if (this.layers || !shared || !shared.ctx || !shared.master || !shared.noise) return this;
+    this._lastGains = new Map();
     const ctx = shared.ctx;
     this.ctx = ctx;
     this.noise = shared.noise;
@@ -182,15 +183,26 @@ class AmbienceEngine {
     const ctx = this.ctx;
     const t = ctx.currentTime;
     this.mix = mix;
-    const set = (param, v) => param.setTargetAtTime(Math.max(0, v), t, GLIDE);
-    set(L.wind.g.gain, mix.wind * AMBIENCE_LEVEL.wind);
-    set(L.whistle.g.gain, mix.wind * AMBIENCE_LEVEL.wind * 0.12);
-    const shoreOn = (mix.shore || 0) >= 0.01;
-    this._syncLoop(L.shore, shoreOn, t);
-    set(L.shore.g.gain, mix.shore * AMBIENCE_LEVEL.shore);
-    set(L.birds.gain, mix.birds * AMBIENCE_LEVEL.birds);
-    set(L.insects.gain, mix.insects * AMBIENCE_LEVEL.insects);
+    if (!this._lastGains) this._lastGains = new Map();
+    const set = (param, v) => {
+      const clamped = Number.isFinite(v) ? Math.max(0, v) : 0;
+      const prev = this._lastGains.get(param);
+      if (prev !== undefined && Math.abs(clamped - prev) < 0.001) return;
+      this._lastGains.set(param, clamped);
+      param.setTargetAtTime(clamped, t, GLIDE);
+    };
+    const wind = mix.wind || 0;
+    const shore = mix.shore || 0;
+    const birds = mix.birds || 0;
+    const insects = mix.insects || 0;
     const rain = mix.rain || 0;
+    set(L.wind.g.gain, wind * AMBIENCE_LEVEL.wind);
+    set(L.whistle.g.gain, wind * AMBIENCE_LEVEL.wind * 0.12);
+    const shoreOn = shore >= 0.01;
+    this._syncLoop(L.shore, shoreOn, t);
+    set(L.shore.g.gain, shore * AMBIENCE_LEVEL.shore);
+    set(L.birds.gain, birds * AMBIENCE_LEVEL.birds);
+    set(L.insects.gain, insects * AMBIENCE_LEVEL.insects);
     const rainOn = rain >= 0.01;
     this._syncLoop(L.hiss, rainOn, t);
     this._syncLoop(L.roar, rainOn, t);
@@ -207,7 +219,7 @@ class AmbienceEngine {
       this.nextGust = s + len;
     }
     // waves: a swell in and a draw back, 4 to 7 seconds apart
-    if (mix.shore > 0.01) {
+    if (shore > 0.01) {
       while (this.nextWave < t + AHEAD) {
         const s = Math.max(t, this.nextWave);
         const len = 4 + this.random() * 3;
@@ -220,15 +232,15 @@ class AmbienceEngine {
       }
     } else this.nextWave = t;
     // birds: a short phrase now and then, more of them the louder the layer
-    if (mix.birds > 0.02) {
+    if (birds > 0.02) {
       while (this.nextBird < t + AHEAD) {
         const s = Math.max(t, this.nextBird);
         this.bird(s);
-        this.nextBird = s + (1.2 + this.random() * 4) / (0.4 + mix.birds);
+        this.nextBird = s + (1.2 + this.random() * 4) / (0.4 + birds);
       }
     } else this.nextBird = t + 1;
     // crickets: trains of quick chirps from a few places in the dark
-    if (mix.insects > 0.02) {
+    if (insects > 0.02) {
       while (this.nextCricket < t + AHEAD) {
         const s = Math.max(t, this.nextCricket);
         this.cricket(s);
@@ -361,6 +373,7 @@ class AmbienceEngine {
     this.layers = null;
     this.ctx = null;
     this.out = null;
+    this._lastGains = null;
   }
 }
 

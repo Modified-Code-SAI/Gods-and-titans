@@ -9,6 +9,7 @@ import { wallUpgradeOf } from '../data/walls.js';
 import { researchHostOf } from '../data/houses.js';
 import { refund, tierMessage, requiresMessage } from './construction.js';
 import { cancelMerge, advanceMerge, isMerging } from './homes.js';
+import { reservePrayerSlot } from './economy.js';
 import { hyp } from './common.js';
 
 /** Count living + queued units of a class for a player. */
@@ -268,7 +269,12 @@ function followRally(world, b, u) {
     if (t && !t.dead) {
       if (worker && t.kind === 'mine') return world.setOrder(u, { type: 'gather', mine: t.id, phase: 'go', timer: 0 }, false);
       if (worker && t.kind === 'building' && t.owner === u.owner && t.constructed && t.def.prayerSlots > 0) {
-        return world.setOrder(u, { type: 'pray', target: t.id }, false);
+        const slot = reservePrayerSlot(world, t, u);
+        if (slot >= 0) {
+          world.setOrder(u, { type: 'pray', building: t.id, slot, kneel: false }, false);
+          t.prayers[slot] = u.id;
+          return;
+        }
       }
       if (t.kind === 'unit' && t.owner === u.owner) return world.setOrder(u, { type: 'follow', target: t.id }, false);
       if (t.kind === 'unit' || t.kind === 'building') {

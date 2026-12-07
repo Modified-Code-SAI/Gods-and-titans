@@ -20,6 +20,11 @@ jobs:
         run: npm run lint
       - name: Run tests
         run: npm test
+      - name: Verify production build and precache
+        run: |
+          npm run build
+          node -e "import('node:fs').then(fs => { const list = JSON.parse(fs.readFileSync('_site/precache.json', 'utf8')); for (const u of list) { const p = '_site/' + u.split('?')[0]; if (!fs.existsSync(p)) throw new Error('missing precache file: ' + p); } console.log('verified', list.length, 'precache files'); })"
+          rm -rf _site
 
   # Headless AI-vs-AI games with the world's invariants checked every second and a same-seed replay.
   audit:

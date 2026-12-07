@@ -13,6 +13,7 @@ const DOT_INTERVAL = 0.5;
  */
 export function addStatus(u, s) {
   if (u.dead || u.kind !== 'unit') return;
+  if (u.invuln && (s.type === 'stun' || s.type === 'slow' || s.type === 'dot' || (s.type === 'buff' && s.amount < 0))) return;
   const list = u.statuses;
   for (let i = 0; i < list.length; i++) {
     const o = list[i];
@@ -31,11 +32,6 @@ export function addStatus(u, s) {
   }
   list.push({ acc: 0, ...s });
   computeDerived(u);
-}
-
-/** Remove all statuses of a type (used for cleanses and death). */
-export function clearStatuses(u, type) {
-  u.statuses = type ? u.statuses.filter((s) => s.type !== type) : [];
 }
 
 /**
@@ -131,14 +127,14 @@ export function computeDerived(u) {
       default: break;
     }
   }
-  if (a) {
+  if (a && a.active) {
     dmg += a.damage;
     armor += a.armor;
     speed += a.speed;
     atk += a.attackSpeed;
     regen += a.regen;
-    for (const k in a.pos) if (a.pos[k] > 0) buff = true;
-    for (const k in a.neg) if (a.neg[k] < 0) debuff = true;
+    if (a.hasPos) buff = true;
+    if (a.hasNeg) debuff = true;
   }
   if (slow > 0.95) slow = 0.95;
   u.slowPct = slow;
@@ -171,6 +167,16 @@ export function statusCodes(u) {
 
 const AURA_STATS = ['damage', 'armor', 'speed', 'attackSpeed', 'regen'];
 
+function resetAura(a) {
+  a.active = false;
+  a.hasPos = false;
+  a.hasNeg = false;
+  a.damage = 0; a.armor = 0; a.speed = 0; a.attackSpeed = 0; a.regen = 0;
+  a.p_damage = 0; a.p_armor = 0; a.p_speed = 0; a.p_attackSpeed = 0; a.p_regen = 0;
+  a.n_damage = 0; a.n_armor = 0; a.n_speed = 0; a.n_attackSpeed = 0; a.n_regen = 0;
+  return a;
+}
+
 /**
  * Recompute aura contributions for every unit. Auras of the same stat do not
  * stack: the strongest positive and the strongest negative apply.
@@ -178,8 +184,8 @@ const AURA_STATS = ['damage', 'armor', 'speed', 'attackSpeed', 'regen'];
 export function updateAuras(world) {
   const units = world.unitList;
   for (let i = 0; i < units.length; i++) {
-    const u = units[i];
-    if (u.aura) u.aura = null;
+    const a = units[i].aura;
+    if (a && a.active) resetAura(a);
   }
   const holders = world.auraHolders;
   if (holders.length === 0) return;
@@ -190,8 +196,11 @@ export function updateAuras(world) {
       if (p.type !== 'aura' || !AURA_STATS.includes(p.stat)) continue;
       const r = p.radius || 6;
       tmp.length = 0;
-      world.hash.query(h.x, h.y, r + 1.6, tmp);
+      world.hash.query(h.x, h.y, r + world.maxRadius, tmp);
       const wantEnemies = p.affects === 'enemies';
+      const stat = p.stat;
+      const pk = `p_${stat}`;
+      const nk = `n_${stat}`;
       for (let i = 0; i < tmp.length; i++) {
         const t = tmp[i];
         if (t.dead) continue;
@@ -199,21 +208,22 @@ export function updateAuras(world) {
         if (enemy !== wantEnemies) continue;
         if (enemy && !world.canHarm(h.owner, t.owner)) continue; // Decade of Peace: no debuff auras on other players
         if (hyp(t.x - h.x, t.y - h.y) - t.radius > r) continue;
-        if (!t.aura) t.aura = { damage: 0, armor: 0, speed: 0, attackSpeed: 0, regen: 0, pos: {}, neg: {} };
+        let a = t.aura;
+        if (!a) a = t.aura = resetAura({});
+        a.active = true;
         const amt = p.amount;
-        const a = t.aura;
         if (amt >= 0) {
-          const prev = a.pos[p.stat] || 0;
-          if (amt > prev) {
-            a[p.stat] += amt - prev;
-            a.pos[p.stat] = amt;
+          if (amt > a[pk]) {
+            a[stat] += amt - a[pk];
+            a[pk] = amt;
           }
+          if (amt > 0) a.hasPos = true;
         } else {
-          const prev = a.neg[p.stat] || 0;
-          if (amt < prev) {
-            a[p.stat] += amt - prev;
-            a.neg[p.stat] = amt;
+          if (amt < a[nk]) {
+            a[stat] += amt - a[nk];
+            a[nk] = amt;
           }
+          a.hasNeg = true;
         }
       }
     }

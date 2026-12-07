@@ -294,7 +294,11 @@ export class GamepadInput {
       }
     }
     if (released(PAD.A) && this.boxing) this.release();
-    if (!overlay) {
+    if (overlay) {
+      if (pressed(PAD.B) && input.hud.overlays && typeof input.hud.overlays.escape === 'function') {
+        input.hud.overlays.escape();
+      }
+    } else {
       if (pressed(PAD.X) && onMap) input.onMouseDown(this.fake(2));
       if (pressed(PAD.Y)) {
         if (!onMap && el) {
@@ -378,6 +382,7 @@ export class MenuPad {
     this.cursor = null;
     this.hover = null;
     this.offs = [];
+    this.rafId = 0;
     this.onMouse = () => this.setActive(false);
     if (doc && typeof doc.addEventListener === 'function') doc.addEventListener('mousemove', this.onMouse);
   }
@@ -456,10 +461,18 @@ export class MenuPad {
       } catch (err) {
         console.error('[pad] menu pad', err);
       }
-      raf(tick);
+      if (this.running) this.rafId = raf(tick) || 0;
     };
-    raf(tick);
+    this.rafId = raf(tick) || 0;
     return this;
+  }
+
+  stop() {
+    this.running = false;
+    if (this.rafId && typeof globalThis.cancelAnimationFrame === 'function') {
+      globalThis.cancelAnimationFrame(this.rafId);
+    }
+    this.rafId = 0;
   }
 
   /**
@@ -472,7 +485,7 @@ export class MenuPad {
       const onConn = () => this.start(raf);
       const onDisc = () => {
         if (!firstPad(this.nav)) {
-          this.running = false;
+          this.stop();
           this.setActive(false);
         }
       };
@@ -487,7 +500,7 @@ export class MenuPad {
   }
 
   dispose() {
-    this.running = false;
+    this.stop();
     for (const off of this.offs.splice(0)) off();
     if (this.doc && typeof this.doc.removeEventListener === 'function') this.doc.removeEventListener('mousemove', this.onMouse);
     this.hover = markHover(this.hover, null);

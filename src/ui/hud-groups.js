@@ -118,6 +118,7 @@ export class GroupBar {
     const keep = new Set(chips.map((c) => c.n));
     for (const [n, c] of this.chips) {
       if (keep.has(n)) continue;
+      if (c.stop) c.stop();
       c.b.remove();
       this.chips.delete(n);
     }
@@ -200,6 +201,11 @@ export class GroupBar {
       if (this.onPick) this.onPick(n);
       this.update(performance.now(), true);
     });
-    return { b, icon, count };
+    return { b, icon, count, stop };
+  }
+
+  dispose() {
+    for (const c of this.chips.values()) if (c.stop) c.stop();
+    this.chips.clear();
   }
 }

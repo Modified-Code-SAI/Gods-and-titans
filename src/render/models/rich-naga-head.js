@@ -5,8 +5,9 @@
 import { mixC, withMat } from './unit-geo.js';
 import { vs, smoothstep } from './rich-kit.js';
 import { reptileHead } from './rich-reptile-heads.js';
-import { nagaBelly } from './rich-naga.js';
 import { hash, mul, tint } from './rich-paint.js';
+
+export const nagaBelly = (skin) => withMat(mixC(skin, '#f2e4b8', 0.72), 'scales');
 
 const TAU = Math.PI * 2;
 const SPECTACLE = withMat('#efe4b8', 'scales');

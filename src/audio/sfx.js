@@ -99,10 +99,11 @@ export function kit(ctx, noiseBuf) {
     },
     /** Attack / hold / exponential release envelope on a gain param. Returns end time. */
     env(param, t, { a = 0.005, h = 0, r = 0.2, peak = 1 }) {
+      const safePeak = Math.max(MIN_GAIN, peak);
       param.setValueAtTime(MIN_GAIN, t);
-      if (a > 0) param.linearRampToValueAtTime(peak, t + a);
-      else param.setValueAtTime(peak, t);
-      if (h > 0) param.setValueAtTime(peak, t + a + h);
+      if (a > 0) param.linearRampToValueAtTime(safePeak, t + a);
+      else param.setValueAtTime(safePeak, t);
+      if (h > 0) param.setValueAtTime(safePeak, t + a + h);
       param.exponentialRampToValueAtTime(MIN_GAIN, t + a + h + r);
       return t + a + h + r;
     },
@@ -265,26 +266,26 @@ const RECIPES = {
     return k.noise(out, t + 0.02, { type: 'bandpass', f: 3400 * v, f2: 1100, q: 2.2, a: 0.012, r: 0.16, peak: 0.32 });
   },
   hit(k, t, out, rv, v) {
-    k.osc(out, t, { f: 155 * v, f2: 55, glide: 0.09, a: 0.002, r: 0.13, peak: 0.6 });
-    k.noise(out, t, { type: 'lowpass', f: 1000 * v, a: 0.001, r: 0.07, peak: 0.42 });
-    return k.noise(out, t, { type: 'bandpass', f: 2200 * v, q: 1.5, a: 0.001, r: 0.035, peak: 0.16 });
+    let end = k.osc(out, t, { f: 155 * v, f2: 55, glide: 0.09, a: 0.002, r: 0.13, peak: 0.6 });
+    end = Math.max(end, k.noise(out, t, { type: 'lowpass', f: 1000 * v, a: 0.001, r: 0.07, peak: 0.42 }));
+    return Math.max(end, k.noise(out, t, { type: 'bandpass', f: 2200 * v, q: 1.5, a: 0.001, r: 0.035, peak: 0.16 }));
   },
   death(k, t, out, rv, v) {
     const lp = k.filter('lowpass', 700, 1, out);
     lp.frequency.setValueAtTime(800, t);
     lp.frequency.exponentialRampToValueAtTime(240, t + 0.5);
-    k.osc(lp, t, { type: 'sawtooth', f: 210 * v, f2: 72 * v, glide: 0.48, a: 0.03, h: 0.08, r: 0.36, peak: 0.3, vib: 25, vibRate: 7 });
+    let end = k.osc(lp, t, { type: 'sawtooth', f: 210 * v, f2: 72 * v, glide: 0.48, a: 0.03, h: 0.08, r: 0.36, peak: 0.3, vib: 25, vibRate: 7 });
     const th = t + 0.3;
-    k.osc(out, th, { f: 95, f2: 42, glide: 0.18, a: 0.003, r: 0.22, peak: 0.55 });
-    return k.noise(out, th, { type: 'lowpass', f: 420, a: 0.002, r: 0.22, peak: 0.35 });
+    end = Math.max(end, k.osc(out, th, { f: 95, f2: 42, glide: 0.18, a: 0.003, r: 0.22, peak: 0.55 }));
+    return Math.max(end, k.noise(out, th, { type: 'lowpass', f: 420, a: 0.002, r: 0.22, peak: 0.35 }));
   },
   build(k, t, out, rv, v) {
     let end = t;
     for (const [dt, p] of [[0, 1], [0.17, 0.8]]) {
       const s = t + dt;
-      k.osc(out, s, { f: 820 * v, f2: 690 * v, glide: 0.06, a: 0.001, r: 0.075, peak: 0.42 * p });
-      k.osc(out, s, { type: 'triangle', f: 1650 * v, a: 0.001, r: 0.03, peak: 0.1 * p });
-      end = k.noise(out, s, { type: 'bandpass', f: 1800 * v, q: 3, a: 0.001, r: 0.045, peak: 0.32 * p });
+      end = Math.max(end, k.osc(out, s, { f: 820 * v, f2: 690 * v, glide: 0.06, a: 0.001, r: 0.075, peak: 0.42 * p }));
+      end = Math.max(end, k.osc(out, s, { type: 'triangle', f: 1650 * v, a: 0.001, r: 0.03, peak: 0.1 * p }));
+      end = Math.max(end, k.noise(out, s, { type: 'bandpass', f: 1800 * v, q: 3, a: 0.001, r: 0.045, peak: 0.32 * p }));
     }
     return end;
   },
@@ -452,8 +453,8 @@ const RECIPES = {
   ping(k, t, out, rv) {
     k.osc(out, t, { f: NOTE(81), a: 0.003, r: 0.16, peak: 0.26 });
     k.osc(out, t, { type: 'triangle', f: NOTE(69), a: 0.003, r: 0.12, peak: 0.1 });
-    const end = k.osc(out, t + 0.1, { f: NOTE(88), a: 0.003, r: 0.3, peak: 0.24 });
-    if (rv) k.osc(rv, t + 0.1, { f: NOTE(88), a: 0.003, r: 0.5, peak: 0.07 });
+    let end = k.osc(out, t + 0.1, { f: NOTE(88), a: 0.003, r: 0.3, peak: 0.24 });
+    if (rv) end = Math.max(end, k.osc(rv, t + 0.1, { f: NOTE(88), a: 0.003, r: 0.5, peak: 0.07 }));
     return end;
   },
   // "Need help here": three quick blips, the last one higher and longer.
@@ -463,7 +464,7 @@ const RECIPES = {
       end = Math.max(end, k.osc(out, t + dt, { f: NOTE(n), a: 0.002, r, peak: 0.28 }));
       k.osc(out, t + dt, { type: 'triangle', f: NOTE(n - 12), a: 0.002, r: 0.08, peak: 0.1 });
     });
-    if (rv) k.osc(rv, t + 0.18, { f: NOTE(91), a: 0.003, r: 0.5, peak: 0.07 });
+    if (rv) end = Math.max(end, k.osc(rv, t + 0.18, { f: NOTE(91), a: 0.003, r: 0.5, peak: 0.07 }));
     return end;
   },
 };

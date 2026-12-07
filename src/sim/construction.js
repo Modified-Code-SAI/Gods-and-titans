@@ -12,8 +12,10 @@ import { workSpeedOf } from './economy.js';
 import { hyp, distPointRect } from './common.js';
 import { peaceBuildNotice } from './peace.js';
 import { SITE_IN_WAY } from './sacred.js';
+import { buildingsNear } from './building-grid.js';
 
 const BUILD_REACH = 0.6;
+const repairTmp = [];
 
 /** Error message for a missing tier (2 → Town, 3 → City). */
 export function tierMessage(tier) {
@@ -562,7 +564,10 @@ export function updateBuildingRepair(world, b) {
 export function findRepairTarget(world, u, range) {
   let best = null;
   let bestD = range;
-  for (const b of world.buildingList) {
+  repairTmp.length = 0;
+  const bl = buildingsNear(world, u.x, u.y, range, repairTmp);
+  for (let i = 0; i < bl.length; i++) {
+    const b = bl[i];
     if (b.owner !== u.owner || b.repairBlocked || !needsRepair(b)) continue;
     const d = distPointRect(u.x, u.y, b.tx, b.ty, b.tx + b.size, b.ty + b.size);
     if (d > bestD) continue;

@@ -5,13 +5,12 @@
 //   karma        Hindu: faith each second from every worshipper at work
 //   shrineFaith  Japanese: faith each second from each finished Shrine / Temple, with or without prayer
 import { DT } from '../config.js';
+import { round2 as r2 } from './common.js';
 
 /** Most Shrines and Temples that trickle faith for the shrineFaith perk. */
 export const SHRINE_FAITH_BUILDINGS = 4;
 /** Maximum faith per second earned from the Karma worker blessing. */
 export const KARMA_MAX_RATE = 1.2;
-
-const r2 = (v) => Math.round(v * 100) / 100;
 
 /**
  * An enemy unit or building of `dead` fell to a unit of player `killer`: pay plunder and

@@ -99,6 +99,7 @@ export class RangeRing {
       transparent: true,
       depthWrite: false,
       side: THREE.DoubleSide,
+      forceSinglePass: true,
       polygonOffset: true,
       polygonOffsetFactor: -3,
       polygonOffsetUnits: -3,
@@ -145,7 +146,7 @@ export class RangeRing {
   update(dt, time) {
     this.uniforms.uTime.value = time;
     if (!this.mesh.visible) return;
-    this.alpha += (this.target - this.alpha) * Math.min(1, dt * 10);
+    this.alpha = dt > 0 ? this.alpha + (this.target - this.alpha) * Math.min(1, dt * 10) : this.target;
     this.uniforms.uAlpha.value = this.alpha;
   }
 

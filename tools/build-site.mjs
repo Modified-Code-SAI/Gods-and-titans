@@ -13,13 +13,16 @@
 import { build } from 'esbuild';
 import { cpSync, mkdirSync, readFileSync, readdirSync, rmSync, writeFileSync, existsSync } from 'node:fs';
 import { createHash } from 'node:crypto';
-import { join, dirname, relative } from 'node:path';
+import { join, dirname, relative, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 const root = join(dirname(fileURLToPath(import.meta.url)), '..');
 const args = process.argv.slice(2);
 const outArg = args.indexOf('--out');
-const out = join(root, outArg >= 0 ? args[outArg + 1] : '_site');
+if (outArg >= 0 && (!args[outArg + 1] || args[outArg + 1].startsWith('--'))) {
+  throw new Error('--out requires a directory path');
+}
+const out = resolve(root, outArg >= 0 ? args[outArg + 1] : '_site');
 const bundle = !args.includes('--no-bundle');
 
 rmSync(out, { recursive: true, force: true });
@@ -55,12 +58,24 @@ if (bundle) {
     entryNames: '[name]-[hash]',
     chunkNames: 'chunk-[hash]',
     alias: { three: join(root, 'vendor', 'three', 'three.module.js') },
-    plugins: [{
-      name: 'three-addons',
-      setup(b) {
-        b.onResolve({ filter: /^three\/addons\// }, (a) => ({ path: join(root, 'vendor', 'three', 'addons', a.path.slice('three/addons/'.length)) }));
+    plugins: [
+      {
+        name: 'three-addons',
+        setup(b) {
+          b.onResolve({ filter: /^three\/addons\// }, (a) => ({ path: join(root, 'vendor', 'three', 'addons', a.path.slice('three/addons/'.length)) }));
+        },
       },
-    }],
+      {
+        name: 'exclude-menu-mock',
+        setup(b) {
+          b.onResolve({ filter: /^\.\/menu-mock\.js$/ }, (a) => ({ path: a.path, namespace: 'menu-mock-stub' }));
+          b.onLoad({ filter: /.*/, namespace: 'menu-mock-stub' }, () => ({
+            contents: 'export const LobbyHost = null; export const LobbyClient = null;',
+            loader: 'js',
+          }));
+        },
+      },
+    ],
     metafile: true,
     logLevel: 'warning',
     legalComments: 'linked',
@@ -81,12 +96,20 @@ if (bundle) {
 writeFileSync(join(out, 'index.html'), html);
 // What the service worker (sw.js) fetches on install so the next start works offline: the page, everything its
 // <link>s and <script>s name (the bundle's entry and chunks, the stylesheets with their ?v=, fonts),
-// the rest of the bundle (its lazily loaded chunks) and the manifest's icons. Sounds and the narration are
-// cached as they are first played.
+// the rest of the bundle (its lazily loaded chunks), the font files from fonts.css, core textures and the manifest's icons.
+// Sounds and the narration are cached as they are first played.
 const precache = new Set(['index.html', 'manifest.webmanifest']);
 for (const m of html.matchAll(/(?:href|src)="([^"#:]+)"/g)) precache.add(m[1]);
 if (bundle) {
   for (const f of readdirSync(join(out, 'src', 'app'))) if (f.endsWith('.js')) precache.add(`src/app/${f}`);
+}
+const fontsCssPath = join(root, 'vendor', 'fonts', 'fonts.css');
+if (existsSync(fontsCssPath)) {
+  const fontsCss = readFileSync(fontsCssPath, 'utf8');
+  for (const m of fontsCss.matchAll(/url\(\.\/([^)]+\.woff2)\)/g)) precache.add(`vendor/fonts/${m[1]}`);
+}
+for (const tex of ['assets/textures/ground-detail.png', 'assets/textures/sky-detail.png']) {
+  if (existsSync(join(root, tex))) precache.add(tex);
 }
 for (const icon of JSON.parse(readFileSync(join(root, 'manifest.webmanifest'), 'utf8')).icons || []) precache.add(icon.src);
 const missing = [...precache].filter((u) => !existsSync(join(out, u.split('?')[0])));

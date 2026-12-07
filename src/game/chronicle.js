@@ -46,11 +46,20 @@ export class Chronicle {
     this.closed = false; // the game is over and its last sample is written
   }
 
+  /** Prune samples after `t` when game time rolls back (host migration). */
+  resetTime(t = 0) {
+    while (this.samples.length && this.samples[this.samples.length - 1].t > t) this.samples.pop();
+    const last = this.samples[this.samples.length - 1];
+    this.next = last ? (Math.floor(last.t / SAMPLE_EVERY) + 1) * SAMPLE_EVERY : 0;
+  }
+
   /** Read one view (ViewState or anything with time, players and gameOver). */
   observe(vs) {
     const players = (vs && vs.players) || [];
     if (!players.length || this.closed) return;
     const t = Number.isFinite(vs.time) ? vs.time : 0;
+    const prev = this.samples[this.samples.length - 1];
+    if (prev && t < prev.t) this.resetTime(t);
     players.forEach((p, i) => {
       const army = (p && p.stats && p.stats.army) || 0;
       if (!(this.peakArmy[i] >= army)) this.peakArmy[i] = army;

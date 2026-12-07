@@ -18,7 +18,7 @@ import { weatherAt, forcedWeather, applyWeather, WeatherLayer } from './weather.
 import { AmbientMotesLayer } from './ambient-motes.js';
 import { buildUnitModel, preloadUnitModels, clearUnitModelCache, AIR_HOVER_HEIGHT } from './models/unit-models.js';
 import { unitLook } from './models/unit-looks.js';
-import { RICH_PANTHEONS } from './models/rich-humanoid.js';
+import { RICH_PANTHEONS, richSupported } from './models/rich-humanoid.js';
 import { buildBuildingModel, buildGoldMineModel, setBuildingTime, clearBuildingCaches, setBuildingDetail, pruneBuildingCaches } from './models/building-models.js';
 import { createForest, createDecor, decorOffOutcrops, clearPropCaches } from './models/props.js';
 import { clearFarTreeCache } from './models/props-far.js';
@@ -461,8 +461,9 @@ export class GameRenderer {
     // Build from the original forest (felled trees restored) so felled tiles get stumps.
     const terrain = Uint8Array.from(this.map.terrain);
     for (const [tx, ty] of this.vs.felledAll || []) terrain[ty * this.width + tx] = TERRAIN.FOREST;
-    this.forest = createForest({ ...this.map, terrain }, this.heightFn, { quality: this.quality });
+    this.forest = createForest({ ...this.map, terrain }, this.heightFn, { quality: this.quality, shadowProxies: true });
     this.scene.add(this.forest.object3d);
+    if (this.forest.shadowObject3d) this.scene.add(this.forest.shadowObject3d);
     patchFowObject(this.forest.object3d);
     // Undergrowth and shore stones (render only): bushes, ferns and boulders
     // soften the hard line where a forest meets open ground, and half-sunk
@@ -536,7 +537,7 @@ export class GameRenderer {
           }
           if (!ox && !oy) continue;
           const r1 = rnd(tx, ty, 4);
-          if (r1 > (rich ? 0.55 : 0.8)) continue;
+          if (r1 > (rich ? 0.8 : 0.55)) continue;
           const r2 = rnd(tx, ty, 5);
           const len = Math.hypot(ox, oy) || 1;
           decor.push({ x: tx + 0.5 + (ox / len) * 0.3 + (r2 - 0.5) * 0.4, y: ty + 0.5 + (oy / len) * 0.3 + (r1 - 0.3) * 0.4, kind: 'rock', rot: r2 * 6.28, scale: 0.8 + r1 * 1.2 });
@@ -567,7 +568,7 @@ export class GameRenderer {
     }
     const kept = decorOffOutcrops(this.map, decor);
     if (!kept.length) return null;
-    const d = createDecor({ ...this.map, decor: kept }, this.heightFn);
+    const d = createDecor({ ...this.map, decor: kept }, this.heightFn, { quality: this.quality });
     d.object3d.name = 'rock-decor';
     return d;
   }
@@ -608,7 +609,7 @@ export class GameRenderer {
     const STARTER_BLD = new Set(['town_center', 'house', 'barracks', 'wooden_wall']);
     const STARTER_UNIT = new Set(['worshipper', 'warrior', 'archer']);
     const compileBatch = (jobs, withOverlays = false) => {
-      if (this.disposed) return;
+      if (this.disposed || this.contextLost) return;
       const group = new THREE.Group();
       group.name = 'warmup';
       const models = [];
@@ -625,7 +626,10 @@ export class GameRenderer {
           const prevTone = this.renderer.toneMapping;
           if (target) this.renderer.setRenderTarget(target);
           else this.renderer.toneMapping = THREE.NeutralToneMapping;
-          this.renderer.compile(this.scene, this.threeCamera);
+          // Initial batch compiles the full scene (terrain, forest, starter models); later idle batches
+          // compile only the newly built warmup group against this.scene's lighting and fog.
+          if (withOverlays) this.renderer.compile(this.scene, this.threeCamera);
+          else this.renderer.compile(group, this.threeCamera, this.scene);
           if (target) this.renderer.setRenderTarget(null);
           if (withOverlays) {
             this.flags.prewarm();
@@ -647,18 +651,17 @@ export class GameRenderer {
     players.forEach((p, i) => {
       if (!p) return;
       const pantheon = PANTHEONS[p.pantheon] || null;
-      const color = this.colorOf(i);
       const isMe = i === this.vs.myIndex;
       for (const t of Object.keys(BUILDINGS)) {
         const tiers = t === 'town_center' ? [1, 2, 3] : [1];
         for (const tier of tiers) {
-          const job = (add) => add(buildBuildingModel(t, pantheon, color, tier), true);
+          const job = (add) => add(buildBuildingModel(t, pantheon, this.colorOf(i), tier), true);
           if (isMe && STARTER_BLD.has(t) && tier === 1) nowJobs.push(job);
           else laterJobs.push(job);
         }
       }
       nowJobs.push((add) => {
-        const site = buildBuildingModel('barracks', pantheon, color, 1);
+        const site = buildBuildingModel('barracks', pantheon, this.colorOf(i), 1);
         site.setProgress(0.5);
         add(site, true);
       });
@@ -667,7 +670,7 @@ export class GameRenderer {
       for (const u of Object.values(UNITS)) {
         if (!u.visual || (u.pantheon && u.pantheon !== p.pantheon)) continue;
         const job = (add, group) => {
-          const m = buildUnitModel(unitLook(u, p.pantheon), color, { detail: this.detailFor(p.pantheon) });
+          const m = buildUnitModel(unitLook(u, p.pantheon), this.colorOf(i), { detail: this.detailFor(p.pantheon) });
           add(m);
           if (!fades) return;
           m.root.traverse((o) => {
@@ -688,14 +691,18 @@ export class GameRenderer {
     if (laterJobs.length && this.ownsWebgl && typeof setTimeout === 'function') {
       let at = 0;
       const BATCH = 6;
+      const arm = (delay) => {
+        const timer = (this.warmUpTimer = setTimeout(next, delay));
+        if (timer && typeof timer.unref === 'function') timer.unref();
+      };
       const next = () => {
         this.warmUpTimer = 0;
         if (this.disposed || at >= laterJobs.length) return;
         compileBatch(laterJobs.slice(at, at + BATCH), false);
         at += BATCH;
-        if (at < laterJobs.length && !this.disposed) this.warmUpTimer = setTimeout(next, 60);
+        if (at < laterJobs.length && !this.disposed) arm(60);
       };
-      this.warmUpTimer = setTimeout(next, 120);
+      arm(120);
     }
   }
 
@@ -739,6 +746,7 @@ export class GameRenderer {
     this.units.clear();
     for (const v of this.dying) v.dispose();
     this.dying.length = 0;
+    this.fadeMats.dispose();
     this.rebuiltViews = true; // the next frame builds them all, at once and without a fade
     for (const b of this.buildings.values()) {
       const model = this.makeBuildingModel(b.e);
@@ -752,10 +760,15 @@ export class GameRenderer {
       old.dispose();
       b.model = model;
       b.height = model.height || 1.5;
-      b.bp = -1; // touchBuilding sets the progress and the wall's joins on the new model
+      const bp = b.e.bp ?? 1;
+      model.setProgress(bp);
+      patchFowObject(model.root);
+      b.bp = bp;
       b.tr = b.e.tr || 1;
       b.mask = 0;
     }
+    this.syncWallJoins();
+    this.placement.refreshStyle();
     this.preload();
   }
 
@@ -791,7 +804,8 @@ export class GameRenderer {
     this.quality = q;
     const Q = QUALITY[q];
     if (this.post) this.post.setQuality(q);
-    this.setRenderScale(1);
+    this.renderScale = 1;
+    if (this.post && this.post.enabled) this.post.setRenderScale(1);
     this.resetAdaptive();
     this.resize(this.viewW, this.viewH);
     const was = this.renderer.shadowMap.enabled;
@@ -812,13 +826,16 @@ export class GameRenderer {
     this.terrain.setQuality(q);
     this.weatherLayer.setQuality(q);
     this.ambientMotes.setQuality(q);
+    this.rubble.setQuality(q);
     this.forest.setQuality(q);
     this.decor.setQuality(q);
     if (this.undergrowth) this.undergrowth.setQuality(q);
+    if (this.rockDecor) this.rockDecor.setQuality(q);
     // crowns and bushes swap to the other puff material, which the fog of war has not patched yet
     patchFowObject(this.forest.object3d);
     patchFowObject(this.decor.object3d);
     if (this.undergrowth) patchFowObject(this.undergrowth.object3d);
+    if (this.rockDecor) patchFowObject(this.rockDecor.object3d);
     this.groundCover.setQuality(q);
     patchFowObject(this.groundCover.object3d); // meshes built on the first non-low quality
     this.vfx.setQuality(Q.vfx);
@@ -875,6 +892,7 @@ export class GameRenderer {
       b.height = b.model.height;
       patchFowObject(b.model.root);
     }
+    this.placement.refreshStyle();
     pruneBuildingCaches();
   }
 
@@ -1577,22 +1595,16 @@ export class GameRenderer {
       lod.forestFar = far;
       this.forest.setFar(far);
     }
-    const rFar = richUnitFar(this.zoomDistance, lod.richFar);
-    if (rFar !== lod.richFar) {
-      lod.richFar = rFar;
-      if (this.unitDetailMode === 'auto' && this.unitDetail() === 'rich') {
-        for (const [id, v] of this.units) {
-          const isHero = v.def && (v.def.class === 'god' || v.def.class === 'titan');
-          if (isHero || v.far) continue;
-          const wantRich = !rFar;
-          if (Boolean(v.model.rich) !== wantRich) {
-            v.dispose();
-            this.units.delete(id);
-            this.rebuiltViews = true;
-          }
-        }
-      }
-    }
+    lod.richFar = richUnitFar(this.zoomDistance, lod.richFar);
+  }
+
+  /** Whether a unit entity should currently be drawn with a rich skinned model. */
+  wantRichFor(e, def) {
+    if (!def || !def.visual) return false;
+    const pantheon = this.pantheonOf(e.o);
+    const isHero = def.class === 'god' || def.class === 'titan';
+    const detail = this.unitDetailMode === 'auto' && !isHero && this.lod.richFar ? 'base' : this.detailFor(pantheon);
+    return detail === 'rich' && richSupported(unitLook(def, pantheon));
   }
 
   syncUnits(dt) {
@@ -1668,7 +1680,7 @@ export class GameRenderer {
         v.nOk = false;
       }
       const gh = v.gh;
-      const root = v.model.root;
+      let root = v.model.root;
       root.position.set(x, gh, y);
       root.rotation.y = -(e.if ?? e.f ?? 0);
       if (v.flinchT < FLINCH_SECONDS) v.applyFlinch(dt);
@@ -1709,7 +1721,30 @@ export class GameRenderer {
           const wide = Math.min(2.2, Math.max(1, v.radius / (0.28 * markerH)));
           farUnits.add(x, footY, y, markerH, wide, v.model.teamColor, v.fade);
           v.skipped = Math.min(0.5, v.skipped + dt);
-        } else onScreen.push(v);
+        } else {
+          // Lazily reconcile rich ↔ base zoom LOD for drawn models (budgeted by NEW_VIEW_MS so crossing
+          // NEAR_RANGE never stutters, never rebuilds non-rich creeps, and catches units returning from far).
+          if (this.unitDetailMode === 'auto' && this.unitDetail() === 'rich' && createMs <= NEW_VIEW_MS) {
+            const wantRich = this.wantRichFor(e, v.def);
+            if (Boolean(v.model.rich) !== wantRich) {
+              const t0 = now();
+              const pantheon = this.pantheonOf(e.o);
+              try {
+                const nextModel = buildUnitModel(unitLook(v.def, pantheon), this.colorOf(e.o), { detail: wantRich ? 'rich' : 'base' });
+                this.entityRoot.add(nextModel.root);
+                v.swapModel(nextModel, this.unitsCastShadows(v.def), fadeMats);
+                root = v.model.root;
+                root.position.set(x, gh, y);
+                root.rotation.y = -(e.if ?? e.f ?? 0);
+                if (v.flinchT < FLINCH_SECONDS) v.applyFlinch(0);
+              } catch (err) {
+                console.error('[render] unit LOD swap failed', e.t, err);
+              }
+              createMs += now() - t0;
+            }
+          }
+          onScreen.push(v);
+        }
       } else {
         v.skipped = Math.min(0.5, v.skipped + dt);
       }
@@ -2086,9 +2121,13 @@ export class GameRenderer {
     const ringRadius = ringRadiusScale(zd);
     const blobs = this.blobs;
     // (a unit's own shadow is the lighter blob's partner: when the sun's shadow fades out with the zoom the blob takes over)
-    let blobAlpha = this.unitsCastShadows() ? 0.36 - 0.16 * this.shadowShare : 0.36;
+    let blobAlphaCast = 0.36 - 0.16 * this.shadowShare;
+    let blobAlphaNoCast = 0.36;
     // blended in linear light (post-processed qualities): same perceived darkening
-    if (this.post && this.post.enabled) blobAlpha = 1 - (1 - blobAlpha) ** 2.2;
+    if (this.post && this.post.enabled) {
+      blobAlphaCast = 1 - (1 - blobAlphaCast) ** 2.2;
+      blobAlphaNoCast = 1 - (1 - blobAlphaNoCast) ** 2.2;
+    }
     const stars = this.stars;
     rings.begin(this.time);
     bars.begin();
@@ -2105,6 +2144,7 @@ export class GameRenderer {
     // units
     for (const v of this.units.values()) {
       const fade = v.fade;
+      const blobAlpha = this.unitsCastShadows(v.def) ? blobAlphaCast : blobAlphaNoCast;
       if (!v.visible) {
         // fading out of sight: its blob shadow fades with it, nothing else
         if (fade > 0 && v.onScreen && !v.air) {
@@ -2219,7 +2259,8 @@ export class GameRenderer {
       if (v.air || !v.onScreen) continue;
       const k = 1 - corpseSink(v.dyingT, v.deathHold);
       const br = v.radius * 1.35 + 0.16;
-      blobs.add(v.x, v.gh + 0.03, v.y, this.unitNormal(v), br, br * 0.92, 0, blobAlpha * k);
+      const dyingAlpha = this.unitsCastShadows(v.def) ? blobAlphaCast : blobAlphaNoCast;
+      blobs.add(v.x, v.gh + 0.03, v.y, this.unitNormal(v), br, br * 0.92, 0, dyingAlpha * k);
     }
 
     // scorched ground under fallen buildings
@@ -2537,8 +2578,8 @@ export class GameRenderer {
     if (this.disposed || this.contextLost) return;
     const r = this.renderer;
     if (r.info && typeof r.info.reset === 'function') r.info.reset();
+    this.adaptResolution(frameTime > 0 ? frameTime : now());
     if (this.post && this.post.enabled) {
-      this.adaptResolution(frameTime > 0 ? frameTime : now());
       // materials write linear values into the HDR target, so the fog's display-space
       // factors are raised to a power; well under 2.2 because the tone curve's toe and
       // the grade darken the dimmed (remembered) ground further (1.4 keeps it at about
@@ -2567,7 +2608,7 @@ export class GameRenderer {
    * entity's own model is drawn (portrait.js), so a unit not on the field (dead, or not drawn) shows no portrait.
    */
   setPortrait(want) {
-    if (!this.portrait && this.portraitOk && want) this.portrait = new Portrait(this.renderer, this.scene);
+    if (!this.portrait && this.portraitOk && want) this.portrait = new Portrait(this.renderer, this.scene, [this.sun, this.hemi]);
     const p = this.portrait;
     if (!p) return;
     if (!want) {
@@ -2969,11 +3010,30 @@ class UnitView {
     this.model.root.scale.set(this.baseSX, this.baseSY, this.baseSZ);
   }
 
+  swapModel(model, shadowOn, fadeMats) {
+    const old = this.model;
+    model.root.position.copy(old.root.position);
+    model.root.rotation.copy(old.root.rotation);
+    this.model = model;
+    this.height = model.height || 1.2;
+    this.baseSX = model.root.scale.x || 1;
+    this.baseSY = model.root.scale.y || 1;
+    this.baseSZ = model.root.scale.z || 1;
+    this.fader = new UnitFader(model.root);
+    this.setCastShadow(shadowOn);
+    this.fader.apply(this.fade, fadeMats);
+    old.dispose();
+  }
+
   setCastShadow(on) {
+    const fading = this.fader.fading;
     this.model.root.traverse((o) => {
       if (o.isMesh && o.name !== 'shadow' && o.name !== 'aura') o.castShadow = on;
     });
     this.fader.syncShadows();
+    if (fading && this.fader.meshes) {
+      for (let i = 0; i < this.fader.meshes.length; i++) this.fader.meshes[i].castShadow = false;
+    }
   }
 
   dispose() {

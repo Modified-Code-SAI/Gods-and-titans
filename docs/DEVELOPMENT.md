@@ -31,7 +31,7 @@ Online play from localhost uses the public PeerJS broker (0.peerjs.com) and STUN
 Status on 2026-11-27, fresh `npm ci` on Linux: lint clean, 2,323 of 2,323 tests pass, audit passes with determinism "same".
 
 CI (`.github/workflows/ci.yml`) on every pull request and push to `main`:
-- `test`: `npm ci`, `npm run lint`, `npm test`.
+- `test`: `npm ci`, `npm run lint` (includes `sw.js`), `npm test`, and `npm run build` with `precache.json` verification.
 - `audit`: sim-audit on 1v1 seeds 1-3 with determinism, 2v2 Hard seeds 4-5, FFA Brutal seed 6, all `--strict`.
 - `play`: `play-test.mjs --only sp --slow` on `ubuntu-24.04` (pinned: Playwright 1.56 cannot install a browser on newer Ubuntu images), screenshots kept as an artifact for 7 days. About 9 to 15 minutes. It has failed once on an Ubuntu mirror 503 while installing the browser; rerun the failed job.
 
@@ -43,7 +43,7 @@ Notes:
 ## Build and deploy
 
 - `.github/workflows/pages.yml` runs on every push to `main` (and by hand): `npm ci`, `node tools/build-site.mjs --out _site`, uploads `_site` to GitHub Pages. Pages "Source" must be set to "GitHub Actions" in repo settings.
-- `tools/build-site.mjs` copies `index.html`, `manifest.webmanifest`, `sw.js`, `style.css`, `src/`, `vendor/`, `assets/` and bundles the modules with esbuild into `src/app/` with hashed names (so `import.meta.url` relative paths still resolve), adds `?v=<hash>` to stylesheets and writes `precache.json` for the service worker. `--no-bundle` skips bundling. `--out` is joined to the repo root (an absolute path still builds inside the repo).
+- `tools/build-site.mjs` copies the runtime assets, bundles the modules with esbuild into `src/app/` with hashed names (excluding the dev-only `menu-mock.js` stub, keeping `import.meta.url` relative paths working), adds `?v=<hash>` to stylesheets, and writes `precache.json` (including vendored fonts from `fonts.css` and core terrain/sky textures) for the service worker. `--no-bundle` skips bundling. `--out` is resolved relative to the repo root (absolute paths work too).
 - Check the deployed build locally: `node tools/build-site.mjs --out _site && npx http-server _site -p 8091`, or `node tools/play-test.mjs --site _site`.
 - So a push to `main` is a release. Keep `main` green; use branches and pull requests. Squash-merge is the convention.
 - Old tabs of a previous build refuse to join new hosts (protocol fingerprint in `src/net/wire-version.js`), so an online game never mixes builds.

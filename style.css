@@ -819,9 +819,7 @@ kbd {
 }
 .mw-preview-name { font: 700 1.35em/1.1 var(--mw-font-display); letter-spacing: 0.12em; text-transform: uppercase; color: var(--mw-gold-hi); }
 .mw-preview-culture { font: italic 0.95em/1.3 var(--mw-font-body); color: var(--mw-ink-dim); }
-.mw-preview-desc { margin: 0 0 0.9em; font: 0.95em/1.5 var(--mw-font-body); color: var(--mw-ink-dim); }
-.mw-preview-gods { list-style: none; margin: 0 0 0.8em; padding: 0; display: flex; flex-direction: column; gap: 0.4em; }
-.mw-preview-desc { -webkit-line-clamp: 2; display: -webkit-box; -webkit-box-orient: vertical; overflow: hidden; }
+.mw-preview-desc { margin: 0 0 0.9em; font: 0.95em/1.5 var(--mw-font-body); color: var(--mw-ink-dim); -webkit-line-clamp: 2; display: -webkit-box; -webkit-box-orient: vertical; overflow: hidden; }
 .mw-preview-chips { display: flex; flex-wrap: wrap; gap: 0.4em; }
 .mw-random-icons { font-family: var(--mw-emoji); font-size: 1.3em; letter-spacing: 0.3em; line-height: 1.8; text-align: center; opacity: 0.9; }
 .mw-random-list { display: grid; grid-template-columns: repeat(auto-fill, minmax(6.2em, 1fr)); gap: 0.4em; margin-top: 0.6em; }
@@ -1001,7 +999,7 @@ kbd {
 .mw-preview .mw-pcard-label { margin-left: 0; margin-right: 0; color: var(--mw-gold); }
 .mw-pcard-gods { list-style: none; margin: 0 0.9em; padding: 0; display: flex; flex-direction: column; gap: 0.35em; }
 .mw-unit { display: flex; align-items: flex-start; gap: 0.6em; min-width: 0; }
-.mw-unit-icon, .mw-preview-gods .mw-unit-icon {
+.mw-unit-icon {
   flex: none;
   display: grid;
   place-items: center;
@@ -1373,13 +1371,6 @@ kbd {
 .mw-keys kbd { margin-right: 0.1em; }
 .mw-plus { margin: 0 0.25em; color: var(--mw-ink-mute); }
 .mw-keysep { display: inline-block; width: 0.3em; }
-
-/* ------------------------------------------------------------ placeholder (until the game view is wired) */
-
-.mw-placeholder { display: grid; place-items: center; background: radial-gradient(ellipse at 50% 40%, #141c36, #05070d 70%); }
-.mw-placeholder-box { width: min(40em, 92vw); text-align: center; padding: 2em; }
-.mw-placeholder-box p { color: var(--mw-ink-dim); }
-.mw-placeholder-box .mw-btn { margin-top: 0.8em; }
 
 /* ------------------------------------------------------------ animation */
 

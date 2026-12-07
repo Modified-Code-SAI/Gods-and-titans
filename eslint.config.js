@@ -15,6 +15,7 @@ const rules = {
 export default [
   { ignores: ['vendor/**', 'node_modules/**', '_site/**', 'dist/**'] },
   { files: ['src/**/*.js'], languageOptions: { ecmaVersion: 2024, sourceType: 'module', globals: { ...globals.browser } }, rules },
-  { files: ['tools/**/*.{js,mjs}', 'tests/**/*.{js,mjs}', '*.js'], languageOptions: { ecmaVersion: 2024, sourceType: 'module', globals: { ...globals.node, ...globals.browser } }, rules },
+  { files: ['sw.js'], languageOptions: { ecmaVersion: 2024, sourceType: 'script', globals: { ...globals.serviceworker } }, rules },
+  { files: ['tools/**/*.{js,mjs}', 'tests/**/*.{js,mjs}', 'eslint.config.js'], languageOptions: { ecmaVersion: 2024, sourceType: 'module', globals: { ...globals.node, ...globals.browser } }, rules },
   { files: ['tools/**/*.cjs'], languageOptions: { ecmaVersion: 2024, sourceType: 'commonjs', globals: { ...globals.node } }, rules },
 ];

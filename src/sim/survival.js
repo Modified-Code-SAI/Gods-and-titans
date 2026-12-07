@@ -96,10 +96,16 @@ export function wavePlan(n, players, rng) {
   let air = 0;
   for (let guard = 0; budget >= 2 && guard < 200; guard++) {
     let tier = pickTier(n, rng);
-    while (tier > 1 && P[tier][0].pop > budget) tier--;
     const flyOk = n >= 6 && (air + 1) * 3 <= out.length + 1;
-    const pool = P[tier].filter((c) => flyOk || !c.air);
-    const c = rng.pick(pool.length ? pool : P[1].filter((x) => !x.air));
+    let pool = [];
+    while (tier >= 1) {
+      pool = P[tier].filter((c) => c.pop <= budget && (flyOk || !c.air));
+      if (pool.length) break;
+      tier--;
+    }
+    if (!pool.length) pool = P[1].filter((c) => c.pop <= budget && !c.air);
+    if (!pool.length) break;
+    const c = rng.pick(pool);
     out.push(c.id);
     if (c.air) air++;
     budget -= c.pop;
@@ -121,19 +127,60 @@ export function createSurvival(world) {
   };
 }
 
-/** Points just inside the map's edges where a wave can come out: corners and the middle of each side. */
-function edgePoints(world) {
-  const w = world.map.width;
-  const h = world.map.height;
+/**
+ * Reachable passable land points near the map's 8 compass edges (corners and side midpoints).
+ * Flood-fills passable tiles from a target base so water-rimmed landscapes like Islands still
+ * spawn ground waves on dry, reachable shore instead of deep water.
+ */
+function edgePoints(world, targets) {
+  const map = world.map;
+  const w = map.width;
+  const h = map.height;
   const m = 3;
-  const pts = [];
+  const raw = [];
   for (const fx of [0, 0.5, 1]) {
     for (const fy of [0, 0.5, 1]) {
       if (fx === 0.5 && fy === 0.5) continue;
-      pts.push({ x: m + fx * (w - 2 * m), y: m + fy * (h - 2 * m) });
+      raw.push({ x: m + fx * (w - 2 * m), y: m + fy * (h - 2 * m) });
     }
   }
-  return pts;
+  // Fast path: if all 8 edge points already sit on passable land, keep exact coordinates.
+  if (raw.every((p) => map.isPassable(Math.floor(p.x), Math.floor(p.y)))) return raw;
+  // Flood-fill passable land reachable from the first target base.
+  const anchor = targets && targets.length ? targets[0] : { x: w / 2, y: h / 2 };
+  const start = map.nearestPassable(anchor.x, anchor.y, 24, false);
+  if (!start) return raw;
+  const seen = new Uint8Array(w * h);
+  const queue = [start.ty * w + start.tx];
+  seen[queue[0]] = 1;
+  for (let q = 0; q < queue.length; q++) {
+    const idx = queue[q];
+    const x = idx % w;
+    const y = (idx - x) / w;
+    if (x + 1 < w && !seen[idx + 1] && map.isPassable(x + 1, y)) { seen[idx + 1] = 1; queue.push(idx + 1); }
+    if (x > 0 && !seen[idx - 1] && map.isPassable(x - 1, y)) { seen[idx - 1] = 1; queue.push(idx - 1); }
+    if (y + 1 < h && !seen[idx + w] && map.isPassable(x, y + 1)) { seen[idx + w] = 1; queue.push(idx + w); }
+    if (y > 0 && !seen[idx - w] && map.isPassable(x, y - 1)) { seen[idx - w] = 1; queue.push(idx - w); }
+  }
+  const best = raw.map(() => ({ x: start.tx + 0.5, y: start.ty + 0.5, d2: Infinity }));
+  for (let q = 0; q < queue.length; q++) {
+    const idx = queue[q];
+    const tx = idx % w;
+    const ty = (idx - tx) / w;
+    const px = tx + 0.5;
+    const py = ty + 0.5;
+    for (let k = 0; k < raw.length; k++) {
+      const dx = px - raw[k].x;
+      const dy = py - raw[k].y;
+      const d2 = dx * dx + dy * dy;
+      if (d2 < best[k].d2) {
+        best[k].d2 = d2;
+        best[k].x = px;
+        best[k].y = py;
+      }
+    }
+  }
+  return best.map((b) => ({ x: b.x, y: b.y }));
 }
 
 /** The players still in the game who have a building (the wave's targets), each with the middle of their buildings. */
@@ -159,7 +206,7 @@ function targetPlayers(world) {
  */
 function spawnFronts(world, sv, n, targets) {
   const blds = world.buildingList.filter((b) => !b.dead && b.owner >= 0 && !b.def.wall);
-  const scored = edgePoints(world).map((p) => {
+  const scored = edgePoints(world, targets).map((p) => {
     let d = Infinity;
     for (const b of blds) d = Math.min(d, hyp(b.x - p.x, b.y - p.y));
     return { ...p, d };
@@ -271,11 +318,16 @@ export function updateSurvival(world) {
   }
   if (world.tickCount % TICK_RATE !== 0) return;
   const counts = new Map();
-  const idle = [];
+  const idleByTarget = new Map();
   sv.monsters = sv.monsters.filter((u) => !u.dead);
   for (const u of sv.monsters) {
     counts.set(u.wave, (counts.get(u.wave) || 0) + 1);
-    if (!u.order && !u.forced && !u.orders.length) idle.push(u);
+    if (!u.order && !u.forced && !u.orders.length) {
+      const k = u.waveTarget ?? -1;
+      let list = idleByTarget.get(k);
+      if (!list) idleByTarget.set(k, (list = []));
+      list.push(u);
+    }
   }
   for (const n of sv.alive.keys()) {
     const left = counts.get(n) || 0;
@@ -289,8 +341,8 @@ export function updateSurvival(world) {
       world.emit({ type: 'waveCleared', n, gold });
     }
   }
-  // Idle monsters (their building fell, or they finished a fight) go for their player's next one, each on its own.
-  for (const u of idle) send(world, [u], u.waveTarget ?? -1);
+  // Idle monsters (their building fell, or they finished a fight) march on together per target player.
+  for (const [target, group] of idleByTarget) send(world, group, target);
 }
 
 /** Snapshot record of the trial: waves out so far and wave monsters alive. */

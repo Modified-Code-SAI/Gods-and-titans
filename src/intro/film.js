@@ -79,7 +79,11 @@ export class IntroFilm {
       this.track.clear(); // a cut starts on its subjects, with no glide from the last shot's
     }
     const k = 1 - Math.exp(-FOLLOW * dt);
-    for (const name of new Set(['village', ...shot.cam.map((c) => c.at)])) {
+    const names = this._aimNames || (this._aimNames = new Set());
+    names.clear();
+    names.add('village');
+    for (let i = 0; i < shot.cam.length; i++) names.add(shot.cam[i].at);
+    for (const name of names) {
       const target = this.rawPoint(name);
       if (!target) continue;
       const p = this.track.get(name);

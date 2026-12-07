@@ -141,12 +141,6 @@ export function farTreeMaterial() {
   return m;
 }
 
-/** Triangles of a far crown geometry. */
-export function farTreeTriangles(variant) {
-  const g = farTreeGeometry(variant);
-  return g.index.count / 3;
-}
-
 /** Free cached far-crown geometries and material (renderer teardown). */
 export function clearFarTreeCache() {
   for (const g of GEOS.values()) g.dispose();

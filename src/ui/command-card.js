@@ -560,7 +560,7 @@ function trainButton(slot, key, vs, unitId, buildings, verb) {
     queued,
     stats: unitStats(def),
     action: { kind: 'train', unit: unitId },
-    ...repeatToggle(def, unitId, buildings),
+    ...(chk.state === 'locked' ? {} : repeatToggle(def, unitId, buildings)),
   });
 }
 
@@ -803,12 +803,12 @@ export function getCommandCard(selection, vs, mode = 'root') {
   const card = emptyCard();
   const m = typeof mode === 'string' ? mode : (mode && mode.kind) || 'root';
   if (!vs || !vs.entities) return card;
-  const ids = selectionIds(selection).filter((id) => vs.entities.has(id));
-  if (!ids.length) return card;
   if (m === 'target' || m === 'place') {
-    card[11] = cancelButton(m === 'place' ? 'Cancel' : 'Cancel', m === 'place' ? 'Stop placing the building.' : 'Cancel targeting.');
+    card[11] = cancelButton('Cancel', m === 'place' ? 'Stop placing the building.' : 'Cancel targeting.');
     return card;
   }
+  const ids = selectionIds(selection).filter((id) => vs.entities.has(id));
+  if (!ids.length) return card;
   const groups = subgroups(ids, vs);
   const wanted = selection && !Array.isArray(selection) ? selection.activeType : null;
   const group = groups.find((g) => g.type === wanted) || groups[0];

@@ -908,6 +908,7 @@ export function createDecalPool(root, max) {
     polygonOffsetFactor: -2,
     polygonOffsetUnits: -4,
     side: THREE.DoubleSide,
+    forceSinglePass: true,
   }));
   const pool = new MeshPool(root, max, () => new Decal(index, base));
   pool.baseMat = base;
@@ -1053,6 +1054,7 @@ export function createRibbonPool(root, max) {
     transparent: true,
     depthWrite: false,
     side: THREE.DoubleSide,
+    forceSinglePass: true,
   }));
   const pool = new MeshPool(root, max, () => new Ribbon(index, base));
   pool.baseMat = base;

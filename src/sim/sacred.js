@@ -86,10 +86,9 @@ export function updateSites(world) {
       if (s.prog > 0) continue;
       s.by = -1;
     }
+    if (s.owner >= 0 && world.peace) continue; // During the Decade of Peace, invincible worshippers cannot tear down a rival's held site.
     if (s.by < 0 || (!byHere && players[s.by].team === team)) s.by = byHere ? s.by : capturer;
     if (s.owner >= 0) {
-      // During the Decade of Peace, invincible worshippers cannot tear down a rival's held site.
-      if (world.peace) continue;
       // A rival holds it: tear their hold down first.
       s.prog += DT / SITE_NEUTRALIZE_TIME;
       if (s.prog >= 1 - 1e-9) {

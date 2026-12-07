@@ -9,7 +9,8 @@
 import { toBase64, fromBase64 } from '../sim/save-graph.js';
 import { canGzip, gzipBytes, gunzipBytes } from '../gzip.js';
 import { MAX_PLAYERS } from '../config.js';
-import { HANDOFF_JOIN_MS, MAX_HOST_MESSAGE_CHARS, ONLINE_PAUSES, REASONS, isValidRoomCode, normalizeRoomCode } from './protocol.js';
+import { HANDOFF_JOIN_MS, MAX_HOST_MESSAGE_CHARS, ONLINE_PAUSES, REASONS, isValidRoomCode, normalizeRoomCode, sanitizeChat, sanitizeName } from './protocol.js';
+import { MARKS } from '../data/marks.js';
 import { hostRoom } from './transport.js';
 import { LobbyHost, LobbyClient } from './lobby.js';
 
@@ -96,12 +97,14 @@ export function sanitizeHandoff(msg, setup) {
   const chat = [];
   if (Array.isArray(msg.chat)) {
     for (const l of msg.chat.slice(-20)) {
-      if (!isObject(l) || typeof l.text !== 'string' || !l.text.trim()) continue;
+      if (!isObject(l)) continue;
+      const text = sanitizeChat(l.text);
+      if (!text) continue;
       const from = Number.isInteger(l.from) && l.from >= -1 && l.from < setup.players.length ? l.from : -1;
       const entry = {
         from,
-        name: typeof l.name === 'string' ? l.name.slice(0, 32) : '',
-        text: l.text.slice(0, 200),
+        name: typeof l.name === 'string' && l.name ? sanitizeName(l.name, '') : '',
+        text,
         system: !!l.system,
       };
       if (l.voice) entry.voice = true;
@@ -113,8 +116,8 @@ export function sanitizeHandoff(msg, setup) {
   if (Array.isArray(msg.marks)) {
     for (const m of msg.marks.slice(-16)) {
       if (!isObject(m) || !Number.isInteger(m.from) || !setup.players[m.from]) continue;
-      if (typeof m.kind !== 'string' || !Number.isFinite(m.x) || !Number.isFinite(m.y)) continue;
-      marks.push({ from: m.from, kind: m.kind.slice(0, 24), x: m.x, y: m.y });
+      if (typeof m.kind !== 'string' || !Object.hasOwn(MARKS, m.kind) || !Number.isFinite(m.x) || !Number.isFinite(m.y)) continue;
+      marks.push({ from: m.from, kind: m.kind, x: Math.max(0, Math.min(256, m.x)), y: Math.max(0, Math.min(256, m.y)) });
     }
   }
   return { room, tick: msg.tick, state: { enc: s.enc, data: s.data }, tokens, present, pauses, proofs: readProofs(msg.proofs, setup), chat, marks };
@@ -175,14 +178,30 @@ export async function takeOver({ plan, backup, makeSession, transport = 'peer', 
  * host takes me back, null when nobody answers there (or a room closing says so); rejects when the host is there and
  * the game is over.
  */
-export async function reachHost({ plan, token, name, transport = 'peer', params, version, timeoutMs = 5000, rejoin = LobbyClient.rejoin }) {
+export async function reachHost({ plan, token, name, transport = 'peer', params, version, timeoutMs = 5000, signal, rejoin = LobbyClient.rejoin }) {
   if (!plan || !plan.at || !token) return null;
   try {
-    return await rejoin({ transport, roomCode: plan.at, token, name, params, version, timeoutMs, proof: plan.proof || undefined });
+    return await rejoin({ transport, roomCode: plan.at, token, name, params, version, timeoutMs, signal, proof: plan.proof || undefined });
   } catch (err) {
     if (err && err.refused && err.message === REASONS.REJOIN_OVER) throw err;
+    if (err && err.type === 'aborted') throw err;
     return null;
   }
+}
+
+function sleepAbortable(ms, signal) {
+  return new Promise((resolve, reject) => {
+    if (signal && signal.aborted) return reject(Object.assign(new Error('aborted'), { type: 'aborted' }));
+    const onAbort = () => {
+      clearTimeout(timer);
+      reject(Object.assign(new Error('aborted'), { type: 'aborted' }));
+    };
+    const timer = setTimeout(() => {
+      if (signal) signal.removeEventListener('abort', onAbort);
+      resolve();
+    }, ms);
+    if (signal) signal.addEventListener('abort', onAbort, { once: true });
+  });
 }
 
 /**
@@ -203,7 +222,7 @@ export async function followHeir({ plan, token, name, transport = 'peer', params
       if (err && err.type === 'aborted') throw err;
     }
     if (Date.now() - t0 + retryMs > timeoutMs) break;
-    await new Promise((r) => setTimeout(r, retryMs));
+    await sleepAbortable(retryMs, signal);
   }
   throw Object.assign(new Error('The new host could not be reached.'), { cause: last });
 }

@@ -65,7 +65,17 @@ function openDb() {
     }
     const req = indexedDB.open(DB_NAME, 1);
     req.onupgradeneeded = () => req.result.createObjectStore(STORE);
-    req.onsuccess = () => resolve(req.result);
+    req.onsuccess = () => {
+      const db = req.result;
+      db.onclose = () => {
+        dbPromise = null;
+      };
+      db.onversionchange = () => {
+        db.close();
+        dbPromise = null;
+      };
+      resolve(db);
+    };
     req.onerror = () => reject(req.error || new Error('Saved games could not be opened.'));
     req.onblocked = () => reject(new Error('Saved games are busy in another tab.'));
   }).catch((err) => {
@@ -173,8 +183,10 @@ export function savedAgo(savedAt, now = Date.now()) {
   if (s < 60) return 'just now';
   if (s < 3600) return `${Math.floor(s / 60)} min ago`;
   const d = new Date(savedAt);
+  const n = new Date(now);
   const hm = `${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')}`;
-  if (s < 86400 && new Date(now).getDate() === d.getDate()) return `today ${hm}`;
-  if (s < 2 * 86400) return `yesterday ${hm}`;
+  if (d.getFullYear() === n.getFullYear() && d.getMonth() === n.getMonth() && d.getDate() === n.getDate()) return `today ${hm}`;
+  const y = new Date(n.getFullYear(), n.getMonth(), n.getDate() - 1);
+  if (d.getFullYear() === y.getFullYear() && d.getMonth() === y.getMonth() && d.getDate() === y.getDate()) return `yesterday ${hm}`;
   return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')} ${hm}`;
 }

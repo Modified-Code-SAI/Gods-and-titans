@@ -3,7 +3,7 @@
 // Military, and Timeline (the score, army, resources or kills of every player as lines over
 // the match, from src/game/chronicle.js). Built once when the screen opens.
 import { PANTHEONS } from '../data/index.js';
-import { scoreOf } from '../data/score.js';
+import { finalScore } from '../data/score.js';
 import { sanitizeName } from '../net/protocol.js';
 import { sfx } from '../audio/sfx.js';
 import { METRICS, awardsFor } from '../game/chronicle.js';
@@ -84,10 +84,14 @@ const bar = (of) => ({ of, best: false });
 
 function summaryTab(vs, winningTeam, peak) {
   const players = vs.players || [];
+  const timeSec = vs.time || 0;
   const score = (p) => {
-    const s = scoreOf(p);
+    const won = winningTeam !== null && winningTeam !== undefined && p.team === winningTeam;
+    const s = finalScore(p, won, timeSec);
     const n = el('b', 'hud-ch-score', fmt(s.total));
-    n.title = `Economy ${fmt(s.economy)} · Military ${fmt(s.military)} · Civilization ${fmt(s.civ)}`;
+    const parts = [`Economy ${fmt(s.economy)}`, `Military ${fmt(s.military)}`, `Civilization ${fmt(s.civ)}`];
+    if (s.bonus > 0) parts.push(`Victory bonus +${fmt(s.bonus)}`);
+    n.title = parts.join(' · ');
     return n;
   };
   const awards = awardsFor(players, peak);
@@ -95,7 +99,7 @@ function summaryTab(vs, winningTeam, peak) {
   return el('div', 'hud-ch-pane',
     table(vs, winningTeam, [
       ['Pantheon', (p) => (PANTHEONS[p.pantheon] ? PANTHEONS[p.pantheon].name : p.pantheon || '')],
-      ['Score', score, 'Economy (gathered and faith) + military (worth destroyed) + civilization (tier and research)'],
+      ['Score', score, 'Economy (gathered and faith) + military (worth destroyed) + civilization (tier and research) + victory speed bonus'],
       ['Kills', (p) => fmt(p.stats && p.stats.kills), null, most(stat('kills'))],
       ['Losses', (p) => fmt(p.stats && p.stats.losses), null, bar(stat('losses'))],
       ['Gathered', (p) => fmt(p.stats && p.stats.gathered), null, most(stat('gathered'))],
@@ -192,6 +196,7 @@ export function chartSvg(vs, chronicle, metric) {
   readout.hidden = true;
   if (typeof root.addEventListener === 'function') {
     const sampleTimes = [...new Set(lines.flatMap((l) => l.pts.map((q) => q[0])))].sort((a, b) => a - b);
+    let lastBest = null;
     root.addEventListener('pointermove', (ev) => {
       if (!sampleTimes.length || typeof root.getBoundingClientRect !== 'function') return;
       const rect = root.getBoundingClientRect();
@@ -199,12 +204,17 @@ export function chartSvg(vs, chronicle, metric) {
       const sx = ((ev.clientX - rect.left) / rect.width) * W;
       const tRaw = ((sx - L) / (W - L - R)) * tMax;
       if (tRaw < 0 || tRaw > tMax) {
-        guide.setAttribute('opacity', '0');
-        readout.hidden = true;
+        if (lastBest !== null) {
+          lastBest = null;
+          guide.setAttribute('opacity', '0');
+          readout.hidden = true;
+        }
         return;
       }
       let best = sampleTimes[0];
       for (const st of sampleTimes) if (Math.abs(st - tRaw) < Math.abs(best - tRaw)) best = st;
+      if (best === lastBest) return;
+      lastBest = best;
       const gx = x(best).toFixed(1);
       guide.setAttribute('x1', gx);
       guide.setAttribute('x2', gx);
@@ -222,6 +232,7 @@ export function chartSvg(vs, chronicle, metric) {
       }
     });
     root.addEventListener('pointerleave', () => {
+      lastBest = null;
       guide.setAttribute('opacity', '0');
       readout.hidden = true;
     });

@@ -101,6 +101,8 @@ export class RosterView {
     this.muted = muted; // players whose chat I have muted (shared with the Hud, which drops their lines)
     this.onMute = onMute;
     this.sig = '';
+    this.structSig = '';
+    this.rowViews = new Map();
     this.last = -Infinity;
     this.count = el('span', 'hud-roster-count');
     this.chev = el('span', 'hud-roster-chev', '▾');
@@ -150,51 +152,74 @@ export class RosterView {
   }
 
   render(groups) {
-    this.list.textContent = '';
+    const structSig = JSON.stringify(groups.map((g) => [g.label, g.mine, g.rows.map((r) => [r.i, r.me])]));
+    if (structSig !== this.structSig) {
+      this.structSig = structSig;
+      this.rowViews.clear();
+      this.list.textContent = '';
+      for (const g of groups) {
+        if (g.label) this.list.appendChild(el('div', `hud-roster-team${g.mine ? ' is-mine' : ''}`, g.label));
+        for (const r of g.rows) {
+          const swatch = el('i', 'hud-roster-swatch');
+          const emblem = el('span', 'hud-roster-emblem');
+          const name = el('span', 'hud-roster-name');
+          const tier = el('span', 'hud-roster-tier');
+          const score = el('b', 'hud-roster-score');
+          const mute = r.me ? null : this.muteButton(r.i);
+          const row = el('div', 'hud-roster-row',
+            swatch,
+            emblem,
+            el('span', 'hud-roster-who', name, r.me ? el('small', 'hud-roster-you', 'you') : null),
+            tier,
+            score,
+            mute || el('span', 'hud-roster-mute-gap'));
+          row.dataset.player = String(r.i);
+          this.list.appendChild(row);
+          this.rowViews.set(r.i, { row, swatch, emblem, name, tier, score, mute, latestName: r.name });
+        }
+      }
+    }
     for (const g of groups) {
-      if (g.label) this.list.appendChild(el('div', `hud-roster-team${g.mine ? ' is-mine' : ''}`, g.label));
       for (const r of g.rows) {
+        const v = this.rowViews.get(r.i);
+        if (!v) continue;
+        v.latestName = r.name;
         const st = standingText(r);
-        const swatch = el('i', 'hud-roster-swatch');
-        setStyle(swatch, 'background', safeColor(displayColor(r.color)));
-        const name = el('span', 'hud-roster-name', r.name);
-        const row = el('div', 'hud-roster-row',
-          swatch,
-          el('span', 'hud-roster-emblem', r.emblem),
-          el('span', 'hud-roster-who', name, r.me ? el('small', 'hud-roster-you', 'you') : null),
-          // a player who is out (or away) says so where the tier would be
-          st ? el('span', 'hud-roster-tier hud-roster-state', r.standing === 'in' ? 'Away' : st) : el('span', 'hud-roster-tier', r.tierName),
-          el('b', 'hud-roster-score', fmt(r.score)),
-          r.me ? el('span', 'hud-roster-mute-gap') : this.muteButton(r));
-        setClass(row, 'is-me', r.me);
-        setClass(row, 'is-out', r.standing !== 'in');
-        setClass(row, 'is-away', r.away);
-        setClass(row, 'is-muted', this.muted.has(r.i));
-        row.title = rowTitle(r);
-        row.dataset.player = String(r.i);
-        this.list.appendChild(row);
+        setStyle(v.swatch, 'background', safeColor(displayColor(r.color)));
+        setText(v.emblem, r.emblem);
+        setText(v.name, r.name);
+        setText(v.tier, st ? (r.standing === 'in' ? 'Away' : st) : r.tierName);
+        setClass(v.tier, 'hud-roster-state', !!st);
+        setText(v.score, fmt(r.score));
+        const muted = this.muted.has(r.i);
+        setClass(v.row, 'is-me', r.me);
+        setClass(v.row, 'is-out', r.standing !== 'in');
+        setClass(v.row, 'is-away', r.away);
+        setClass(v.row, 'is-muted', muted);
+        v.row.title = rowTitle(r);
+        if (v.mute) {
+          const tip = muted ? `Unmute ${r.name}: show their chat again` : `Mute ${r.name}: hide their chat for this match`;
+          v.mute.title = tip;
+          v.mute.setAttribute('aria-pressed', String(muted));
+          v.mute.setAttribute('aria-label', tip);
+        }
       }
     }
   }
 
   /** The small speaker at the end of another player's row: mutes their chat (and taunts) for this match, or unmutes it. */
-  muteButton(r) {
-    const on = this.muted.has(r.i);
+  muteButton(playerIndex) {
     const b = el('button', 'hud-roster-mute', '🔊'); // struck through by the stylesheet while muted
     b.type = 'button';
     b.tabIndex = -1;
-    b.title = on ? `Unmute ${r.name}: show their chat again` : `Mute ${r.name}: hide their chat for this match`;
-    b.setAttribute('aria-pressed', String(on));
-    b.setAttribute('aria-label', b.title);
-    // On the press, not the click: the rows are drawn again whenever a score moves, and a click whose press
-    // and release land on two different drawings of the button never fires.
-    b.addEventListener('pointerdown', (e) => {
-      if (e.button !== undefined && e.button !== 0) return;
+    b.addEventListener('mousedown', (e) => e.preventDefault());
+    b.addEventListener('click', (e) => {
       e.preventDefault();
       e.stopPropagation();
-      if (this.muted.has(r.i)) this.muted.delete(r.i);
-      else this.muted.add(r.i);
-      if (this.onMute) this.onMute(r.i, this.muted.has(r.i), r.name);
+      if (this.muted.has(playerIndex)) this.muted.delete(playerIndex);
+      else this.muted.add(playerIndex);
+      const v = this.rowViews.get(playerIndex);
+      if (this.onMute) this.onMute(playerIndex, this.muted.has(playerIndex), v ? v.latestName : '');
       this.update(undefined, true);
     });
     return b;

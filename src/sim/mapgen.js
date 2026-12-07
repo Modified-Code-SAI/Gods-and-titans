@@ -28,9 +28,10 @@
 // are the 180° image of the east three). A free sixth base becomes a rich expansion.
 
 import { RNG, hashSeed } from './rng.js';
-import { mapTiles, TERRAIN, TREE_WOOD, GOLD_MINE_AMOUNT, EXPANSION_MINE_AMOUNT, SITE_CLEAR } from '../config.js';
+import { mapTiles, TERRAIN, TREE_WOOD, GOLD_MINE_AMOUNT, EXPANSION_MINE_AMOUNT, SITE_CLEAR, PEACE_LENGTHS } from '../config.js';
 import { BUILDINGS, GOLD_MINE } from '../data/buildings.js';
 import { isLandscape } from '../data/landscapes.js';
+import { round2 } from './common.js';
 
 const { GRASS, DIRT, WATER, FOREST, ROCK, SAND } = TERRAIN;
 
@@ -1634,8 +1635,8 @@ export function validateMap(map) {
   });
   mines.forEach((m, mi) => {
     if (!inBounds(m.tx, m.ty, MINE_SIZE)) return errors.push(`mine ${mi} out of bounds`);
-    const want = mi < pc ? GOLD_MINE_AMOUNT : EXPANSION_MINE_AMOUNT;
-    if (m.amount !== want) errors.push(`mine ${mi} amount ${m.amount}`);
+    const base = mi < pc ? GOLD_MINE_AMOUNT : EXPANSION_MINE_AMOUNT;
+    if (m.amount !== base && m.amount !== base * 2 && m.amount !== base * 3) errors.push(`mine ${mi} amount ${m.amount}`);
     for (let y = m.ty; y < m.ty + MINE_SIZE; y++) {
       for (let x = m.tx; x < m.tx + MINE_SIZE; x++) {
         const i = y * n + x;
@@ -1744,7 +1745,7 @@ export function mapOptions(setup) {
   const together = setup && setup.survival === true;
   const opts = { seed: setup.seed, mapSize: setup.mapSize, playerCount: players.length, teams: players.map((p) => (together ? 1 : p.team)) };
   if (isLandscape(setup.landscape) && setup.landscape !== 'classic') opts.landscape = setup.landscape;
-  if (setup && Number.isFinite(setup.peaceMinutes) && setup.peaceMinutes > 0) opts.peaceMinutes = setup.peaceMinutes;
+  if (setup && PEACE_LENGTHS.includes(setup.peaceMinutes) && setup.peaceMinutes > 0) opts.peaceMinutes = setup.peaceMinutes;
   return opts;
 }
 
@@ -1777,7 +1778,7 @@ export function generateMap({ seed = 1, mapSize = 'small', playerCount = 2, team
     fallback = fallback || next;
   }
   if (fallback) built = fallback;
-  if (peaceMinutes >= 30) {
+  if (PEACE_LENGTHS.includes(peaceMinutes) && peaceMinutes >= 30) {
     const mult = peaceMinutes >= 45 ? 3 : 2;
     for (const m of built.map.mines) m.amount = Math.round(m.amount * mult);
   }
@@ -1920,7 +1921,6 @@ function buildDecor(map, layout, rng) {
     return false;
   };
   const SCALE = { rock: [0.6, 1.5], bush: [0.7, 1.3], flowers: [0.7, 1.2], ruin: [0.8, 1.4], stump: [0.8, 1.2], grass: [0.7, 1.3] };
-  const round2 = (v) => Math.round(v * 100) / 100;
   const add = (x, y, kind) => {
     const [a, b] = SCALE[kind];
     items.push({ x: round2(x), y: round2(y), kind, rot: round2(rng.range(0, Math.PI * 2)), scale: round2(rng.range(a, b)) });

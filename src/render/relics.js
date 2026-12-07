@@ -4,6 +4,7 @@
 // floating over the Temple where it rests. One small group per relic (a map has a handful).
 import * as THREE from 'three';
 import { getRelic } from '../data/relics.js';
+import { patchWorldMaterial } from './shading.js';
 import { patchFowObject } from './fog.js';
 
 const BEAM_HEIGHT = 6;
@@ -24,11 +25,13 @@ function sharedParts() {
     col[i * 3] = col[i * 3 + 1] = col[i * 3 + 2] = k * k;
   }
   beam.setAttribute('color', new THREE.BufferAttribute(col, 3));
+  const gold = new THREE.MeshStandardMaterial({ color: 0xd9a63a, metalness: 0.85, roughness: 0.3, emissive: 0x3a2400, emissiveIntensity: 0.6 });
+  patchWorldMaterial(gold, { cloud: true, rim: 0.2 });
   shared = {
     gem: new THREE.OctahedronGeometry(0.2, 0),
     ring: new THREE.TorusGeometry(0.3, 0.035, 6, 24),
     beam,
-    gold: new THREE.MeshStandardMaterial({ color: 0xd9a63a, metalness: 0.85, roughness: 0.3, emissive: 0x3a2400, emissiveIntensity: 0.6 }),
+    gold,
   };
   return shared;
 }
@@ -53,6 +56,7 @@ class RelicView {
     this.root.name = `relic-${type}`;
     this.jewel = new THREE.Group();
     this.gemMat = new THREE.MeshStandardMaterial({ color, emissive: color, emissiveIntensity: 1.8, metalness: 0.2, roughness: 0.25 });
+    patchWorldMaterial(this.gemMat, { cloud: true, rim: 0.2 });
     const gem = new THREE.Mesh(parts.gem, this.gemMat);
     gem.scale.set(1, 1.35, 1);
     const ring = new THREE.Mesh(parts.ring, parts.gold);
@@ -152,8 +156,9 @@ export class RelicLayer {
     v.jewel.position.y = GROUND_LIFT + bob;
     v.jewel.scale.setScalar(1);
     v.beam.visible = true;
-    // a free relic pulses brighter than a guarded one
-    v.beamMat.opacity = r.s === 'g' ? 0.3 + 0.12 * Math.sin(time * 3.2) : 0.2;
+    // a free relic pulses brighter than a guarded one; dim in explored fog
+    const visMul = typeof vs.isVisibleAt === 'function' && !vs.isVisibleAt(r.x, r.y) ? 0.4 : 1;
+    v.beamMat.opacity = (r.s === 'g' ? 0.3 + 0.12 * Math.sin(time * 3.2) : 0.2) * visMul;
     return true;
   }
 

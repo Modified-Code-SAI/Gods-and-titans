@@ -60,7 +60,6 @@ const ARMY_MIN_TIME = 360; // not before the sixth minute: before that an idle a
 const MILESTONE_GAP = 20;
 
 const ARMY_CLASSES = new Set(['infantry', 'ranged', 'support', 'siege', 'creature', 'god', 'titan']);
-const THREAT_CLASSES = new Set(['infantry', 'ranged', 'support', 'siege', 'creature', 'god', 'titan']);
 
 const LEVEL_RANK = { off: 0, important: 1, all: 2 };
 
@@ -89,6 +88,12 @@ class Nag {
     this.repeat = repeat;
     this.since = null;
     this.last = -Infinity;
+  }
+
+  /** Clamp timestamps when game time moves backward (e.g. host migration rollback). */
+  resetTime(t) {
+    if (this.since !== null && this.since > t) this.since = t;
+    if (this.last > t) this.last = -Infinity;
   }
 
   /** Is it time to speak? `on` is whether the condition holds at game time `t`. */
@@ -430,9 +435,23 @@ export class AlertEngine {
 
   // ---------------------------------------------------------------- the survey
 
+  /** Clamp/prune alert cooldowns when game time moves backward (host migration rollback). */
+  resetTime(t = 0) {
+    this.lastScan = null;
+    if (this.lastDanger > t) this.lastDanger = -Infinity;
+    if (this.lastNear > t) this.lastNear = -Infinity;
+    if (this.clearSince !== null && this.clearSince > t) this.clearSince = null;
+    if (this.lastSound.t > t) this.lastSound = { t: -Infinity, priority: 0 };
+    if (this.lastMilestone > t) this.lastMilestone = -Infinity;
+    for (const [k, at] of this.allyAlert) if (at > t) this.allyAlert.delete(k);
+    for (const [k, at] of this.idleSince) if (at > t) this.idleSince.set(k, t);
+    for (const n of [this.idleWorkers, this.tcIdle, this.popNear, this.popCap, this.godReady, this.titanReady, this.armyIdle]) n.resetTime(t);
+  }
+
   onSnapshot() {
     const vs = this.vs;
     const t = vs.time;
+    if (this.lastScan !== null && t < this.lastScan) this.resetTime(t);
     if (this.lastScan !== null && t >= this.lastScan && t - this.lastScan < SCAN_EVERY) return;
     this.lastScan = t;
     if (!this.playing()) return;
@@ -443,7 +462,7 @@ export class AlertEngine {
   survey() {
     const vs = this.vs;
     const me = vs.myIndex;
-    const s = { idle: [], army: 0, armyIdle: 0, buildings: [], hostiles: [], houseSite: false, temples: [], gates: [], towns: [], training: false, busy: false };
+    const s = { idle: [], army: 0, armyIdle: 0, buildings: [], hostiles: [], houseSite: false, temples: [], gates: [], towns: [], training: false };
     for (const e of vs.entities.values()) {
       if (e.k === 'u') {
         const def = UNITS[e.t];
@@ -455,7 +474,7 @@ export class AlertEngine {
             s.army++;
             if (e.st === 'idle') s.armyIdle++;
           }
-        } else if (e.o >= 0 && THREAT_CLASSES.has(def.class) && vs.canHarm(e.o) && vs.isVisibleAt(e.x, e.y)) s.hostiles.push(e);
+        } else if (e.o >= 0 && ARMY_CLASSES.has(def.class) && vs.canHarm(e.o) && vs.isVisibleAt(e.x, e.y)) s.hostiles.push(e);
       } else if (e.k === 'b' && e.o === me) {
         s.buildings.push(e);
         const done = e.bp === undefined || e.bp >= 1;

@@ -240,13 +240,6 @@ export function mirrorZ(g) {
   return flipWinding(c);
 }
 
-/** Pull vertices of g with y above `y0` toward the axis by factor k (cheap taper). */
-export function squeezeAbove(g, y0, kx, kz) {
-  const p = g.attributes.position;
-  for (let i = 0; i < p.count; i++) if (p.getY(i) > y0) { p.setX(i, p.getX(i) * kx); p.setZ(i, p.getZ(i) * kz); }
-  return g;
-}
-
 /**
  * Morph function: rigid rotation of the tagged vertices about `pivot` around
  * `axis` by `angle`. Returns (v, out) => out = displacement.
@@ -256,18 +249,6 @@ export function rotMorph(pivot, axis, angle) {
   const q = new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(...axis).normalize(), angle);
   return (v, out) => {
     out.copy(v).sub(P).applyQuaternion(q).add(P).sub(v);
-  };
-}
-
-/** Compose several morph functions (displacements are added). */
-export function sumMorph(...fns) {
-  const t = new THREE.Vector3();
-  return (v, out) => {
-    out.set(0, 0, 0);
-    for (const f of fns) {
-      f(v, t);
-      out.add(t);
-    }
   };
 }
 

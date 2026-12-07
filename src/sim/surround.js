@@ -236,9 +236,13 @@ function perimeterPoint(t, D, d, out) {
   const y0 = t.ty;
   const x1 = t.tx + S;
   const y1 = t.ty + S;
-  const seg = [S, q, S, q, S, q, S, q];
   let i = 0;
-  while (i < 7 && d > seg[i]) d -= seg[i++];
+  while (i < 7) {
+    const len = i & 1 ? q : S;
+    if (d <= len) break;
+    d -= len;
+    i++;
+  }
   switch (i) {
     case 0: out.x = x0 + d; out.y = y0 - D; break;
     case 1: { const a = -Math.PI / 2 + d / D; out.x = x1 + Math.cos(a) * D; out.y = y0 + Math.sin(a) * D; break; }
@@ -258,6 +262,13 @@ const rectCand = [];
 /** Spot around a building / footprint, nearest to the attacker first. */
 function pickRectSpot(world, u, t, s, dry) {
   const D = u.radius + ringGap(u);
+  const near = world._tmpSurround;
+  near.length = 0;
+  world.hash.query(t.x, t.y, t.size / 2 + D + u.radius + world.maxRadius, near);
+  if (!dry && s.has && spotFree(world, u, t, s.x, s.y, near)) {
+    lastCost = hyp(s.x - u.x, s.y - u.y);
+    return true;
+  }
   const P = 4 * t.size + TWO_PI * D;
   const n = Math.max(4, Math.min(48, Math.floor(P / spacingOf(u))));
   rectCand.length = 0;
@@ -268,13 +279,6 @@ function pickRectSpot(world, u, t, s, dry) {
     rectCand.push(p);
   }
   rectCand.sort((a, b) => a.d - b.d || a.y - b.y || a.x - b.x);
-  const near = world._tmpSurround;
-  near.length = 0;
-  world.hash.query(t.x, t.y, t.size / 2 + D + u.radius + world.maxRadius, near);
-  if (!dry && s.has && spotFree(world, u, t, s.x, s.y, near)) {
-    lastCost = hyp(s.x - u.x, s.y - u.y);
-    return true;
-  }
   const now = world.tickCount;
   for (const p of rectCand) {
     if (!dry && now < s.badUntil && hyp(p.x - s.badX, p.y - s.badY) < 0.3) continue;

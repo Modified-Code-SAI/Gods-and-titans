@@ -13,7 +13,16 @@ const TRANSPORTS = ['peer', 'local'];
 
 /** Keep the ticket of the game that just started: { roomCode, token, myIndex, name, transport }. */
 export function saveTicket(t, store = storage(), nowMs = Date.now()) {
-  const ticket = cleanTicket({ ...t, at: nowMs }, nowMs);
+  let prevTally = null;
+  if (store && t && t.token && !t.tally) {
+    try {
+      const prev = JSON.parse(store.getItem(REJOIN_KEY) || 'null');
+      if (prev && prev.token === t.token && prev.tally) prevTally = prev.tally;
+    } catch {
+      // ignore
+    }
+  }
+  const ticket = cleanTicket({ ...(prevTally ? { tally: prevTally } : {}), ...t, at: nowMs }, nowMs);
   if (!ticket || !store) return null;
   try {
     store.setItem(REJOIN_KEY, JSON.stringify(ticket));

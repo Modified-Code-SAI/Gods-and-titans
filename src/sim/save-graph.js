@@ -44,9 +44,11 @@ export function toBase64(bytes) {
 
 /** base64 back to bytes. */
 export function fromBase64(str) {
+  if (typeof str !== 'string' || (str.length & 3) !== 0) throw new Error('load: damaged base64 data');
   let len = (str.length / 4) * 3;
   if (str.endsWith('==')) len -= 2;
   else if (str.endsWith('=')) len -= 1;
+  if (len < 0) throw new Error('load: damaged base64 data');
   const out = new Uint8Array(len);
   let o = 0;
   for (let i = 0; i < str.length; i += 4) {
@@ -177,23 +179,39 @@ export function packGraph(root, { classes = {}, statics = new Map() } = {}) {
   return { root: top, objs };
 }
 
+const MAX_TYPED_BYTES = 64 << 20; // 64 MiB cumulative cap on decoded typed arrays
+
 /** Rebuild a graph from packGraph's data, with the same classes and statics (by name). */
 export function unpackGraph(data, { classes = {}, statics = new Map() } = {}) {
+  if (!data || typeof data !== 'object' || !Array.isArray(data.objs)) throw new Error('load: damaged save graph');
   const { byName } = classEntries(classes);
   const byPath = new Map();
   for (const [obj, name] of statics) byPath.set(name, obj);
   const objs = data.objs;
   const out = new Array(objs.length);
+  let totalTypedBytes = 0;
   // First make every object (so references can point anywhere), then fill them in.
   for (let i = 0; i < objs.length; i++) {
     const e = objs[i];
-    if (e.a) out[i] = new Array(e.a.length);
-    else if (e.m) out[i] = new Map();
-    else if (e.S) out[i] = new Set();
-    else if (e.t) {
-      const T = TYPED[e.t];
+    if (!e || typeof e !== 'object') throw new Error('load: damaged save entry');
+    if (e.a) {
+      if (!Array.isArray(e.a)) throw new Error('load: damaged array entry');
+      out[i] = new Array(e.a.length);
+    } else if (e.m) {
+      if (!Array.isArray(e.m)) throw new Error('load: damaged map entry');
+      out[i] = new Map();
+    } else if (e.S) {
+      if (!Array.isArray(e.S)) throw new Error('load: damaged set entry');
+      out[i] = new Set();
+    } else if (e.t) {
+      const T = Object.hasOwn(TYPED, e.t) ? TYPED[e.t] : null;
       if (!T) throw new Error(`load: an unknown array type ${e.t}`);
+      if (!Number.isInteger(e.n) || e.n < 0) throw new Error('load: invalid typed array length');
+      const needBytes = e.n * T.BYTES_PER_ELEMENT;
+      totalTypedBytes += needBytes;
+      if (needBytes > MAX_TYPED_BYTES || totalTypedBytes > MAX_TYPED_BYTES) throw new Error('load: typed array exceeds size limit');
       const bytes = fromBase64(e.b);
+      if (bytes.byteLength < needBytes) throw new Error('load: truncated typed array');
       const arr = new T(e.n);
       new Uint8Array(arr.buffer).set(bytes.subarray(0, arr.byteLength));
       out[i] = arr;
@@ -205,7 +223,10 @@ export function unpackGraph(data, { classes = {}, statics = new Map() } = {}) {
   }
   const val = (x) => {
     if (x === null || typeof x !== 'object') return x;
-    if ('r' in x) return out[x.r];
+    if ('r' in x) {
+      if (!Number.isInteger(x.r) || x.r < 0 || x.r >= out.length) throw new Error('load: bad object reference');
+      return out[x.r];
+    }
     if ('s' in x) {
       if (!byPath.has(x.s)) throw new Error(`load: the game no longer has ${x.s}`);
       return byPath.get(x.s);
@@ -222,10 +243,13 @@ export function unpackGraph(data, { classes = {}, statics = new Map() } = {}) {
     const e = objs[i];
     const o = out[i];
     if (e.a) for (let k = 0; k < e.a.length; k++) o[k] = val(e.a[k]);
-    else if (e.m) for (const [k, v] of e.m) o.set(val(k), val(v));
+    else if (e.m) for (const pair of e.m) { if (Array.isArray(pair)) o.set(val(pair[0]), val(pair[1])); }
     else if (e.S) for (const v of e.S) o.add(val(v));
-    else if (e.o) {
-      for (const k of Object.keys(e.o)) o[k] = val(e.o[k]);
+    else if (e.o && typeof e.o === 'object') {
+      for (const k of Object.keys(e.o)) {
+        if (k === '__proto__') Object.defineProperty(o, k, { value: val(e.o[k]), writable: true, enumerable: true, configurable: true });
+        else o[k] = val(e.o[k]);
+      }
       if (e.c) {
         const entry = byName.get(e.c);
         if (entry.revive) revive.push([entry, o]);

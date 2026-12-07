@@ -4,13 +4,16 @@
 // ground, and one smooth scaled loft is skinned along it, so the tail undulates behind a naga that glides and sways about one that
 // stands (rich-anim.js poseTail, 'serpent'). The pantheon outfits (rich-outfits-hindu.js, -chinese.js, -aztec.js) dress the
 // body as they dress a person, and call `nagaTail` and `nagaWaist` where they would build the legs and the skirt.
-import { mixC, withMat } from './unit-geo.js';
+import { withMat } from './unit-geo.js';
 import { ps, vs, B, alongPath, smoothstep } from './rich-kit.js';
 import { pathStations, ringPoint } from './rich-creature-kit.js';
 import { backTone } from './rich-reptile-heads.js';
+import { nagaBelly } from './rich-naga-head.js';
 import { torsoRing } from './rich-body.js';
 import { feather } from './rich-feathers.js';
 import { lerp, hash, mul, tint } from './rich-paint.js';
+
+export { nagaBelly };
 
 const TAU = Math.PI * 2;
 
@@ -118,7 +121,6 @@ export function scalesOf(len, o) {
 }
 
 /** The pale underside of a serpent of this skin: warm cream with a trace of its scales' color (the tail's belly, the cobra hood's face). */
-export const nagaBelly = (skin) => withMat(mixC(skin, '#f2e4b8', 0.72), 'scales');
 
 /** A chain of diamonds down the back (`n` of them along the tail), `k` of the ring's angle wide, in `color`: a mark for `scalesOf`. */
 export const dorsalDiamonds = (n, color, k = 1.6, amount = 0.85) => (out, x, y, z, u, a, c) => {

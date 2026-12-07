@@ -37,28 +37,41 @@ export function runPowers(ai, s) {
 function pickSpot(ai, s, pw) {
   const use = pw.ai.use;
   const k = ai.prof.castThreshold || 1;
-  if (use === 'economy') return economySpot(s, pw, k);
+  if (use === 'economy') return economySpot(ai, s, pw, k);
   if (use === 'heal') return healSpot(ai, s, pw, k);
   return strikeSpot(ai, s, pw, (pw.tier >= 3 ? CATACLYSM_WORTH : STRIKE_WORTH) * k);
 }
 
-function economySpot(s, pw, k) {
+function economySpot(ai, s, pw, k) {
   const eff = pw.effects[0];
   const here = s.tcs[0] || s.buildings[0];
   const at = here ? { x: here.x, y: here.y } : { x: 0, y: 0 };
   if (eff.type === 'resource') return s.t >= 90 * k ? at : null;
-  if (eff.stat === 'faith') return s.jobs.pray >= Math.round(5 * k) ? at : null;
-  return s.jobs.gold + s.jobs.wood >= Math.round(12 * k) ? at : null;
+  const prof = ai.prof || {};
+  if (eff.stat === 'faith') {
+    const need = Math.min(Math.round(5 * k), Math.max(2, prof.prayLate || 5));
+    return s.jobs.pray >= need ? at : null;
+  }
+  const need = Math.min(Math.round(12 * k), Math.max(6, Math.floor((prof.workers || 20) * 0.65)));
+  return s.jobs.gold + s.jobs.wood >= need ? at : null;
 }
 
 function healSpot(ai, s, pw, k) {
+  const world = ai.world;
   const r = powerRadius(pw);
+  const tmp = ai._tmp;
   let best = null;
   let bestMissing = HEAL_MISSING * k;
   for (const u of s.army) {
     if (u.dead || u.hp > u.maxHp * 0.7) continue;
+    tmp.length = 0;
+    world.hash.query(u.x, u.y, r, tmp);
     let missing = 0;
-    for (const o of s.army) if (!o.dead && hyp(o.x - u.x, o.y - u.y) <= r) missing += o.maxHp - o.hp;
+    for (let i = 0; i < tmp.length; i++) {
+      const o = tmp[i];
+      if (o.dead || o.kind !== 'unit' || world.areEnemies(ai.me, o.owner)) continue;
+      if (hyp(o.x - u.x, o.y - u.y) <= r) missing += o.maxHp - o.hp;
+    }
     if (missing > bestMissing) {
       bestMissing = missing;
       best = { x: u.x, y: u.y };
@@ -69,13 +82,14 @@ function healSpot(ai, s, pw, k) {
 
 const STRIKE_OPTS_BUILDINGS = { noMines: true };
 const STRIKE_OPTS_UNITS = { unitsOnly: true };
-const isOwnedTarget = (o) => o.kind !== 'mine' && o.owner >= 0;
 
 function strikeSpot(ai, s, pw, need) {
   const world = ai.world;
   if (world.peace || !s.enemyUnits.length) return null;
   const r = powerRadius(pw);
   const me = ai.me;
+  const survival = !!world.survival;
+  const isTarget = (o) => o.kind !== 'mine' && (o.owner >= 0 || (survival && o.wave > 0));
   const units = s.enemyUnits;
   const queryOpts = pw.tier >= 3 ? STRIKE_OPTS_BUILDINGS : STRIKE_OPTS_UNITS;
   // A spread of candidate centres: the enemy units themselves, a stride through the list when it is long.
@@ -86,7 +100,7 @@ function strikeSpot(ai, s, pw, need) {
     const c = units[i];
     if (c.dead) continue;
     let score = 0;
-    for (const e of world.queryRadius(c.x, c.y, r, isOwnedTarget, queryOpts)) {
+    for (const e of world.queryRadius(c.x, c.y, r, isTarget, queryOpts)) {
       // (Powers never hurt the caster's side, so only what the enemy has there counts.)
       if (world.canHarm(me, e.owner)) score += e.kind === 'building' ? e.hp * BUILDING_WORTH : e.hp;
     }

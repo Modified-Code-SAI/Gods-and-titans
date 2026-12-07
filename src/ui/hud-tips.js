@@ -119,10 +119,11 @@ export class TipsView {
     this.doneIds = new Set(); // a step stays ticked once done
     for (const s of tipSteps(viewState, { touch: this.touch, grid: this.grid })) {
       const check = el('span', 'hud-tips-check');
-      const li = el('li', 'hud-tips-step', check, el('span', 'hud-tips-icon', s.icon), el('span', 'hud-tips-text', ...withKeys(s.text, s.keys)));
+      const text = el('span', 'hud-tips-text', ...withKeys(s.text, s.keys));
+      const li = el('li', 'hud-tips-step', check, el('span', 'hud-tips-icon', s.icon), text);
       li.dataset.step = s.id;
       list.appendChild(li);
-      this.rows.push({ id: s.id, li, check });
+      this.rows.push({ id: s.id, li, check, text });
     }
     this.progress = el('span', 'hud-tips-progress');
     this.el = el('section', 'hud-tips hud-panel',
@@ -143,12 +144,16 @@ export class TipsView {
     const me = this.vs.me;
     // Spectators and defeated players have nothing to learn here.
     setHidden(this.el, !me || me.defeated || this.vs.myIndex < 0);
-    const steps = tipSteps(this.vs);
+    const grid = getSettings().cardKeys === 'grid';
+    const keysChanged = grid !== this.grid;
+    if (keysChanged) this.grid = grid;
+    const steps = tipSteps(this.vs, { touch: this.touch, grid: this.grid });
     let done = 0;
     let current = false;
     steps.forEach((s, i) => {
       const r = this.rows[i];
       if (!r) return;
+      if (keysChanged) r.text.replaceChildren(...withKeys(s.text, s.keys));
       if (s.done) this.doneIds.add(s.id);
       const ok = this.doneIds.has(s.id);
       setClass(r.li, 'is-done', ok);

@@ -265,7 +265,10 @@ export class ReplaySession {
   applyKeyframe(kf) {
     if (!kf || !kf.save) return false;
     try {
-      const { world } = unpackMatch(kf.save);
+      const save = typeof kf.save === 'string' ? JSON.parse(kf.save) : kf.save;
+      const { world } = unpackMatch(save);
+      world.events = [];
+      world.felled = [];
       this.world = world;
       this.cmdAt = kf.cmdAt || 0;
       this.chatAt = kf.chatAt || 0;
@@ -291,7 +294,7 @@ export class ReplaySession {
     const w = this.world;
     if (!w || !this.keyframeInterval || this.keyframes.some((k) => k.tick === w.tickCount)) return;
     try {
-      const save = packMatch(w, null);
+      const save = JSON.stringify(packMatch(w, null));
       this.keyframes.push({ tick: w.tickCount, save, cmdAt: this.cmdAt, chatAt: this.chatAt, sumAt: this.sumAt, checked: this.checked });
       this.keyframes.sort((a, b) => a.tick - b.tick);
       while (this.keyframes.length > MAX_KEYFRAMES) this.keyframes.shift();
@@ -397,6 +400,22 @@ export class ReplaySession {
     this.emitChange();
   }
 
+  /** Reset ViewState motion, fog memory, and terrain trees before a backward jump. */
+  resetViewForSeekBack() {
+    const vs = this.viewState;
+    if (!vs) return;
+    if (typeof vs.resetMotion === 'function') vs.resetMotion();
+    else vs.resetClock();
+    if (vs.lastSeen) vs.lastSeen.clear();
+    if (vs.mineMemory) vs.mineMemory.clear();
+    if (vs.unseenFells) vs.unseenFells.clear();
+    if (this.mapData) {
+      if (vs.map && vs.map.terrain && this.mapData.terrain) vs.map.terrain.set(this.mapData.terrain);
+      if (vs.map && vs.map.wood && this.mapData.wood) vs.map.wood.set(this.mapData.wood);
+      if (vs.seenTerrain && this.mapData.terrain) vs.seenTerrain.set(this.mapData.terrain);
+    }
+  }
+
   /**
    * Jump to a target tick. Seeking forward runs in slices; seeking backward restores the nearest
    * prior in-memory keyframe (or tick 0) and steps forward from there.
@@ -421,8 +440,8 @@ export class ReplaySession {
         this.chatLog = [];
         this.restoredFromKeyframe = null;
       }
+      this.resetViewForSeekBack();
       if (raw <= this.world.tickCount) {
-        this.viewState.resetClock();
         this.takeSnapshot({ felledAll: this.world.felledAll });
         this.sync();
         return;

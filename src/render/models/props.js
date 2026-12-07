@@ -32,7 +32,7 @@ import {
   patchFoliageMaterial, patchStoneMaterial, foliageDepthMaterial, PINE_TIERS, PINE_TOP, PINE_PRESETS, pineLayout,
 } from './foliage-shader.js';
 import { NEEDLE_SPRAYS } from './leaf-texture.js';
-import { createFarCrowns } from './props-far.js';
+import { createFarCrowns, farTreeGeometry } from './props-far.js';
 
 // Forest chunk size (tiles). Every variant in a chunk is one InstancedMesh,
 // culled as a whole in the main and the shadow pass: at close and default zoom
@@ -837,8 +837,10 @@ function shared() {
   const stone = new THREE.MeshStandardMaterial({ vertexColors: true, flatShading: true, roughness: 1, metalness: 0 });
   stone.name = 'props-stone';
   patchWorldMaterial(patchStoneMaterial(stone), { cloud: true });
+  const shadowProxyMat = new THREE.MeshBasicMaterial({ colorWrite: false, depthWrite: false, side: THREE.FrontSide });
+  shadowProxyMat.name = 'props-shadow-proxy';
   SHARED = {
-    mat: { plantOpen, plantPuff, plantPuffFlat, plant2, plantFern, stone },
+    mat: { plantOpen, plantPuff, plantPuffFlat, plant2, plantFern, stone, shadowProxyMat },
     depth: foliageDepthMaterial(),
     depthPine: foliageDepthMaterial({ pine: true }),
     depthPuff: foliageDepthMaterial({ puff: true }),
@@ -961,13 +963,14 @@ function treeTint(variant, r1, r2, n, out) {
  * Instanced forest for every FOREST tile of mapData.
  * @param {{width:number, height:number, terrain:Uint8Array, heights?:Float32Array, seed?:number|string}} mapData
  * @param {(x:number, y:number)=>number} [heightFn] terrain height at sim (x, y); defaults to heightAt(mapData, x, y)
- * @param {{ variants?: string[], quality?: string }} [o] variants: grow only these tree variants (galleries and tests);
- *   quality: low / medium / high / ultra (leaf puffs lose their sphere depth on low)
- * @returns {{object3d: THREE.Group, fell: (tx:number, ty:number)=>boolean, isStanding: (tx:number, ty:number)=>boolean,
+ * @param {{ variants?: string[], quality?: string, shadowProxies?: boolean }} [o] variants: grow only these tree variants (galleries and tests);
+ *   quality: low / medium / high / ultra (leaf puffs lose their sphere depth on low);
+ *   shadowProxies: cast shadows from closed low-poly crown proxies (opaque depth pass, no discard/DoubleSide) instead of full foliage chunks
+ * @returns {{object3d: THREE.Group, shadowObject3d: THREE.Group|null, fell: (tx:number, ty:number)=>boolean, isStanding: (tx:number, ty:number)=>boolean,
  *   setQuality: (q:string)=>void, setFar: (on:boolean)=>void, far: boolean, count: number, dispose: ()=>void}}
  *   setFar(true) draws plain crowns (props-far.js) instead of the full trees: the far zoom (zoom-lod.js forestFar)
  */
-export function createForest(mapData, heightFn, { variants = null, quality = 'medium' } = {}) {
+export function createForest(mapData, heightFn, { variants = null, quality = 'medium', shadowProxies = false } = {}) {
   const S = shared();
   const only = variants && variants.length ? variants : null;
   const hf = resolveHeightFn(mapData, heightFn);
@@ -978,6 +981,8 @@ export function createForest(mapData, heightFn, { variants = null, quality = 'me
   const seed = hashSeed(`forest|${mapData.seed ?? 0}|${W}x${H}`) | 0;
   const group = new THREE.Group();
   group.name = 'forest';
+  const shadowGroup = shadowProxies ? new THREE.Group() : null;
+  if (shadowGroup) shadowGroup.name = 'forest-shadow-proxies';
 
   // wet[i] = sand or water within 2 tiles (palm country)
   const coast = new Uint8Array(W * H);
@@ -1060,6 +1065,7 @@ export function createForest(mapData, heightFn, { variants = null, quality = 'me
   }
 
   const meshes = [];
+  const shadowMeshes = [];
   for (const b of buckets.values()) {
     let geo = S.trees[b.variant];
     if (b.variant === 'pine') {
@@ -1074,7 +1080,7 @@ export function createForest(mapData, heightFn, { variants = null, quality = 'me
     }
     const mesh = new THREE.InstancedMesh(geo, matAt(S, TREE_MAT[b.variant], quality), b.list.length);
     mesh.name = `forest-${b.variant}`;
-    mesh.castShadow = quality !== 'low';
+    mesh.castShadow = !shadowProxies && quality !== 'low';
     mesh.receiveShadow = true;
     mesh.customDepthMaterial = S[DEPTH_OF[TREE_MAT[b.variant]] || 'depth'];
     b.list.forEach((t, idx) => {
@@ -1095,6 +1101,26 @@ export function createForest(mapData, heightFn, { variants = null, quality = 'me
     b.mesh = mesh;
     meshes.push(mesh);
     group.add(mesh);
+    if (shadowGroup) {
+      // Closed low-poly crown proxy sharing the chunk's instanceMatrix: count stays 0 in the color pass
+      // (zero draw calls) and flips to b.list.length only during WebGLShadowMap.renderObject.
+      const fullCount = b.list.length;
+      const proxy = new THREE.InstancedMesh(farTreeGeometry(b.variant), S.mat.shadowProxyMat, fullCount);
+      proxy.name = `forest-shadow-${b.variant}`;
+      proxy.instanceMatrix = mesh.instanceMatrix;
+      proxy.castShadow = quality !== 'low';
+      proxy.receiveShadow = false;
+      proxy.customDepthMaterial = S.depth;
+      proxy.count = 0;
+      proxy.onBeforeShadow = () => { proxy.count = fullCount; };
+      proxy.onAfterShadow = () => { proxy.count = 0; };
+      proxy.boundingSphere = mesh.boundingSphere;
+      proxy.boundingBox = mesh.boundingBox;
+      proxy.intersectsFrustum = chunkInFrustum;
+      b.shadowMesh = proxy;
+      shadowMeshes.push(proxy);
+      shadowGroup.add(proxy);
+    }
   }
 
   // tile → trees
@@ -1143,6 +1169,7 @@ export function createForest(mapData, heightFn, { variants = null, quality = 'me
 
   return {
     object3d: group,
+    shadowObject3d: shadowGroup,
     count: trees.length,
     get far() {
       return isFar;
@@ -1152,6 +1179,7 @@ export function createForest(mapData, heightFn, { variants = null, quality = 'me
       if (on === isFar) return;
       if (on && !far) far = buildFar();
       for (const m of meshes) m.visible = !on;
+      if (shadowGroup) shadowGroup.visible = !on;
       if (far) far.group.visible = on;
       isFar = on;
     },
@@ -1193,16 +1221,23 @@ export function createForest(mapData, heightFn, { variants = null, quality = 'me
       const cast = q !== 'low';
       for (const b of buckets.values()) {
         b.mesh.material = matAt(S, TREE_MAT[b.variant], q);
-        b.mesh.castShadow = cast;
+        if (b.shadowMesh) {
+          b.mesh.castShadow = false;
+          b.shadowMesh.castShadow = cast;
+        } else {
+          b.mesh.castShadow = cast;
+        }
       }
     },
     dispose() {
       if (group.parent) group.parent.remove(group);
+      if (shadowGroup && shadowGroup.parent) shadowGroup.parent.remove(shadowGroup);
       for (const m of meshes) {
         m.dispose();
         // per-chunk spruce geometry objects (the shared buffers are re-uploaded on next use)
         if (m.geometry !== S.trees.pine && m.geometry.attributes.aShape) m.geometry.dispose();
       }
+      for (const m of shadowMeshes) m.dispose();
       if (far) for (const m of far.meshes) m.dispose();
       stumps.dispose();
     },

@@ -78,6 +78,7 @@ export class InputController {
     this.leftDown = null;
     this.midDown = null;
     this.keys = new Set();
+    this.panCodes = new Map();
     this.cameraSpots = new CameraSpots(); // F6..F9 (camera-spots.js), for this match
     this.altHeld = false;
     this.lastClick = null;
@@ -1074,6 +1075,20 @@ export class InputController {
     r.setNoBuildZones(anchors);
   }
 
+  positionWallTip(tip) {
+    tip.hidden = false;
+    const winW = typeof window !== 'undefined' && window.innerWidth ? window.innerWidth : 1280;
+    const winH = typeof window !== 'undefined' && window.innerHeight ? window.innerHeight : 720;
+    const w = tip.offsetWidth || 220;
+    const h = tip.offsetHeight || 40;
+    let x = Math.round(this.mx + 18);
+    let y = Math.round(this.my + 18);
+    if (x + w > winW - 8) x = Math.max(8, Math.round(this.mx - w - 12));
+    if (y + h > winH - 8) y = Math.max(8, Math.round(this.my - h - 12));
+    tip.style.left = `${x}px`;
+    tip.style.top = `${y}px`;
+  }
+
   /**
    * The tip beside the cursor says why the ghost is red (trees, a building, unexplored ground, the peace's
    * kept-clear ground…), in the words the sim refuses the order with; none while the ghost is green.
@@ -1087,9 +1102,7 @@ export class InputController {
       }
       if (tip.textContent !== note) tip.textContent = note;
       tip.classList.remove('is-bad');
-      tip.style.left = `${this.mx + 18}px`;
-      tip.style.top = `${this.my + 18}px`;
-      tip.hidden = false;
+      this.positionWallTip(tip);
       return;
     }
     if (!chk.message) {
@@ -1099,9 +1112,7 @@ export class InputController {
     const text = chk.message.replace(': ', ':\n');
     if (tip.textContent !== text) tip.textContent = text;
     tip.classList.add('is-bad');
-    tip.style.left = `${this.mx + 18}px`;
-    tip.style.top = `${this.my + 18}px`;
-    tip.hidden = false;
+    this.positionWallTip(tip);
   }
 
   /** The dragged line's ghost, and the tip beside the cursor with what it would build and cost. */
@@ -1123,9 +1134,7 @@ export class InputController {
     const cost = [line.cost.gold ? `💰 ${line.cost.gold}` : '', line.cost.wood ? `🌲 ${line.cost.wood}` : '', line.cost.faith ? `✨ ${line.cost.faith}` : ''].filter(Boolean).join(' ');
     tip.textContent = line.build ? `${line.build} × ${BUILDINGS[m.building].name}  ${cost}${short ? `  ${short}` : ''}` : line.message;
     tip.classList.toggle('is-bad', !line.build || !!short);
-    tip.style.left = `${this.mx + 18}px`;
-    tip.style.top = `${this.my + 18}px`;
-    tip.hidden = false;
+    this.positionWallTip(tip);
   }
 
   /** Minimap pointer events (from minimap.js). */
@@ -1503,6 +1512,7 @@ export class InputController {
     const at = ids.length === 1 ? tcs.findIndex((t) => t.id === ids[0]) : -1;
     const tc = tcs[(at + 1) % tcs.length];
     this.sel.set([tc.id]);
+    this.afterSelect();
     if (this.renderer) this.renderer.camera.centerOn(tc.x, tc.y);
   }
 
@@ -1600,8 +1610,10 @@ export class InputController {
     const cam = groupRow || (name.length === 1 && (e.ctrlKey || e.metaKey)) ? null : actionOf(this.bindings(), name, 'camera');
     if (cam) {
       e.preventDefault();
-      if (PAN_ACTIONS[cam]) this.keys.add(cam);
-      else if (cam === 'cam_zoom_in' || cam === 'cam_zoom_out') {
+      if (PAN_ACTIONS[cam]) {
+        this.keys.add(cam);
+        if (e.code) this.panCodes.set(e.code, cam);
+      } else if (cam === 'cam_zoom_in' || cam === 'cam_zoom_out') {
         if (this.renderer) this.renderer.camera.zoomBy(cam === 'cam_zoom_in' ? 1 : -1);
       } else if (!rep && cam === 'cam_jump') this.spaceJump();
       else if (!rep && cam === 'cam_home') this.jumpHome();
@@ -1709,6 +1721,10 @@ export class InputController {
   onKeyUp(e) {
     const cam = actionOf(this.bindings(), normKey(e), 'camera');
     if (PAN_ACTIONS[cam]) this.keys.delete(cam);
+    if (e.code && this.panCodes.has(e.code)) {
+      this.keys.delete(this.panCodes.get(e.code));
+      this.panCodes.delete(e.code);
+    }
     if (e.key === 'Shift') {
       this.shiftHeld = false;
       this.endShiftMode();
@@ -1732,6 +1748,7 @@ export class InputController {
     this.deleteArmed = null;
     this.endShiftMode();
     this.keys.clear();
+    this.panCodes.clear();
     if (this.altHeld) {
       this.altHeld = false;
       this.game.setShowAllBars(false);
@@ -1791,8 +1808,9 @@ export class InputController {
 
     const now = performance.now();
     const p = this.canvasPoint(this.mx, this.my);
+    const moved = this.hoverMoved;
     // Hover + cursor.
-    if (this.overCanvas && !overlay && (this.hoverMoved || now - this.hoverAt > 250) && now - this.hoverAt > HOVER_MS) {
+    if (this.overCanvas && !overlay && (moved || now - this.hoverAt > 250) && now - this.hoverAt > HOVER_MS) {
       this.hoverAt = now;
       this.hoverMoved = false;
       const e = this.pick(p.x, p.y);
@@ -1809,12 +1827,14 @@ export class InputController {
         this.hoverSince = now;
         r.setHover(id);
       }
-    } else if ((!this.overCanvas || overlay) && this.hoverId !== null) {
+    } else if (!this.overCanvas || overlay) {
       this.hoverRelic = null;
       this.hoverSite = null;
       this.hoverTree = false;
-      this.hoverId = null;
-      r.setHover(null);
+      if (this.hoverId !== null) {
+        this.hoverId = null;
+        r.setHover(null);
+      }
     }
     this.updateCursor();
     this.updatePowerRing(r, p);
@@ -1828,7 +1848,8 @@ export class InputController {
           this.placeSig = '';
           this.wallTip.hidden = true;
         }
-      } else if (now - this.placeAt > PLACE_CHECK_MS || this.hoverMoved) {
+      } else if (now - this.placeAt > PLACE_CHECK_MS || moved) {
+        this.hoverMoved = false;
         const w = this.ground(p.x, p.y);
         if (w) {
           const { tx, ty } = footprintAt(this.mode.building, w.x, w.y);

@@ -41,9 +41,8 @@ About 220 pull requests from 2026-10-17 to 2026-11-19, built by an AI coding age
 - Select the new Manor when a merge finishes; a placement ghost that snaps Houses into a square.
 - Wall gates (today: dismantle a segment for a gap); a Town-tier requirement for stone.
 - Hotkeys for team markers, marks for late joiners, grouping overlapping marker chips.
-- Fewer message cards on short windows; a quieter look for routine milestones.
-- Performance: low-poly shadow proxies for trees, smaller forest chunks; a leaner Low tree crown if Low feels heavy (measured +5 percent instead of +14).
-- Graphics: distance LOD for rich units; authored or CC0 rigged assets were considered and not pursued.
+- A quieter look for routine milestones (short-window alert cap and closed low-poly tree shadow proxies on Medium–Ultra, adaptive Low resolution and unit distance LOD are now built).
+- Authored or CC0 rigged unit assets were considered and not pursued.
 - Real-GPU and real-device checks on the owner's machine before any further graphics or audio tuning.
 
 Where to start on any of these: the matching note in [knowledge/](knowledge/README.md), then DESIGN.md.

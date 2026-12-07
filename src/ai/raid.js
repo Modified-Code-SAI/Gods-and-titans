@@ -243,7 +243,7 @@ export function runRaids(ai, s) {
     const o = u.order;
     if (o && o.type === 'attack') {
       const cur = ai.world.entities.get(o.target);
-      if (cur && !cur.dead && cur.def.class === 'worker') {
+      if (cur && !cur.dead && cur.def.class === 'worker' && hyp(cur.x - u.x, cur.y - u.y) <= 16) {
         any = true;
         continue;
       }

@@ -194,12 +194,14 @@ export function clearSacredSiteCache() {
   s.stoneMat.dispose();
 }
 
+const _glowC = new THREE.Color();
+const _glowHsl = { h: 0, s: 0, l: 0 };
+
 function glowColor(hex) {
-  const c = new THREE.Color(hex);
+  _glowC.set(hex);
   // lift dark team colours so the glow still reads
-  const hsl = {};
-  c.getHSL(hsl);
-  return c.setHSL(hsl.h, Math.min(1, hsl.s * 1.05), Math.max(0.55, hsl.l));
+  _glowC.getHSL(_glowHsl);
+  return _glowC.setHSL(_glowHsl.h, Math.min(1, _glowHsl.s * 1.05), Math.max(0.55, _glowHsl.l));
 }
 
 /** One site: its meshes and its own glow materials. */
@@ -211,6 +213,7 @@ class SiteView {
     root.position.set(x, ground, y);
     this.glowMat = new THREE.MeshBasicMaterial({ color: new THREE.Color(NEUTRAL_GLOW).multiplyScalar(0.6) });
     this.crystalMat = new THREE.MeshStandardMaterial({ color: '#ffffff', emissive: NEUTRAL_GLOW, emissiveIntensity: 1.6, roughness: 0.25, metalness: 0.1, flatShading: true });
+    patchWorldMaterial(this.crystalMat, { cloud: true, rim: 0.2 });
     this.beamUniforms = { uColor: { value: new THREE.Color(NEUTRAL_GLOW) }, uTime: { value: 0 }, uOpacity: { value: 0.28 } };
     this.beamMat = new THREE.ShaderMaterial({
       uniforms: this.beamUniforms, vertexShader: BEAM_VS, fragmentShader: BEAM_FS,

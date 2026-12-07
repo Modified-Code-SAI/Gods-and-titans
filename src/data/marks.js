@@ -19,6 +19,9 @@ export const MARKS = {
 /** Kind ids in button order; part of the wire fingerprint (src/net/wire-version.js). */
 export const MARK_KINDS = Object.keys(MARKS);
 
+/** Visual priority (higher draws on top / leads a cluster). */
+export const MARK_PRIORITY = { guide: 6, help: 5, attack: 4, defend: 3, gather: 2, ping: 1 };
+
 /** What Alt+click and middle-click place. */
 export const DEFAULT_MARK = 'ping';
 

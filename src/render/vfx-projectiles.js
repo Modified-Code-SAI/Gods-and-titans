@@ -2,6 +2,7 @@
 // drawn through one InstancedMesh per kind, plus the per-kind flight specs.
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
+import { patchWorldMaterial } from './shading.js';
 
 const lin = (hex) => new THREE.Color(hex);
 
@@ -245,6 +246,7 @@ export class InstancedBatch {
  */
 export function createProjectileBatches(root, scale = 1) {
   const solid = new THREE.MeshLambertMaterial({ vertexColors: true, flatShading: true });
+  patchWorldMaterial(solid, { cloud: true, rim: 0.12 });
   const unlit = new THREE.MeshBasicMaterial({ vertexColors: true, side: THREE.DoubleSide });
   const crystal = new THREE.MeshBasicMaterial({ vertexColors: true, transparent: true, opacity: 0.92 });
   const glowWall = new THREE.MeshBasicMaterial({

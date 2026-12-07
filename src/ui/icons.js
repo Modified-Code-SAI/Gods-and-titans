@@ -157,6 +157,7 @@ export function iconify(root) {
     return;
   }
   if (root.nodeType !== 1 && root.nodeType !== 11) return;
+  if (root.nodeType === 1 && root.classList && (root.classList.contains('mw-ico') || root.classList.contains('mw-noicons'))) return;
   if (!hasIcon(root.textContent)) return;
   const doc = root.ownerDocument || root;
   const walker = doc.createTreeWalker(root, 4 /* NodeFilter.SHOW_TEXT */);

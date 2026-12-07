@@ -613,8 +613,3 @@ export function apply(prev, d) {
   out.felled = d.fl || [];
   return out;
 }
-
-/** Ids of every entity, in order (handy for tests and debugging). */
-export function entityIds(snap) {
-  return snap.entities.map((e) => e.id);
-}

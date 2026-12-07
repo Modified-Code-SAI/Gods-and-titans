@@ -200,7 +200,8 @@ function runAttackMove(world, u, o) {
   if (scanTick(world, u) || o.rescan) {
     o.rescan = false;
     const skip = o.skip && world.tickCount < o.skipUntil ? o.skip : 0;
-    const t = findTarget(world, u, acquisitionRange(u), { exclude: skip, spots: isMelee(u) });
+    const opts = skip ? (scanOpts.exclude = skip, scanOpts.spots = isMelee(u), scanOpts) : (isMelee(u) ? SPOT_OPTS : undefined);
+    const t = findTarget(world, u, acquisitionRange(u), opts);
     if (t) {
       o.target = t.id;
       u.mv = null;
@@ -216,11 +217,13 @@ function runAttackMove(world, u, o) {
   return mv.arrived;
 }
 
+const scanOpts = { exclude: 0, spots: false };
+
 function runAttack(world, u, o) {
   const t = world.entities.get(o.target);
   if (!t || t.dead || !canTarget(world, u, t)) {
     if (o.auto) {
-      const nt = findTarget(world, u, acquisitionRange(u));
+      const nt = findTarget(world, u, acquisitionRange(u), isMelee(u) ? SPOT_OPTS : undefined);
       if (nt) {
         o.target = nt.id;
         u.mv = null;
@@ -233,7 +236,7 @@ function runAttack(world, u, o) {
     // Guard leash: don't chase forever after auto-acquiring.
     const acq = acquisitionRange(u);
     if (hyp(u.x - o.ox, u.y - o.oy) > acq + 5 && edgeDist(u, t) > u.def.attack.range) {
-      u.order = { type: 'move', x: o.ox, y: o.oy, group: null, back: true };
+      u.order = { type: 'move', x: o.ox, y: o.oy, group: null };
       u.mv = null;
       return false;
     }

@@ -1,7 +1,7 @@
 // Stand-in for src/net/lobby.js, used when the page URL has ?mockLobby=1
 // (screenshots and UI work without a network). Same surface as DESIGN 7's
 // LobbyHost / LobbyClient, with a scripted friend joining and chatting.
-import { GAME_VERSION, MAX_PLAYERS, PLAYER_COLORS, START_PURSE_CHOICES } from '../config.js';
+import { GAME_VERSION, PLAYER_COLORS, START_PURSE_CHOICES } from '../config.js';
 import { PANTHEON_LIST } from '../data/index.js';
 import { resolveLandscape } from '../data/landscapes.js';
 import { resolveStyle } from '../data/ai-styles.js';
@@ -94,7 +94,9 @@ export class LobbyHost extends Emitter {
     this.state = {
       roomCode: this.roomCode,
       mapSize: 'small',
+      landscape: 'classic',
       peace: 0,
+      survival: false,
       sacred: false,
       purse: 'standard',
       slots: [
@@ -102,6 +104,8 @@ export class LobbyHost extends Emitter {
         online ? slot('open', { team: 1, color: 1 }) : slot('ai', { name: aiName('normal'), team: 2, color: 1 }),
         online ? slot('open', { team: 2, color: 2 }) : slot('closed', { team: 2, color: 2 }),
         online ? slot('ai', { name: aiName('hard'), difficulty: 'hard', team: 2, color: 3 }) : slot('closed', { team: 2, color: 3 }),
+        slot('closed', { team: 1, color: 4 }),
+        slot('closed', { team: 2, color: 5 }),
       ],
     };
     this.closed = false;
@@ -286,5 +290,3 @@ export class LobbyClient extends Emitter {
 
   leave() {}
 }
-
-export const MOCK_MAX_PLAYERS = MAX_PLAYERS;

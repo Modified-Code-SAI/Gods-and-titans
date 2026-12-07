@@ -54,10 +54,10 @@ export function runMicro(ai, s) {
     if (!retreating) {
       if (frac < prof.godRetreat && rp && hyp(g.x - rp.x, g.y - rp.y) > 6) {
         const near = gatherNear(ai.world, g, 10);
-        if (near.enemies.some((e) => e.def.attack && e.owner !== -2)) {
+        if (near.enemies.some((e) => e.def.attack)) {
           ai.godRetreat.add(g.id);
-          tryCast(ai, g); // escape / self-heal if ready
-          ai.issue({ type: 'move', units: [g.id], x: rp.x, y: rp.y });
+          const cast = tryCast(ai, g); // escape / self-heal if ready
+          ai.issue({ type: 'move', units: [g.id], x: rp.x, y: rp.y, queue: cast });
           ai.cmdMemo.set(g.id, { type: 'move', x: rp.x, y: rp.y, tick: ai.world.tickCount });
           continue;
         }
@@ -68,10 +68,13 @@ export function runMicro(ai, s) {
         ai.godRetreat.delete(g.id);
         ai.cmdMemo.delete(g.id);
       } else {
-        if (rp && (!g.order || g.order.type !== 'move') && hyp(g.x - rp.x, g.y - rp.y) > 4) {
+        if (rp && (!g.order || (g.order.type !== 'move' && g.order.type !== 'cast')) && hyp(g.x - rp.x, g.y - rp.y) > 4) {
           ai.issue({ type: 'move', units: [g.id], x: rp.x, y: rp.y });
         }
-        tryCast(ai, g);
+        if (!g.order || g.order.type !== 'cast') {
+          const cast = tryCast(ai, g);
+          if (cast && rp) ai.issue({ type: 'move', units: [g.id], x: rp.x, y: rp.y, queue: true });
+        }
         continue;
       }
     }
@@ -88,14 +91,21 @@ export function runMicro(ai, s) {
 
 const PULL_MAX = 15; // most seconds a soldier stays back
 
-/** A point 2 tiles behind a Priest, away from where the danger came from. */
+/** A passable point 2 tiles behind a Priest, away from where the danger came from. */
 function behind(ai, healer, from) {
   const dx = healer.x - from.x;
   const dy = healer.y - from.y;
   const l = hyp(dx, dy) || 1;
   const map = ai.world.map;
-  const x = Math.max(0.5, Math.min(map.width - 0.5, healer.x + (dx / l) * 2));
-  const y = Math.max(0.5, Math.min(map.height - 0.5, healer.y + (dy / l) * 2));
+  let x = Math.max(0.5, Math.min(map.width - 0.5, healer.x + (dx / l) * 2));
+  let y = Math.max(0.5, Math.min(map.height - 0.5, healer.y + (dy / l) * 2));
+  if (!map.isPassable(Math.floor(x), Math.floor(y))) {
+    const p = map.nearestPassable(x, y, 4, false);
+    if (p) {
+      x = p.tx + 0.5;
+      y = p.ty + 0.5;
+    }
+  }
   return { x: Math.round(x * 10) / 10, y: Math.round(y * 10) / 10 };
 }
 const PULL_REJOIN = 0.65; // hp fraction at which it goes back in
@@ -118,15 +128,18 @@ function pullWounded(ai, s) {
     }
     // Stand just behind the Priest, on the side away from the enemy; a soldier that turned to fight again is called back.
     const spot = behind(ai, healer, w.from);
+    const o = u.order;
+    const movingThere = o && o.type === 'move' && hyp(o.x - spot.x, o.y - spot.y) <= 2;
     const far = hyp(u.x - spot.x, u.y - spot.y) > 1.5;
-    const fighting = u.order && (u.order.type === 'attack' || u.order.type === 'attackMove');
-    if (far || fighting) ai.issue({ type: 'move', units: [u.id], x: spot.x, y: spot.y });
+    const fighting = o && (o.type === 'attack' || o.type === 'attackMove');
+    if (fighting || (far && !movingThere)) ai.issue({ type: 'move', units: [u.id], x: spot.x, y: spot.y });
   }
   if (ai.thinks % 2 !== 0) return;
   const priests = [];
   for (const u of s.army) if (u.def.class === 'support' && u.def.abilities.some((ab) => ab.ai && ab.ai.use === 'heal')) priests.push(u);
   if (!priests.length) return;
   const tmp = ai._ftmp;
+  const survival = !!world.survival;
   for (const u of s.army) {
     const c = u.def.class;
     if (c === 'god' || c === 'titan' || c === 'siege' || c === 'support' || c === 'worker' || u.summoned) continue;
@@ -145,8 +158,17 @@ function pullWounded(ai, s) {
     // Only worth it while someone is hitting it: an enemy fighter within reach.
     tmp.length = 0;
     world.hash.query(u.x, u.y, 5, tmp);
-    if (!tmp.some((e) => !e.dead && e.kind === 'unit' && e.def.attack && world.canHarm(e.owner, u.owner) && e.owner >= 0)) continue;
-    const foe = tmp.find((e) => !e.dead && e.kind === 'unit' && e.def.attack && world.canHarm(e.owner, u.owner) && e.owner >= 0);
+    let foe = null;
+    for (let i = 0; i < tmp.length; i++) {
+      const e = tmp[i];
+      if (e.dead || e.kind !== 'unit' || !e.def.attack) continue;
+      if (!(e.owner >= 0 || (survival && e.wave > 0)) || !world.canHarm(e.owner, u.owner)) continue;
+      if (hyp(e.x - u.x, e.y - u.y) <= 5) {
+        foe = e;
+        break;
+      }
+    }
+    if (!foe) continue;
     const w = { since: t, healer: healer.id, from: { x: foe.x, y: foe.y } };
     ai.wounded.set(u.id, w);
     const spot = behind(ai, healer, w.from);
@@ -170,7 +192,7 @@ function retarget(ai, u, target) {
  */
 function focusFire(ai, s) {
   const world = ai.world;
-  if ((world.tickCount / ai.prof.think) % 2 >= 1) return; // every other think
+  if (ai.thinks % 2 !== 0) return; // every other think
   const tmp = ai._ftmp;
   const army = s.army;
   const n = army.length;

@@ -49,7 +49,7 @@ export const ALERT_RECIPES = {
       k.noise(out, s, { type: 'bandpass', f: 1500, q: 1.2, a: 0.001, r: 0.03, peak: 0.12 }); // the skin's slap
       end = Math.max(end, s + (heavy ? 0.7 : 0.4));
     }
-    if (rv) k.boom(rv, t + 0.66, 92, { peak: 0.2, r: 0.8 });
+    if (rv) end = Math.max(end, k.boom(rv, t + 0.66, 92, { peak: 0.2, r: 0.8 }));
     return end;
   },
   gong(k, t, out, rv) {
@@ -59,7 +59,7 @@ export const ALERT_RECIPES = {
     k.bell(out, t, f * 1.006, { peak: 0.2, r: 3.0 });
     k.osc(out, t, { f: 74, f2: 68, glide: 2, a: 0.01, r: 1.8, peak: 0.34 });
     k.noise(out, t, { type: 'bandpass', f: 2600, q: 0.7, a: 0.35, h: 0.2, r: 2.2, peak: 0.05 });
-    if (rv) k.bell(rv, t, f, { peak: 0.16, r: 3.4 });
+    if (rv) end = Math.max(end, k.bell(rv, t, f, { peak: 0.16, r: 3.4 }));
     end = Math.max(end, t + 3.5);
     return end;
   },
@@ -68,7 +68,7 @@ export const ALERT_RECIPES = {
     let end = t;
     [74, 78, 81, 86].forEach((n, i) => {
       const s = t + i * 0.075;
-      k.osc(out, s, { type: 'triangle', f: NOTE(n), a: 0.003, r: i === 3 ? 0.55 : 0.22, peak: 0.17 });
+      end = Math.max(end, k.osc(out, s, { type: 'triangle', f: NOTE(n), a: 0.003, r: i === 3 ? 0.55 : 0.22, peak: 0.17 }));
       k.osc(out, s, { f: NOTE(n) * 2, a: 0.002, r: 0.12, peak: 0.04 });
       end = Math.max(end, k.osc(rv || out, s, { f: NOTE(n), a: 0.004, r: 0.45, peak: 0.04 }));
     });
@@ -79,15 +79,15 @@ export const ALERT_RECIPES = {
     // E and A, two octaves up, as struck bells: quiet and short.
     let end = t;
     for (const [n, dt] of [[88, 0], [93, 0.11]]) end = Math.max(end, k.bell(out, t + dt, NOTE(n), { peak: 0.1, r: 0.9 }));
-    if (rv) k.bell(rv, t + 0.11, NOTE(93), { peak: 0.05, r: 1.1 });
+    if (rv) end = Math.max(end, k.bell(rv, t + 0.11, NOTE(93), { peak: 0.05, r: 1.1 }));
     return end;
   },
   chat(k, t, out, rv) {
     // A dry tick, then G and C plucked high and short: a note passed, far quieter than an alert.
     k.noise(out, t, { type: 'bandpass', f: 3200, q: 2, a: 0.001, r: 0.02, peak: 0.1 });
-    k.osc(out, t + 0.01, { type: 'triangle', f: NOTE(79), a: 0.002, r: 0.14, peak: 0.16 });
-    const end = k.osc(out, t + 0.08, { type: 'triangle', f: NOTE(84), a: 0.002, r: 0.22, peak: 0.14 });
-    if (rv) k.osc(rv, t + 0.08, { f: NOTE(84), a: 0.003, r: 0.4, peak: 0.04 });
+    let end = k.osc(out, t + 0.01, { type: 'triangle', f: NOTE(79), a: 0.002, r: 0.14, peak: 0.16 });
+    end = Math.max(end, k.osc(out, t + 0.08, { type: 'triangle', f: NOTE(84), a: 0.002, r: 0.22, peak: 0.14 }));
+    if (rv) end = Math.max(end, k.osc(rv, t + 0.08, { f: NOTE(84), a: 0.003, r: 0.4, peak: 0.04 }));
     return end;
   },
   taunt(k, t, out, rv) {
@@ -100,12 +100,12 @@ export const ALERT_RECIPES = {
     const s = t + 0.16;
     let end = k.brass(out, s, NOTE(45), { a: 0.03, h: 0.32, r: 0.4, peak: 0.16, bright: 1900, dark: 260, bend: 0.06 });
     k.brass(out, s, NOTE(52), { a: 0.03, h: 0.32, r: 0.4, peak: 0.11, bright: 2100, dark: 280, bend: 0.06 });
-    k.brass(out, s, NOTE(33), { a: 0.04, h: 0.3, r: 0.45, peak: 0.1, bright: 900, dark: 160 });
+    end = Math.max(end, k.brass(out, s, NOTE(33), { a: 0.04, h: 0.3, r: 0.45, peak: 0.1, bright: 900, dark: 160 }));
     k.noise(out, s, { type: 'bandpass', f: 700, f2: 380, glide: 0.5, q: 2.2, a: 0.02, h: 0.2, r: 0.3, peak: 0.07 }); // the growl
-    k.boom(out, t + 0.62, 55, { peak: 0.5, r: 0.55 });
+    end = Math.max(end, k.boom(out, t + 0.62, 55, { peak: 0.5, r: 0.55 }));
     if (rv) {
-      k.boom(rv, t + 0.14, 62, { peak: 0.24, r: 0.9 });
-      k.brass(rv, s, NOTE(45), { a: 0.03, h: 0.32, r: 0.6, peak: 0.05, bright: 1600, dark: 260 });
+      end = Math.max(end, k.boom(rv, t + 0.14, 62, { peak: 0.24, r: 0.9 }));
+      end = Math.max(end, k.brass(rv, s, NOTE(45), { a: 0.03, h: 0.32, r: 0.6, peak: 0.05, bright: 1600, dark: 260 }));
     }
     end = Math.max(end, t + 1.2);
     return end;

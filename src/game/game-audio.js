@@ -56,16 +56,6 @@ export function effectSound(ev) {
 }
 
 /**
- * Play a positional world sound if visible under the fog of war (falls back to audible if viewState has no visibility check).
- * @param {object} game
- */
-export function playWorldSound(game, name, x, y, volume = 1) {
-  const vs = game.viewState;
-  if (vs && typeof vs.isVisibleAt === 'function' && Number.isFinite(x) && Number.isFinite(y) && !vs.isVisibleAt(x, y)) return;
-  sfx.play(name, { x, y, volume });
-}
-
-/**
  * Play combat-event audio (attack, projectile, hit, death, effect) for a single view-state event.
  * Returns true if the event was handled here.
  */
@@ -150,7 +140,7 @@ export function updateWorldAmbience(game, now, cam) {
 
 /** Occasional chop / mine / hammer / prayer sounds from own workers working near the camera. */
 export function playAmbientWorkerSound(game, now) {
-  if (now - game.lastAmbient < AMBIENT_MS || !game.renderer || game.paused) return;
+  if (now - game.lastAmbient < AMBIENT_MS || !game.renderer || game.paused || game.netPause) return;
   game.lastAmbient = now;
   const cam = game.renderer.camera;
   if (!cam || !cam.target) return;
@@ -185,22 +175,6 @@ export class GameAudio {
     this.taunts.preload(
       ((setup && setup.players) || []).map((p, i) => p && p.kind === 'ai' && ((viewState && viewState.players[i]) || p).pantheon),
     );
-  }
-
-  sayTaunt(line) {
-    sfx.play('taunt');
-    const g = this.game;
-    const vs = g.viewState;
-    const p = Number.isInteger(line.from) ? (vs && vs.players[line.from]) || (g.setup && g.setup.players[line.from]) : null;
-    if (p) this.taunts.say(line, p.pantheon);
-  }
-
-  updateAmbience(now, cam) {
-    updateWorldAmbience(this.game, now, cam);
-  }
-
-  ambientSounds(now) {
-    playAmbientWorkerSound(this.game, now);
   }
 
   dispose() {

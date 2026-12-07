@@ -409,7 +409,7 @@ export default {
         },
       ],
       passives: [
-        { type: 'regen', amount: 5, name: 'Immortal Vigor', description: 'Regenerates 5 health per second.' },
+        { type: 'regen', hps: 5, name: 'Immortal Vigor', description: 'Regenerates 5 health per second.' },
       ],
       visual: {
         body: 'humanoid',

@@ -16,7 +16,6 @@ export const UI_SCALES = { small: 0.85, normal: 1, large: 1.15, larger: 1.3 };
 // ---- Players ----
 export const MAX_PLAYERS = 6;
 export const NEUTRAL = -1; // owner index for creeps and nature
-export const NEUTRAL_TEAM = -1;
 export const PLAYER_COLORS = [
   '#d63a3a', // red
   '#3a78d6', // blue
@@ -94,7 +93,6 @@ export const HEAL_XP = 0.1; // xp a priest earns for each hit point it restores
 export const BUILDING_XP_HP = 50; // razing a completed building is worth its hp / 50 xp
 
 // ---- Combat ----
-export const MELEE_RANGE = 0.5; // edge-to-edge distance in tiles
 export const PROJECTILE_SPEED = 12; // tiles per second
 export const SPELL_VS_BUILDING = 0.5; // ability damage multiplier vs buildings
 export const ARMOR_FACTOR = 0.06; // WC3 armor formula constant

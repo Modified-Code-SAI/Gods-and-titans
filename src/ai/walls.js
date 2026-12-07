@@ -104,9 +104,9 @@ export function planWalls(ai, s, wants) {
   const def = BUILDINGS[WALL];
   if (!ai.wall) {
     if (p.tier < 2 || s.t < FROM_T || p.wood < 500 || s.workers.length < 12) return;
-    // The first line that shuts nothing away: 16 tiles out, else farther, else nearer.
+    // The first line that shuts nothing away: keep wings within WALL_PLACE_RANGE of home builders.
     let plan = null;
-    for (const reach of [WALL_REACH, WALL_REACH + 4, WALL_REACH - 3]) {
+    for (const reach of [WALL_REACH - 3, WALL_REACH - 5, WALL_REACH]) {
       const p2 = wallPlan(home, ai.frontDir(), world.map, reach);
       if (p2 && !cutsOff(world.map, home, world.mineList, p2)) {
         plan = p2;
@@ -117,7 +117,7 @@ export function planWalls(ai, s, wants) {
       ai.wall = { t: s.t, done: true, stone: true }; // nowhere to put it safely: never ask again
       return;
     }
-    const segs = plan.reduce((n, [a, b, c, d]) => n + Math.max(Math.abs(c - a), Math.abs(d - b)) * 2 + 1, 0);
+    const segs = plan.reduce((n, [a, b, c, d]) => n + wallLine(a, b, c, d).length, 0);
     wants.push({
       prio: 51,
       cost: { gold: 0, wood: def.cost.wood * segs, faith: 0 },
@@ -141,7 +141,7 @@ export function planWalls(ai, s, wants) {
           for (const id of ids) s.job.set(id, 'build');
           any = true;
         }
-        ai.wall = { t: s.t, done: any, stone: false };
+        if (any) ai.wall = { t: s.t, done: true, stone: false };
         return any;
       },
     });

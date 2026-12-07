@@ -76,6 +76,7 @@ function takeTitle(n) {
 export function installHoverTips(doc = document) {
   const win = doc.defaultView || window;
   const card = doc.createElement('div');
+  card.id = 'mw-hovertip';
   card.className = 'mw-hovertip';
   card.setAttribute('role', 'tooltip');
   card.hidden = true;
@@ -86,6 +87,7 @@ export function installHoverTips(doc = document) {
   let watch = 0;
   let closedAt = -1e9;
   let lastText = '';
+  let hadKey = false; // true after keyboard navigation, cleared on pointer presses so clicks do not stick tooltips
   const observer = typeof win.MutationObserver === 'function'
     ? new win.MutationObserver(() => { if (shown && shown.getAttribute('title')) { takeTitle(shown); draw(shown); } })
     : null;
@@ -120,13 +122,26 @@ export function installHoverTips(doc = document) {
     card.className = `mw-hovertip ${at.below ? 'is-below' : 'is-above'}`;
   }
 
+  function clearDescribedBy(n) {
+    if (!n || !n.getAttribute) return;
+    const prev = n.getAttribute('aria-describedby') || '';
+    const next = prev.split(/\s+/).filter((id) => id && id !== card.id).join(' ');
+    if (next) n.setAttribute('aria-describedby', next);
+    else if (prev) n.removeAttribute('aria-describedby');
+  }
+
   function show(n) {
     clearTimeout(timer);
     timer = 0;
     if (!n.isConnected) return;
     takeTitle(n);
+    if (shown && shown !== n) clearDescribedBy(shown);
     if (shown && observer) observer.disconnect();
     shown = n;
+    const cur = n.getAttribute ? n.getAttribute('aria-describedby') || '' : '';
+    if (n.setAttribute && !cur.split(/\s+/).includes(card.id)) {
+      n.setAttribute('aria-describedby', cur ? `${cur} ${card.id}` : card.id);
+    }
     if (observer) observer.observe(n, { attributes: true, attributeFilter: ['title'] });
     draw(n);
     clearInterval(watch);
@@ -139,7 +154,10 @@ export function installHoverTips(doc = document) {
     timer = 0;
     clearInterval(watch);
     watch = 0;
-    if (shown) closedAt = performance.now();
+    if (shown) {
+      closedAt = performance.now();
+      clearDescribedBy(shown);
+    }
     if (observer) observer.disconnect();
     shown = null;
     target = null;
@@ -163,12 +181,17 @@ export function installHoverTips(doc = document) {
 
   const out = (e) => { if (target && (!e.relatedTarget || !target.contains(e.relatedTarget))) hide(); };
   const off = () => hide();
+  const onKeyDown = () => {
+    hadKey = true;
+    hide();
+  };
   // Touch (DESIGN 9 "Touch"): a finger held on a titled element shows its tip while it stays down, and that hold
   // is not a press (its click is swallowed).
   let holdTimer = 0;
   let heldAt = -Infinity;
   let downStamp = 0;
   const down = (e) => {
+    hadKey = false;
     hide();
     clearTimeout(holdTimer);
     heldAt = -Infinity; // a new press: only a hold made by this one swallows its click
@@ -199,6 +222,11 @@ export function installHoverTips(doc = document) {
   const onFocusIn = (e) => {
     const from = e.target && e.target.closest ? e.target.closest('[title]:not([title=""]), [data-tip]') : null;
     if (!from || from.closest('[data-native-tip]') || !tipText(from)) return;
+    let keyboardFocus = hadKey;
+    if (!keyboardFocus && typeof from.matches === 'function') {
+      try { keyboardFocus = from.matches(':focus-visible'); } catch { /* ignore */ }
+    }
+    if (!keyboardFocus) return;
     target = from;
     show(from);
   };
@@ -214,7 +242,7 @@ export function installHoverTips(doc = document) {
   doc.addEventListener('pointercancel', up, true);
   doc.addEventListener('click', click, true);
   doc.addEventListener('wheel', off, { capture: true, passive: true });
-  doc.addEventListener('keydown', off, true);
+  doc.addEventListener('keydown', onKeyDown, true);
   win.addEventListener('blur', off);
   return {
     hide,
@@ -230,7 +258,7 @@ export function installHoverTips(doc = document) {
       clearTimeout(holdTimer);
       doc.removeEventListener('pointerdown', down, true);
       doc.removeEventListener('wheel', off, { capture: true });
-      doc.removeEventListener('keydown', off, true);
+      doc.removeEventListener('keydown', onKeyDown, true);
       win.removeEventListener('blur', off);
       card.remove();
     },

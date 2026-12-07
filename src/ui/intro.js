@@ -372,32 +372,35 @@ export function playIntro({
   }
 
   async function leave(dip) {
-    if (dip) {
-      ui.root.classList.add('is-skipping');
-      await wait(DIP_MS);
-    }
-    ui.root.classList.add('is-black'); // the picture is gone: the card is solid black before the renderer goes
-    if (film) {
-      try {
-        film.dispose();
-      } catch (err) {
-        console.warn('[intro] disposing the film failed', err);
-      }
-      film = null;
-    }
-    ui.canvas.remove();
     try {
-      onHandover();
-    } catch (err) {
-      console.error('[intro] the hand-over failed', err);
+      if (dip) {
+        ui.root.classList.add('is-skipping');
+        await wait(DIP_MS);
+      }
+      ui.root.classList.add('is-black'); // the picture is gone: the card is solid black before the renderer goes
+      if (film) {
+        try {
+          film.dispose();
+        } catch (err) {
+          console.warn('[intro] disposing the film failed', err);
+        }
+        film = null;
+      }
+      ui.canvas.remove();
+      try {
+        onHandover();
+      } catch (err) {
+        console.error('[intro] the hand-over failed', err);
+      }
+      ui.root.classList.add('is-revealing');
+      await wait(REVEAL_MS);
+    } finally {
+      document.removeEventListener('keydown', onKey, true);
+      window.removeEventListener('resize', onResize);
+      ui.root.remove();
+      state = 'done';
+      finished(outcome);
     }
-    ui.root.classList.add('is-revealing');
-    await wait(REVEAL_MS);
-    document.removeEventListener('keydown', onKey, true);
-    window.removeEventListener('resize', onResize);
-    ui.root.remove();
-    state = 'done';
-    finished(outcome);
   }
 
   return {

@@ -63,10 +63,12 @@ export class Portrait {
   /**
    * @param {THREE.WebGLRenderer} renderer the game's renderer (the portrait draws through it)
    * @param {THREE.Scene} scene the game's scene (lights, fog, environment and the models)
+   * @param {THREE.Light[]} [lights] explicit lights to enable on PORTRAIT_LAYER (avoids periodic scene.traverse)
    */
-  constructor(renderer, scene) {
+  constructor(renderer, scene, lights = null) {
     this.renderer = renderer;
     this.scene = scene;
+    this.lights = Array.isArray(lights) ? lights : null;
     this.camera = new THREE.PerspectiveCamera(30, 1, 0.05, 400);
     this.camera.layers.set(PORTRAIT_LAYER);
     this.canvas = null;
@@ -79,8 +81,12 @@ export class Portrait {
     this._dark = new THREE.Color(0x0a0705);
     this._buf = new THREE.Vector2();
     this._prevClear = new THREE.Color();
+    this._meshes = [];
     this.rt = null;
     this.quad = null;
+    if (this.lights) {
+      for (const l of this.lights) if (l && l.layers) l.layers.enable(PORTRAIT_LAYER);
+    }
   }
 
   /** The panel's <canvas> to draw into (null to stop). */
@@ -127,8 +133,9 @@ export class Portrait {
     return this.rect;
   }
 
-  /** Put every light of the scene on the portrait layer too (rechecked now and then: VFX add lights). */
+  /** Put every light of the scene on the portrait layer too (skips full traverse when explicit lights were supplied). */
   syncLights() {
+    if (this.lights) return;
     if (this.lightAge < 120) {
       this.lightAge++;
       return;
@@ -193,7 +200,8 @@ export class Portrait {
     this.camera.updateMatrixWorld();
     this.syncLights();
 
-    const meshes = [];
+    const meshes = this._meshes;
+    meshes.length = 0;
     root.traverse((o) => {
       if (o.isMesh || o.isPoints || o.isLine) {
         o.layers.enable(PORTRAIT_LAYER);
@@ -240,6 +248,7 @@ export class Portrait {
       }
     } finally {
       for (const o of meshes) o.layers.disable(PORTRAIT_LAYER);
+      meshes.length = 0;
       root.visible = wasVisible;
       r.setScissorTest(false);
       r.setRenderTarget(prevTarget);

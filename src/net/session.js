@@ -484,8 +484,9 @@ export class HostSession extends SessionBase {
     const c = this.clients.get(index);
     c.grace = { pings: 0 };
     if (typeof conn.setTimeoutMs === 'function') conn.setTimeoutMs(Math.max(REJOIN_GRACE_MS, this.connTimeoutMs));
+    const clearsHandoffPause = this.waiting.has(index) && this.waiting.size === 1 && this.pause && this.pause.reason === 'handoff';
     if (this.started) this.sendSnapshot(c, this.lastSnap);
-    if (this.pause) conn.send(this.pauseMessage());
+    if (this.pause && !clearsHandoffPause) conn.send(this.pauseMessage());
     const team = this.teamOf(index);
     for (const item of this.recentChat) {
       if (item.teamId === null || item.teamId === team) conn.send({ t: MSG.CHAT, ...item.line });
@@ -731,7 +732,15 @@ export class HostSession extends SessionBase {
 
   _noteChat(line, teamId = null) {
     this.recentChat.push({ line, teamId });
-    if (this.recentChat.length > RECENT_CHAT_LIMIT) this.recentChat.shift();
+    let count = 0;
+    let oldest = -1;
+    for (let i = 0; i < this.recentChat.length; i++) {
+      if (this.recentChat[i].teamId === teamId) {
+        if (oldest < 0) oldest = i;
+        count++;
+      }
+    }
+    if (count > RECENT_CHAT_LIMIT && oldest >= 0) this.recentChat.splice(oldest, 1);
   }
 
   /** Can this host hand the game over if it leaves now (someone is there to take it)? */
@@ -751,21 +760,29 @@ export class HostSession extends SessionBase {
    *   one before when this one did not go out): the old host is told who hosts now (Game.quitToMenu)
    */
   async handOff() {
+    if (this.handingOff) return this.handingOff;
     if (!this.canHandOff) {
       this.stop();
       return false;
     }
-    if (this.pause && this.pause.reason === 'player') this.setPause(-1, false);
-    this.ticker.stop();
-    const h = this.handoff;
-    await this.backup(true); // (after any backup still compressing)
-    const c = this.plan && this.clients.get(this.plan.heir);
-    const t0 = now();
-    while (c && c.conn.open && c.conn.buffered > 0 && now() - t0 < HANDOFF_FLUSH_MS) await new Promise((r) => setTimeout(r, 50));
-    // Even when the newest copy did not go out, the heir carries on from the one before.
-    const carry = h.sent > 0 && !!(this.plan && this.clients.has(this.plan.heir));
-    this.stop(REASONS.HOST_QUIT, { carry });
-    return carry;
+    this.handingOff = (async () => {
+      if (this.pause && this.pause.reason === 'player') this.setPause(-1, false);
+      this.ticker.stop();
+      const h = this.handoff;
+      await this.backup(true); // (after any backup still compressing)
+      const c = this.plan && this.clients.get(this.plan.heir);
+      const t0 = now();
+      while (c && c.conn.open && c.conn.buffered > 0 && now() - t0 < HANDOFF_FLUSH_MS) await new Promise((r) => setTimeout(r, 50));
+      // Even when the newest copy did not go out, the heir carries on from the one before.
+      const carry = h.sent > 0 && !!(this.plan && this.clients.has(this.plan.heir));
+      this.stop(REASONS.HOST_QUIT, { carry });
+      return carry;
+    })();
+    try {
+      return await this.handingOff;
+    } finally {
+      this.handingOff = null;
+    }
   }
 
   /** The AIs' chat lines for these events (DESIGN 10.1), flagged `voice` so that a player can hide them. */
@@ -913,8 +930,8 @@ export class HostSession extends SessionBase {
         if (!c.needsFull) this.holdSnapshot(c, snap);
         continue;
       }
-      if (c.needsFull && t - c.lastFullAt >= RESYNC_MIN_INTERVAL_MS) {
-        this.sendSnapshot(c, snap);
+      if (c.needsFull) {
+        if (t - c.lastFullAt >= RESYNC_MIN_INTERVAL_MS) this.sendSnapshot(c, snap);
         continue;
       }
       let wire = c.held ? null : cache.get(c.base);
@@ -1233,8 +1250,8 @@ export class ClientSession extends SessionBase {
       }
       case MSG.HANDOFF: {
         const b = sanitizeHandoff(msg, this.setup);
-        if (b) this.backup = b;
-        else this.badMessage('handoff');
+        if (b && (!this.plan || b.room === this.plan.room) && (!this.backup || b.tick >= this.backup.tick)) this.backup = b;
+        else if (!b) this.badMessage('handoff');
         break;
       }
       case MSG.PAUSE: {
@@ -1256,10 +1273,11 @@ export class ClientSession extends SessionBase {
         if (msg.state && typeof msg.state === 'object' && !Array.isArray(msg.state)) {
           this.gotReplay = true;
           decodeState(msg.state).then((text) => {
+            if (this.stopped) return;
             const rec = JSON.parse(text);
             if (!rec || typeof rec !== 'object' || Array.isArray(rec)) return this.badMessage('replay');
             this.emitReplayRecord(rec);
-          }).catch(() => this.badMessage('replay'));
+          }).catch(() => { if (!this.stopped) this.badMessage('replay'); });
           break;
         }
         const rec = msg.record;
@@ -1372,7 +1390,7 @@ export class ClientSession extends SessionBase {
   }
 
   sendCommand(cmd) {
-    if (this.stopped || !cmd || typeof cmd.type !== 'string') return;
+    if (this.stopped || this.pause || !cmd || typeof cmd.type !== 'string') return;
     this.conn.send({ t: MSG.CMD, cmd });
   }
 
@@ -1404,11 +1422,13 @@ export class ClientSession extends SessionBase {
   }
 
   finish(info) {
-    this.stopTimers();
-    this.fireEnd(info);
+    if (this.stopped) return;
     this.stopped = true;
+    this.stopTimers();
     for (const off of this.offs) off();
+    this.offs = [];
     this.conn.close('end');
+    this.fireEnd(info);
   }
 
   stopTimers() {

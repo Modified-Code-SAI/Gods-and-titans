@@ -928,9 +928,22 @@ export function createTerrain(map, { quality = 'medium' } = {}) {
     },
     dispose() {
       group.removeFromParent();
+      const disposedIdx = new Set();
+      for (const g of chunkGeos) {
+        if (g.index) disposedIdx.add(g.index);
+        g.dispose();
+      }
+      for (const list of [fullIndex, ...lodIndex.values()]) {
+        for (const idx of list) {
+          if (!idx || disposedIdx.has(idx)) continue;
+          disposedIdx.add(idx);
+          const tmp = new THREE.BufferGeometry();
+          tmp.setIndex(idx);
+          tmp.dispose();
+        }
+      }
       lodIndex.clear();
       fullIndex.length = 0;
-      for (const g of chunkGeos) g.dispose();
       geo.dispose();
       mat.dispose();
       gdata.dispose();

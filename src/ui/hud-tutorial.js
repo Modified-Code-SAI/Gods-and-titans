@@ -85,6 +85,8 @@ export class TutorialView {
     const v = d.finished ? null : d.view();
     this.guideIds = v ? v.guide : [];
     if (!v) return;
+    const footText = tutorialFooterText();
+    if (this.foot.textContent !== footText) setText(this.foot, footText);
     const sig = `${d.index}|${v.text}|${v.progress}`;
     if (sig === this.sig) return;
     this.sig = sig;

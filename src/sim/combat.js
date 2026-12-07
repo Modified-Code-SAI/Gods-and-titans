@@ -230,7 +230,8 @@ export function findBreach(world, u, skip = null) {
   if (!u.def.attack) return null;
   let best = null;
   let bestD = Infinity;
-  const bl = world.buildingList;
+  nearBuildings.length = 0;
+  const bl = buildingsNear(world, u.x, u.y, BREACH_RANGE + u.radius, nearBuildings);
   for (let i = 0; i < bl.length; i++) {
     const b = bl[i];
     if (b.dead || !b.def.wall || !canTarget(world, u, b) || (skip && skip.includes(b.id))) continue;
@@ -292,9 +293,9 @@ export function landAttack(world, src, t, dmg, atk, melee) {
   const passives = srcUnit ? srcUnit.def.passives : null;
   if (passives && passives.length) {
     for (const p of passives) {
-      if (p.type === 'onHitSlow' && t.kind === 'unit' && !t.dead) {
+      if (p.type === 'onHitSlow' && t.kind === 'unit' && !t.dead && !t.invuln) {
         addStatus(t, { type: 'slow', key: `hit:${src.type}`, pct: p.pct, rem: p.duration });
-      } else if (p.type === 'onHitDot' && t.kind === 'unit' && !t.dead) {
+      } else if (p.type === 'onHitDot' && t.kind === 'unit' && !t.dead && !t.invuln) {
         // Allow up to 3 concurrent stacks from distinct attackers of the same unit type (fixes Dart Hunter focus-fire).
         const prefix = `hit:${src.type}:`;
         const ownKey = `${prefix}${src.id}`;

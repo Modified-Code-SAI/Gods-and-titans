@@ -284,6 +284,7 @@ function collect(world, ctx, eff, c, harmful, withBuildings) {
   const ok = (e) => {
     if (e.dead || e.kind === 'mine') return false;
     if (e.kind === 'building' && !withBuildings) return false;
+    if (harmful && e.kind === 'unit' && e.invuln) return false;
     // Harmful effects skip the players the Decade of Peace protects, whoever they are aimed at.
     if (affects === 'all') return !(harmful && world.peaceBlocks(owner, e.owner));
     return affects === 'enemies' ? world.canHarm(owner, e.owner) : !world.areEnemies(owner, e.owner);
@@ -483,7 +484,7 @@ export function applyEffect(world, ctx, eff, index) {
       caster.y = dest.y;
       caster.mv = null;
       caster.forced = null;
-      caster.facing = Math.atan2(dest.y - fy, dest.x - fx) || caster.facing;
+      if (dest.x !== fx || dest.y !== fy) caster.facing = Math.atan2(dest.y - fy, dest.x - fx);
       const vfx = ab.vfx || { element: 'arcane', shape: 'blink' };
       world.emit({ type: 'effect', el: vfx.element, shape: vfx.shape, x: round2(dest.x), y: round2(dest.y), r: round2(caster.radius + 0.5), fx: round2(fx), fy: round2(fy), duration: 0.5, src: caster.id, ability: ab.id });
       break;
@@ -498,21 +499,13 @@ export function applyEffect(world, ctx, eff, index) {
       const width = eff.width || 1.5;
       world.emit({ type: 'effect', el: vfx.element, shape: vfx.shape, x: round2(dest.x), y: round2(dest.y), r: round2(width / 2), fx: round2(caster.x), fy: round2(caster.y), duration: round2(d / DASH_SPEED + 0.3), src: caster.id, ability: ab.id });
       if (d < 0.05) break;
-      const hit = new Set();
-      const amount = (eff.amount || 0) * scale;
-      const owner = ctx.owner;
-      const strike = (w, u) => {
-        for (const e of w.queryRadius(u.x, u.y, width / 2 + u.radius, (o) => o.kind === 'unit' && !hit.has(o.id) && w.canHarm(owner, o.owner))) {
-          hit.add(e.id);
-          dealDamage(w, e, amount, u, { spell: true });
-        }
-      };
+      const dash = { width, amount: (eff.amount || 0) * scale, owner: ctx.owner, hit: new Set() };
       caster.mv = null;
       caster.facing = Math.atan2(dy, dx);
       const ticks = Math.max(1, Math.ceil((d / DASH_SPEED) * TICK_RATE));
       const sp = d / (ticks * DT);
-      caster.forced = { vx: (dx / d) * sp, vy: (dy / d) * sp, rem: ticks * DT - 1e-6, onStep: strike, onEnd: strike };
-      strike(world, caster);
+      caster.forced = { vx: (dx / d) * sp, vy: (dy / d) * sp, rem: ticks * DT - 1e-6, dash };
+      applyDashHits(world, caster, dash);
       break;
     }
     case 'shield': {
@@ -653,12 +646,26 @@ function nearestEnemyUnit(world, u, range) {
   return best;
 }
 
+/** Apply dash collision hits for a unit carrying serializable dash state on u.forced.dash. */
+export function applyDashHits(world, u, d) {
+  if (!d || u.dead) return;
+  const hit = d.hit;
+  for (const e of world.queryRadius(u.x, u.y, d.width / 2 + u.radius, (o) => o.kind === 'unit' && !o.invuln && !hit.has(o.id) && world.canHarm(d.owner, o.owner))) {
+    hit.add(e.id);
+    dealDamage(world, e, d.amount, u, { spell: true });
+  }
+}
+
 /** Pick a target for an autocast ability, or null when casting would be wasted. */
 export function pickAutocastTarget(world, u, ab) {
   const use = useOf(ab);
   const range = ab.target === 'none' ? Math.max(1.5, abilityRadius(ab)) : ab.range;
   if (use === 'heal') {
-    const amt = Math.max(10, ...ab.effects.filter((e) => e.type === 'heal').map((e) => e.amount || 0));
+    let amt = 10;
+    for (let i = 0; i < ab.effects.length; i++) {
+      const eff = ab.effects[i];
+      if (eff.type === 'heal' && eff.amount > amt) amt = eff.amount;
+    }
     const hurt = world.queryRadius(u.x, u.y, range, (o) => o.kind === 'unit' && !world.areEnemies(u.owner, o.owner) && o.maxHp - o.hp >= Math.min(amt * 0.6, o.maxHp * 0.25), { unitsOnly: true });
     if (hurt.length === 0) return null;
     if (ab.target === 'none') return { x: u.x, y: u.y, target: null };

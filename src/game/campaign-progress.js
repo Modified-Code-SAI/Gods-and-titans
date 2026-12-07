@@ -1,6 +1,6 @@
 // The campaign's progress on this device (DESIGN 5.16): which missions are won and the best game time of each,
-// kept in localStorage under 'mythicwar-campaign' (nothing goes over the wire). A mission opens once the one before
-// it is won, so a chapter's first mission opens with the last of the chapter before. Every storage access is guarded like src/game/career.js: blocked storage or Node keeps it in memory.
+// kept in localStorage under 'mythicwar-campaign' (nothing goes over the wire). Every chapter opens at Mission 1,
+// and each later mission opens once the one before it in the same chapter is won. Every storage access is guarded like src/game/career.js: blocked storage or Node keeps it in memory.
 import { CHAPTERS, CHAPTER_BY_ID, MISSIONS, chapterOf } from '../data/campaign.js';
 import { safeStorage as storage } from '../storage.js';
 
@@ -99,9 +99,4 @@ export function recordMission(id, seconds, now = Date.now()) {
 export function resetProgress() {
   current = emptyProgress();
   persist();
-}
-
-/** Tests: drop the cached copy so the next read goes to storage. */
-export function reloadProgress() {
-  current = null;
 }

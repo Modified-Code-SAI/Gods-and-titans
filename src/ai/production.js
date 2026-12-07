@@ -162,7 +162,7 @@ export function planProduction(ai, s, wants) {
   }
 
   // ---- Worshippers
-  const workerCount = s.workers.length + (s.queued.get('worshipper') || 0);
+  let workerCount = s.workers.length + (s.queued.get('worshipper') || 0);
   let workerTarget = workerWant;
   if (ai.pairs.length === 0 && !ai.woodSpot) workerTarget = Math.min(workerTarget, s.workers.length);
   for (const tc of s.tcs) {
@@ -173,6 +173,7 @@ export function planProduction(ai, s, wants) {
     const short = workerTarget - workerCount;
     for (let k = queued; k < Math.min(prof.tcQueue, queued + short); k++) {
       wants.push(trainWant(ai, s, workerCount < 10 ? 95 : underThreat ? 70 : 88, tc, 'worshipper', true));
+      workerCount++;
     }
   }
 
@@ -286,15 +287,20 @@ export function planResearch(ai, s, wants) {
   const from = (ai.prof && ai.prof.researchFrom) || RESEARCH_FROM;
   const limit = (ai.prof && ai.prof.maxResearch) || 1;
   if (ai.threat || s.t < from.t || p.gold < from.gold || p.wood < from.wood) return;
-  let active = 0;
+  const inFlight = new Set();
   for (const list of s.done.values()) {
-    for (const b of list) if (b.queue.some((q) => Object.hasOwn(UPGRADES, q.u))) active++;
+    for (const b of list) {
+      for (const q of b.queue) if (Object.hasOwn(UPGRADES, q.u)) inFlight.add(q.u);
+    }
   }
-  if (active >= limit) return;
+  if (inFlight.size >= limit) return;
   for (const id of RESEARCH_ORDER) {
     const up = UPGRADES[id];
-    if (!up || p.upgrades[id] || up.tier > p.tier || (up.after && !p.upgrades[up.after])) continue;
-    const at = (s.done.get(up.building) || []).find((b) => b.queue.length === 0);
+    if (!up || p.upgrades[id] || inFlight.has(id) || up.tier > p.tier || (up.after && !p.upgrades[up.after])) continue;
+    const hosts = up.building === 'house'
+      ? [...(s.done.get('house') || []), ...(s.done.get(MANOR) || [])]
+      : (s.done.get(up.building) || []);
+    const at = hosts.find((b) => b.queue.length === 0);
     if (!at) continue;
     wants.push({
       prio: 50,
@@ -302,6 +308,7 @@ export function planResearch(ai, s, wants) {
       reserve: false,
       label: `research:${id}`,
       run: () => {
+        if (at.dead || at.queue.length > 0) return false;
         ai.issue({ type: 'research', building: at.id, upgrade: id });
         return true;
       },

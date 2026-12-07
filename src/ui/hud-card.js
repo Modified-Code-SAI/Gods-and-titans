@@ -18,7 +18,7 @@ export function toggleNote(b) {
 /** Signature of the parts of a button that need a DOM rebuild. */
 function shape(b) {
   if (!b) return '';
-  return `${b.id}|${b.icon}|${b.keyLabel}|${b.state}|${b.queued}|${b.autocast ? 1 : 0}`;
+  return `${b.id}|${b.title}|${b.icon}|${b.keyLabel}|${b.state}|${b.queued}|${b.autocast ? 1 : 0}|${b.toggle ? b.toggle.kind : ''}`;
 }
 
 /** ms a finger rests on a command button before its tooltip shows instead of the button being pressed. */
@@ -45,6 +45,7 @@ export class CardView {
     this.downStamp = 0;
     this.holdTimer = 0;
     for (let i = 0; i < 12; i++) {
+      const wrap = el('div', 'hc-slot');
       const btn = el('button', 'hc-btn is-empty');
       btn.type = 'button';
       btn.tabIndex = -1;
@@ -55,10 +56,13 @@ export class CardView {
       const cd = el('span', 'hc-cd');
       const cdText = el('span', 'hc-cd-text');
       const auto = el('span', 'hc-auto');
-      const toggle = el('span', 'hc-toggle', '↻');
-      toggle.setAttribute('role', 'button');
+      // Sibling button inside .hc-slot so interactive controls are never nested inside <button>.
+      const toggle = el('button', 'hc-toggle', '↻');
+      toggle.type = 'button';
+      toggle.tabIndex = -1;
       toggle.setAttribute('aria-label', 'Toggle auto');
       toggle.hidden = true;
+      toggle.addEventListener('mousedown', (e) => e.preventDefault());
       toggle.addEventListener('pointerdown', (e) => {
         e.stopPropagation();
         clearTimeout(this.holdTimer);
@@ -70,8 +74,9 @@ export class CardView {
         if (b && b.toggle && this.onToggle) this.onToggle(b);
       });
       const lock = el('span', 'hc-lock', '🔒');
-      btn.append(icon, cd, cdText, auto, toggle, lock, queue, key);
-      const slot = { btn, icon, key, queue, cd, cdText, auto, toggle, lock, sig: null };
+      btn.append(icon, cd, cdText, auto, lock, queue, key);
+      wrap.append(btn, toggle);
+      const slot = { wrap, btn, icon, key, queue, cd, cdText, auto, toggle, lock, sig: null, flashTimer: 0 };
       btn.addEventListener('mousedown', (e) => e.preventDefault());
       // Touch (DESIGN 9 "Touch"): a finger held on a button shows its tooltip and does not press it; a tap presses it.
       btn.addEventListener('pointerdown', (e) => {
@@ -125,7 +130,7 @@ export class CardView {
         this.renderTip();
       });
       this.slots.push(slot);
-      grid.appendChild(btn);
+      grid.appendChild(wrap);
     }
   }
 
@@ -235,6 +240,16 @@ export class CardView {
   hideTip() {
     this.hoverSlot = -1;
     this.renderTip();
+  }
+
+  dispose() {
+    clearTimeout(this.holdTimer);
+    this.holdTimer = 0;
+    for (const s of this.slots) {
+      clearTimeout(s.flashTimer);
+      s.flashTimer = 0;
+    }
+    this.hideTip();
   }
 }
 

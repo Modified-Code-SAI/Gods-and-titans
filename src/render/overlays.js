@@ -577,7 +577,6 @@ void main() {
   #include <colorspace_fragment>
 }`;
 
-export const MARKER_COLORS = markerColors('standard');
 const MARKER_KIND = { move: 0, attack: 1, gather: 2 };
 const MARKER_LIFE = 0.75;
 

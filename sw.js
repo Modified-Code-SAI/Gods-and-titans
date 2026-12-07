@@ -28,19 +28,27 @@ function isImmutable(url) {
 
 async function precache() {
   const cache = await caches.open(CACHE);
-  let list = [];
+  let list = null;
   try {
     const res = await fetch(PRECACHE, { cache: 'no-store' });
-    if (res.ok) list = await res.json();
+    if (res.ok) {
+      const parsed = await res.json();
+      if (Array.isArray(parsed)) {
+        list = parsed;
+        if (keepable(res)) await cache.put(PRECACHE, res.clone());
+      }
+    }
   } catch {
     return; // no list (the source tree) or no network: cache as the page loads
   }
-  const urls = ['./', ...list];
-  latestPrecache = new Set(urls.map((u) => new URL(u, self.location.href).href));
+  const urls = list ? ['./', ...list] : ['./'];
+  // Only record a precache set when precache.json loaded cleanly so a 404/503 never wipes cached bundles.
+  if (list) latestPrecache = new Set(urls.map((u) => new URL(u, self.location.href).href));
   // Bounded parallel fetch, forgiving per file so one missing asset never breaks install.
   for (let i = 0; i < urls.length; i += PRECACHE_CONCURRENCY) {
     await Promise.all(urls.slice(i, i + PRECACHE_CONCURRENCY).map(async (url) => {
       try {
+        if (isImmutable(url) && await cache.match(url)) return;
         const res = await fetch(url, { cache: 'no-cache' });
         if (keepable(res)) await cache.put(url, res);
       } catch { /* keep going */ }
@@ -50,13 +58,33 @@ async function precache() {
 
 /** Drop superseded content-hashed bundle chunks and versioned stylesheets from previous deploys. */
 async function pruneStale() {
-  if (!latestPrecache) return;
   const cache = await caches.open(CACHE);
   if (typeof cache.keys !== 'function' || typeof cache.delete !== 'function') return;
+  let keep = latestPrecache;
+  if (!keep) {
+    try {
+      const saved = await cache.match(PRECACHE);
+      if (saved && saved.ok) {
+        const list = await saved.json();
+        if (Array.isArray(list)) keep = new Set(['./', ...list].map((u) => new URL(u, self.location.href).href));
+      }
+    } catch { /* ignore unreadable saved manifest */ }
+  }
+  if (!keep) return;
+  let multiTab = false;
+  if (self.clients && typeof self.clients.matchAll === 'function') {
+    try {
+      const wins = await self.clients.matchAll({ type: 'window' });
+      multiTab = wins.length > 1;
+    } catch { /* ignore */ }
+  }
   for (const req of await cache.keys()) {
     const href = typeof req === 'string' ? req : req.url;
-    if (!href || latestPrecache.has(href)) continue;
-    if (isImmutable(href)) await cache.delete(req);
+    if (!href || keep.has(href)) continue;
+    if (!isImmutable(href)) continue;
+    // Keep old JS chunks alive while multiple tabs may still be running an older deploy.
+    if (multiTab && /\/src\/app\/[^/]+\.js$/.test(new URL(href, self.location.href).pathname)) continue;
+    await cache.delete(req);
   }
 }
 
@@ -73,6 +101,10 @@ async function networkFirst(req) {
   const cache = await caches.open(CACHE);
   try {
     const res = await fetch(req);
+    if (res.status >= 500) {
+      const hit = (await cache.match(req)) || (await cache.match(req, { ignoreSearch: true }));
+      if (hit) return hit;
+    }
     if (keepable(res) && !req.headers.has('range')) cache.put(req, res.clone()).catch(() => {});
     return res;
   } catch (err) {

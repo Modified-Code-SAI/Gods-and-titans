@@ -12,6 +12,7 @@ class BuildingGrid {
     this.cols = Math.ceil(width / CELL) + 1;
     this.rows = Math.ceil(height / CELL) + 1;
     this.start = new Int32Array(this.cols * this.rows + 1);
+    this.fill = new Int32Array(this.cols * this.rows);
     this.items = new Int32Array(64); // buildingList indices, grouped by cell
     this.list = null;
     this.n = -1;
@@ -44,7 +45,8 @@ class BuildingGrid {
     }
     for (let c = 0; c < cells; c++) start[c + 1] += start[c];
     if (this.items.length < total) this.items = new Int32Array(Math.max(total, this.items.length * 2));
-    const fill = new Int32Array(cells);
+    const fill = this.fill;
+    fill.fill(0);
     const items = this.items;
     for (let i = 0; i < n; i++) {
       const b = list[i];

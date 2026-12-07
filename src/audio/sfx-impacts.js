@@ -43,46 +43,46 @@ export const IMPACT_RECIPES = {
     for (const [ratio, peak, r] of [[1, 0.14, 0.18], [1.63, 0.1, 0.14], [2.41, 0.07, 0.1], [3.37, 0.05, 0.07]]) {
       end = Math.max(end, k.osc(out, t + 0.002, { type: 'triangle', f: base * ratio, a: 0.001, r, peak }));
     }
-    if (rv) k.osc(rv, t, { f: base * 1.63, a: 0.001, r: 0.25, peak: 0.03 });
+    if (rv) end = Math.max(end, k.osc(rv, t, { f: base * 1.63, a: 0.001, r: 0.25, peak: 0.03 }));
     return end;
   },
   hit_pierce(k, t, out, rv, v) {
-    k.noise(out, t, { type: 'highpass', f: 2600 * v, a: 0.002, r: 0.03, peak: 0.25 });
-    k.osc(out, t + 0.012, { type: 'triangle', f: 210 * v, f2: 95, glide: 0.05, a: 0.001, r: 0.07, peak: 0.55 });
-    return k.noise(out, t + 0.012, { type: 'lowpass', f: 700 * v, a: 0.001, r: 0.06, peak: 0.35 });
+    let end = k.noise(out, t, { type: 'highpass', f: 2600 * v, a: 0.002, r: 0.03, peak: 0.25 });
+    end = Math.max(end, k.osc(out, t + 0.012, { type: 'triangle', f: 210 * v, f2: 95, glide: 0.05, a: 0.001, r: 0.07, peak: 0.55 }));
+    return Math.max(end, k.noise(out, t + 0.012, { type: 'lowpass', f: 700 * v, a: 0.001, r: 0.06, peak: 0.35 }));
   },
   hit_wood(k, t, out, rv, v) {
     const lp = k.filter('bandpass', 520 * v, 2.2, out);
-    k.osc(lp, t, { type: 'triangle', f: 260 * v, f2: 190 * v, glide: 0.07, a: 0.001, r: 0.11, peak: 0.7 });
-    k.noise(out, t, { type: 'bandpass', f: 950 * v, q: 3, a: 0.001, r: 0.07, peak: 0.4 });
-    if (rv) k.noise(rv, t, { type: 'bandpass', f: 700, q: 2, a: 0.001, r: 0.18, peak: 0.08 });
+    let end = k.osc(lp, t, { type: 'triangle', f: 260 * v, f2: 190 * v, glide: 0.07, a: 0.001, r: 0.11, peak: 0.7 });
+    end = Math.max(end, k.noise(out, t, { type: 'bandpass', f: 950 * v, q: 3, a: 0.001, r: 0.07, peak: 0.4 }));
+    if (rv) end = Math.max(end, k.noise(rv, t, { type: 'bandpass', f: 700, q: 2, a: 0.001, r: 0.18, peak: 0.08 }));
     // a splinter
-    return k.noise(out, t + 0.03, { type: 'highpass', f: 3800, a: 0.001, r: 0.04, peak: 0.12 });
+    return Math.max(end, k.noise(out, t + 0.03, { type: 'highpass', f: 3800, a: 0.001, r: 0.04, peak: 0.12 }));
   },
   hit_stone(k, t, out, rv, v) {
-    k.osc(out, t, { f: 120 * v, f2: 58, glide: 0.08, a: 0.002, r: 0.12, peak: 0.55 });
-    k.noise(out, t, { type: 'bandpass', f: 2400 * v, q: 1.8, a: 0.001, r: 0.03, peak: 0.35 });
+    let end = k.osc(out, t, { f: 120 * v, f2: 58, glide: 0.08, a: 0.002, r: 0.12, peak: 0.55 });
+    end = Math.max(end, k.noise(out, t, { type: 'bandpass', f: 2400 * v, q: 1.8, a: 0.001, r: 0.03, peak: 0.35 }));
     // grit trickling off the struck face
-    const end = k.noise(out, t + 0.02, { type: 'bandpass', f: 1500 * v, f2: 900, q: 1.2, a: 0.01, r: 0.22, peak: 0.16 });
-    if (rv) k.noise(rv, t, { type: 'lowpass', f: 800, a: 0.002, r: 0.3, peak: 0.08 });
+    end = Math.max(end, k.noise(out, t + 0.02, { type: 'bandpass', f: 1500 * v, f2: 900, q: 1.2, a: 0.01, r: 0.22, peak: 0.16 }));
+    if (rv) end = Math.max(end, k.noise(rv, t, { type: 'lowpass', f: 800, a: 0.002, r: 0.3, peak: 0.08 }));
     return end;
   },
   hit_heavy(k, t, out, rv, v) {
-    k.boom(out, t, 62 * v, { peak: 0.55, r: 0.4 });
-    k.noise(out, t, { type: 'bandpass', f: 1400 * v, q: 1.4, a: 0.001, r: 0.05, peak: 0.22 });
-    if (rv) k.osc(rv, t, { f: 55 * v, a: 0.003, r: 0.5, peak: 0.12 });
-    return t + 0.45;
+    let end = Math.max(t + 0.45, k.boom(out, t, 62 * v, { peak: 0.55, r: 0.4 }));
+    end = Math.max(end, k.noise(out, t, { type: 'bandpass', f: 1400 * v, q: 1.4, a: 0.001, r: 0.05, peak: 0.22 }));
+    if (rv) end = Math.max(end, k.osc(rv, t, { f: 55 * v, a: 0.003, r: 0.5, peak: 0.12 }));
+    return end;
   },
   death_big(k, t, out, rv, v) {
     const lp = k.filter('lowpass', 520, 1, out);
     lp.frequency.setValueAtTime(600, t);
     lp.frequency.exponentialRampToValueAtTime(160, t + 0.8);
-    k.osc(lp, t, { type: 'sawtooth', f: 130 * v, f2: 44 * v, glide: 0.75, a: 0.05, h: 0.15, r: 0.55, peak: 0.36, vib: 30, vibRate: 5 });
-    k.osc(lp, t, { type: 'sawtooth', f: 97 * v, f2: 33 * v, glide: 0.8, a: 0.06, h: 0.12, r: 0.6, peak: 0.2, detune: 9 });
+    let end = k.osc(lp, t, { type: 'sawtooth', f: 130 * v, f2: 44 * v, glide: 0.75, a: 0.05, h: 0.15, r: 0.55, peak: 0.36, vib: 30, vibRate: 5 });
+    end = Math.max(end, k.osc(lp, t, { type: 'sawtooth', f: 97 * v, f2: 33 * v, glide: 0.8, a: 0.06, h: 0.12, r: 0.6, peak: 0.2, detune: 9 }));
     const th = t + 0.55;
-    k.boom(out, th, 58, { peak: 0.6, r: 0.5 });
-    const end = k.noise(out, th, { type: 'lowpass', f: 380, a: 0.003, r: 0.5, peak: 0.35 });
-    if (rv) k.noise(rv, th, { type: 'lowpass', f: 500, a: 0.004, r: 0.9, peak: 0.12 });
+    end = Math.max(end, k.boom(out, th, 58, { peak: 0.6, r: 0.5 }));
+    end = Math.max(end, k.noise(out, th, { type: 'lowpass', f: 380, a: 0.003, r: 0.5, peak: 0.35 }));
+    if (rv) end = Math.max(end, k.noise(rv, th, { type: 'lowpass', f: 500, a: 0.004, r: 0.9, peak: 0.12 }));
     return end;
   },
   death_titan(k, t, out, rv, v) {
@@ -94,12 +94,12 @@ export const IMPACT_RECIPES = {
     k.osc(lp, t, { type: 'sawtooth', f: 66 * v, f2: 22 * v, glide: 1.6, a: 0.15, h: 0.45, r: 1.0, peak: 0.24, detune: -12 });
     // the body meets the earth
     const th = t + 1.25;
-    k.boom(out, th, 42, { peak: 0.75, r: 1.1 });
-    k.noise(out, th, { type: 'bandpass', f: 900, q: 1, a: 0.002, r: 0.12, peak: 0.3 });
-    const end = k.noise(out, th + 0.05, { type: 'lowpass', f: 200, a: 0.08, h: 0.5, r: 1.6, peak: 0.4 });
+    let end = k.boom(out, th, 42, { peak: 0.75, r: 1.1 });
+    end = Math.max(end, k.noise(out, th, { type: 'bandpass', f: 900, q: 1, a: 0.002, r: 0.12, peak: 0.3 }));
+    end = Math.max(end, k.noise(out, th + 0.05, { type: 'lowpass', f: 200, a: 0.08, h: 0.5, r: 1.6, peak: 0.4 }));
     if (rv) {
-      k.noise(rv, th, { type: 'lowpass', f: 420, a: 0.01, h: 0.3, r: 2.0, peak: 0.2 });
-      k.osc(rv, th, { f: 38, a: 0.01, r: 1.8, peak: 0.2 });
+      end = Math.max(end, k.noise(rv, th, { type: 'lowpass', f: 420, a: 0.01, h: 0.3, r: 2.0, peak: 0.2 }));
+      end = Math.max(end, k.osc(rv, th, { f: 38, a: 0.01, r: 1.8, peak: 0.2 }));
     }
     return end;
   },
@@ -108,19 +108,19 @@ export const IMPACT_RECIPES = {
     k.noise(out, t, { type: 'bandpass', f: 1800 * v, q: 2, a: 0.001, r: 0.06, peak: 0.45 });
     k.noise(out, t + 0.07, { type: 'bandpass', f: 1300 * v, q: 2, a: 0.001, r: 0.05, peak: 0.3 });
     const th = t + 0.16;
-    k.boom(out, th, 55 * v, { peak: 0.7, r: 0.7 });
+    let end = k.boom(out, th, 55 * v, { peak: 0.7, r: 0.7 });
     // the long rumble of the rest coming down
-    const end = k.noise(out, th, { type: 'lowpass', f: 260 * v, f2: 140, a: 0.08, h: 0.45, r: 1.3, peak: 0.5 });
-    k.noise(out, th + 0.05, { type: 'bandpass', f: 700 * v, f2: 420, q: 0.9, a: 0.1, h: 0.3, r: 0.9, peak: 0.18 });
+    end = Math.max(end, k.noise(out, th, { type: 'lowpass', f: 260 * v, f2: 140, a: 0.08, h: 0.45, r: 1.3, peak: 0.5 }));
+    end = Math.max(end, k.noise(out, th + 0.05, { type: 'bandpass', f: 700 * v, f2: 420, q: 0.9, a: 0.1, h: 0.3, r: 0.9, peak: 0.18 }));
     // debris: a scatter of stones and beams landing over the first second (seeded by v, so each fall differs)
     let s = v * 1000;
     const rnd = () => ((s = (s * 9301 + 49297) % 233280) / 233280);
     for (let i = 0; i < 7; i++) {
       const dt = 0.25 + rnd() * 0.95;
       const f = 900 + rnd() * 2600;
-      k.noise(out, th + dt, { type: 'bandpass', f, q: 3, a: 0.001, r: 0.03 + rnd() * 0.05, peak: 0.08 + rnd() * 0.12 });
+      end = Math.max(end, k.noise(out, th + dt, { type: 'bandpass', f, q: 3, a: 0.001, r: 0.03 + rnd() * 0.05, peak: 0.08 + rnd() * 0.12 }));
     }
-    if (rv) k.noise(rv, th, { type: 'lowpass', f: 600, a: 0.05, h: 0.4, r: 1.6, peak: 0.22 });
+    if (rv) end = Math.max(end, k.noise(rv, th, { type: 'lowpass', f: 600, a: 0.05, h: 0.4, r: 1.6, peak: 0.22 }));
     return end;
   },
 };

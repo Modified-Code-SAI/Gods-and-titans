@@ -450,13 +450,45 @@ export class PlacementLayer {
     this.zone.update(dt);
     this.range.update(dt, this.time);
     const g = this.ghost;
-    if (g && g.model.root.visible) g.model.root.position.lerp(this.at, 1 - Math.exp(-GLIDE * dt));
+    if (g && g.model.root.visible) {
+      if (dt > 0) g.model.root.position.lerp(this.at, 1 - Math.exp(-GLIDE * dt));
+      else g.model.root.position.copy(this.at);
+    }
     if (this.orderMats) {
       const k = 0.3 + 0.08 * Math.sin(this.time * 3);
       this.orderMats.body.opacity = k;
       this.orderMats.team.opacity = k;
       this.orderMats.glow.opacity = k * 0.8;
     }
+  }
+
+  /** Rebuild cached placement/order models and ghost materials after a palette or building-detail change. */
+  refreshStyle() {
+    this.clearLine();
+    if (this.ghost) {
+      const prev = this.ghost;
+      const wasVisible = prev.model.root.visible;
+      prev.model.dispose();
+      this.ghost = null;
+      if (wasVisible) {
+        const { pantheon, color } = this.getStyle();
+        this.ensureMats();
+        const model = buildBuildingModel(prev.type, pantheon, color, 1);
+        applyGhost(model, prev.valid ? this.matsOk : this.matsBad);
+        model.root.position.copy(this.at);
+        this.parent.add(model.root);
+        this.ghost = { type: prev.type, model, valid: prev.valid };
+      }
+    }
+    for (const o of this.orders.values()) o.model.dispose();
+    this.orders.clear();
+    for (const pool of this.orderPool.values()) for (const m of pool) m.dispose();
+    this.orderPool.clear();
+    for (const set of [this.matsOk, this.matsBad, this.orderMats]) {
+      if (!set) continue;
+      for (const m of Object.values(set)) m.dispose();
+    }
+    this.matsOk = this.matsBad = this.orderMats = null;
   }
 
   dispose() {

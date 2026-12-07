@@ -100,10 +100,14 @@ export function optionPages(list) {
     for (const pg of pages) pg.hidden = pg.dataset.id !== id;
   };
   for (const [id, label, rows] of list) {
+    const tabId = `hud-otab-${id}`;
+    const panelId = `hud-opage-${id}`;
     const b = el('button', 'hud-otab', label);
+    b.id = tabId;
     b.type = 'button';
     b.dataset.id = id;
     b.setAttribute('role', 'tab');
+    b.setAttribute('aria-controls', panelId);
     b.addEventListener('click', () => {
       if (optionTab !== id) sfx.play('click');
       pick(id);
@@ -125,8 +129,10 @@ export function optionPages(list) {
     buttons.push(b);
     tabs.appendChild(b);
     const pg = el('div', 'hud-opage', ...rows.filter(Boolean));
+    pg.id = panelId;
     pg.dataset.id = id;
     pg.setAttribute('role', 'tabpanel');
+    pg.setAttribute('aria-labelledby', tabId);
     pages.push(pg);
   }
   pick(optionTab);
@@ -189,7 +195,7 @@ export class Overlays {
   constructor(root, game) {
     this.root = root;
     this.game = game;
-    this.current = null; // { name, el, onEscape, onHide, returnFocus }
+    this.current = null; // { name, el, onEscape, onHide, onSwap, returnFocus }
     this.stack = [];
     this.gameOverShown = false;
     this.defeatShown = false;
@@ -209,6 +215,11 @@ export class Overlays {
     const wrap = el('div', `hud-overlay is-${name}`, node);
     wrap.setAttribute('role', 'dialog');
     wrap.setAttribute('aria-modal', 'true');
+    const heading = node && typeof node.querySelector === 'function' ? node.querySelector('.hud-otitle, h2, h3') : null;
+    if (heading) {
+      if (!heading.id) heading.id = `hud-dialog-title-${name}`;
+      wrap.setAttribute('aria-labelledby', heading.id);
+    }
     wrap.addEventListener('mousedown', (e) => e.stopPropagation());
     wrap.addEventListener('contextmenu', (e) => e.preventDefault());
     wrap.addEventListener('keydown', (e) => {
@@ -218,12 +229,13 @@ export class Overlays {
       const first = items[0];
       const last = items[items.length - 1];
       const active = typeof document !== 'undefined' ? document.activeElement : null;
+      const outside = typeof wrap.contains === 'function' ? !wrap.contains(active) : false;
       if (e.shiftKey) {
-        if (active === first || !wrap.contains(active)) {
+        if (active === first || outside) {
           e.preventDefault();
           if (typeof last.focus === 'function') last.focus();
         }
-      } else if (active === last || !wrap.contains(active)) {
+      } else if (active === last || outside) {
         e.preventDefault();
         if (typeof first.focus === 'function') first.focus();
       }
@@ -371,16 +383,18 @@ export class Overlays {
       this.closeMenu();
       game.photo.set(true);
     }));
+    let fsOff = null;
     if (typeof document !== 'undefined' && document.fullscreenEnabled && document.documentElement && typeof document.documentElement.requestFullscreen === 'function') {
+      const syncFs = () => { fsBtn.textContent = document.fullscreenElement ? 'Exit Fullscreen' : 'Fullscreen'; };
       const fsBtn = btn(document.fullscreenElement ? 'Exit Fullscreen' : 'Fullscreen', 'mw-btn--ghost', () => {
-        if (document.fullscreenElement) {
-          document.exitFullscreen?.().catch(() => {});
-          fsBtn.textContent = 'Fullscreen';
-        } else {
-          document.documentElement.requestFullscreen().catch(() => {});
-          fsBtn.textContent = 'Exit Fullscreen';
-        }
+        const p = document.fullscreenElement ? document.exitFullscreen?.() : document.documentElement.requestFullscreen();
+        if (p && typeof p.then === 'function') p.then(syncFs, syncFs);
+        else syncFs();
       });
+      if (typeof document.addEventListener === 'function') {
+        document.addEventListener('fullscreenchange', syncFs);
+        fsOff = () => document.removeEventListener('fullscreenchange', syncFs);
+      }
       buttons.push(fsBtn);
     }
     // ... and a saved game loaded in its place, like the title screen's Load Game.
@@ -452,8 +466,12 @@ export class Overlays {
       el('div', 'hud-ohint', 'Press F10 or Esc to resume.'));
     node.classList.add('is-menu');
     const wrap = this.show('menu', node, () => this.closeMenu());
-    this.current.onHide = () => game.setPaused(false);
-    setTimeout(() => resume.focus({ preventScroll: true }), 0);
+    this.current.onHide = () => {
+      if (fsOff) fsOff();
+      game.setPaused(false);
+    };
+    this.current.onSwap = fsOff;
+    if (typeof resume.focus === 'function') resume.focus({ preventScroll: true });
     return wrap;
   }
 
@@ -491,13 +509,8 @@ export class Overlays {
     });
     const back = btn('Back', 'mw-btn--ghost', () => this.openMenu());
     const node = this.panel('Save Game', null, el('div', 'hud-obtns is-col hud-save-slots', ...rows), status, el('div', 'hud-obtns', back));
-    if (this.current) {
-      // Swap panels without running the menu's onHide (keeps the pause).
-      this.current.el.remove();
-      this.current = null;
-    }
-    this.show('saves', node, () => this.openMenu());
-    setTimeout(() => rows[0].focus({ preventScroll: true }), 0);
+    this.swap('saves', node, () => this.openMenu());
+    if (rows[0] && typeof rows[0].focus === 'function') rows[0].focus({ preventScroll: true });
   }
 
   /** The key rebinding panel (src/ui/key-panel.js); Back or Esc returns to the game menu, still paused. */
@@ -505,14 +518,10 @@ export class Overlays {
     const keys = buildKeyPanel();
     const back = btn('Back', 'mw-btn--ghost', () => this.openMenu());
     const node = this.panel('Keys', 'Click a key, then press the new one.', keys.el, el('div', 'hud-obtns', back));
-    if (this.current) {
-      // Swap panels without running the menu's onHide (keeps the pause).
-      this.current.el.remove();
-      this.current = null;
-    }
-    this.show('keys', node, () => this.openMenu());
+    this.swap('keys', node, () => this.openMenu());
     this.current.onHide = () => keys.dispose();
-    setTimeout(() => back.focus({ preventScroll: true }), 0);
+    this.current.onSwap = () => keys.dispose();
+    if (typeof back.focus === 'function') back.focus({ preventScroll: true });
   }
 
   /**
@@ -533,7 +542,7 @@ export class Overlays {
     const back = btn('Back', 'mw-btn--ghost', () => this.openMenu());
     const node = this.panel('Controls', 'Change keys… in the game menu sets the camera keys.', grid, el('div', 'mw-howto-controls hud-controls', renderControls(make, binds)), el('div', 'hud-obtns', back));
     this.swap('controls', node, () => this.openMenu());
-    setTimeout(() => back.focus({ preventScroll: true }), 0);
+    if (typeof back.focus === 'function') back.focus({ preventScroll: true });
   }
 
   /**
@@ -560,7 +569,8 @@ export class Overlays {
     const back = btn('Back', 'mw-btn--ghost', () => this.openMenu());
     const node = this.panel('Load Game', null, rows.length ? el('div', 'hud-obtns is-col hud-save-slots', ...rows) : null, status, el('div', 'hud-obtns', back));
     this.swap('loads', node, () => this.openMenu());
-    setTimeout(() => (rows[0] || back).focus({ preventScroll: true }), 0);
+    const target = rows[0] || back;
+    if (target && typeof target.focus === 'function') target.focus({ preventScroll: true });
   }
 
   /** Ask before leaving this match for a saved one; Cancel goes back to the list. */
@@ -585,11 +595,15 @@ export class Overlays {
 
   /** Show a panel in place of the current one without running its onHide (keeps the pause). */
   swap(name, node, onEscape) {
+    const prevFocus = this.current ? this.current.returnFocus : null;
     if (this.current) {
+      if (this.current.onSwap) this.current.onSwap();
       this.current.el.remove();
       this.current = null;
     }
-    return this.show(name, node, onEscape);
+    const wrap = this.show(name, node, onEscape);
+    if (prevFocus && this.current) this.current.returnFocus = prevFocus;
+    return wrap;
   }
 
   /** True on a host with other players connected: the game runs here, so leaving ends it for them. */
@@ -614,12 +628,7 @@ export class Overlays {
     const node = this.panel(title, null,
       el('p', 'hud-otext', text),
       el('div', 'hud-obtns', btn(yesText, 'mw-btn--primary', onYes), btn('Cancel', 'mw-btn--ghost', onNo)));
-    if (this.current) {
-      // Swap panels without running the menu's onHide (keeps the pause).
-      this.current.el.remove();
-      this.current = null;
-    }
-    this.show('confirm', node, onNo);
+    this.swap('confirm', node, onNo);
   }
 
   // ---------------------------------------------------------------- end screens

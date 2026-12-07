@@ -113,7 +113,7 @@ function sanitize(raw, base) {
   if (typeof raw.narration === 'boolean') out.narration = raw.narration;
   if (typeof raw.aiChat === 'boolean') out.aiChat = raw.aiChat;
   if (typeof raw.aiVoices === 'boolean') out.aiVoices = raw.aiVoices;
-  if (typeof raw.musicVolume === 'number' && Number.isFinite(raw.musicVolume)) out.musicVolume = Math.min(1, Math.max(0, raw.musicVolume));
+  if (unit(raw.musicVolume)) out.musicVolume = Math.min(1, Math.max(0, raw.musicVolume));
   if (typeof raw.musicMuted === 'boolean') out.musicMuted = raw.musicMuted;
   if (SPEEDS.includes(raw.gameSpeed)) out.gameSpeed = raw.gameSpeed;
   if (SCALES.includes(raw.uiScale)) out.uiScale = raw.uiScale;
@@ -178,15 +178,14 @@ export function saveSettings(patch) {
   const prev = load();
   const next = Object.freeze(sanitize(patch, prev));
   const changed = Object.keys(next).filter((k) => next[k] !== prev[k]);
+  if (!changed.length) return prev;
   current = next;
   writeStored(next);
-  if (changed.length) {
-    for (const cb of [...listeners]) {
-      try {
-        cb(next, changed);
-      } catch (err) {
-        console.error('[settings] listener failed', err);
-      }
+  for (const cb of [...listeners]) {
+    try {
+      cb(next, changed);
+    } catch (err) {
+      console.error('[settings] listener failed', err);
     }
   }
   return next;
@@ -222,5 +221,4 @@ export const ALERT_LEVEL_IDS = ALERT_LEVELS;
 export const TAB_ALERT_MODES = TAB_ALERTS;
 export const GAME_SPEED_IDS = SPEEDS;
 export const UI_SCALE_IDS = SCALES;
-export const TEAM_COLOR_IDS = TEAM_PALETTES;
 export const CARD_KEY_LAYOUTS = CARD_LAYOUTS;

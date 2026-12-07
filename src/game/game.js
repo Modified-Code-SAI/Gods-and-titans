@@ -169,10 +169,15 @@ export function showChatLine(line) {
   return !(line && line.voice) || getSettings().aiChat !== false;
 }
 
-/** A single-player match: this machine hosts it and nobody else is connected. */
+/** A single-player match: this machine hosts it and no other human seat exists in the match. */
 function isSolo(s) {
   // (A new host after a migration, still waiting for the others to reconnect, is not alone: DESIGN 7.)
-  return !!(s && s.isHost && s.ticker && (!s.clients || s.clients.size === 0) && !s.stopped && !(s.waiting && s.waiting.size));
+  if (!s || !s.isHost || !s.ticker || s.stopped) return false;
+  if (s.waiting && s.waiting.size) return false;
+  if (s.clients && s.clients.size > 0) return false;
+  const players = s.setup && Array.isArray(s.setup.players) ? s.setup.players : null;
+  if (players && players.some((p, i) => p && p.kind === 'human' && (p.index ?? i) !== s.myIndex)) return false;
+  return true;
 }
 
 /** Game seconds into a match before closing the tab asks first: a match just begun has nothing to lose. */
@@ -214,8 +219,8 @@ function dropTicket(launch) {
 }
 
 /** Forget the ticket a host keeps into its heir's room (DESIGN 7): the game ended, or nobody carries it on. */
-function dropHostTicket(launch, token) {
-  if (token && !(launch && launch.role === 'client')) clearTicket(undefined, token);
+function dropHostTicket(token) {
+  if (token) clearTicket(undefined, token);
 }
 
 /**
@@ -303,7 +308,9 @@ export class Game {
     this.netPause = null; // an online game paused for everyone (session.pause), or null
     this.sessionOffs = []; // listeners on the current session (a new host replaces it, DESIGN 7)
     this.handoffLobby = null; // the room this browser opened after taking the game over from its host
+    this.keepLobby = false; // true when handing launch.lobby back to the menu on online rematch
     this.migrating = false; // following the game to its new host
+    this.migrateAbort = null; // AbortController for an in-flight host migration
     this.leaving = false; // the host is handing the game over before it goes back to the menu
     this.myToken = (launch && launch.rejoin) || null; // this browser's rejoin token of an online game (DESIGN 7)
     this.solo = false; // a match against the computer, so the game speed applies (set at start)
@@ -313,6 +320,10 @@ export class Game {
     this.ended = false;
     this.defeatSounded = false;
     this.loadingEl = null;
+    this.fadingLoadingEl = null;
+    this.recentChatKeys = [];
+    this.recentMarkKeys = [];
+    this.dedupUntil = 0;
     this.failed = false;
     this.bareHud = false;
     this.tab = null; // TabAttention: the flashing title of a tab left in the background
@@ -412,11 +423,10 @@ export class Game {
       this.voice = new CampaignVoice({ mission: this.mission, parts: ['victory', 'events'] });
       this.offs.push(() => this.voice.stop());
     }
-    // Event audio, ambience, and AI taunts (src/game/game-audio.js).
+    // Event audio, ambience, and AI taunts (src/game/game-audio.js; disposed in Game.dispose).
     this.audio = new GameAudio(this);
     this.taunts = this.audio.taunts;
     this.audio.preloadTaunts(session.setup, this.viewState);
-    this.offs.push(() => this.audio.dispose());
 
     this.hud = new Hud({ root: this.hudRoot, game: this });
     // Photo mode (src/ui/photo-mode.js): the interface and the overlays out of the picture, P saves it.
@@ -551,17 +561,26 @@ export class Game {
    */
   setLoading(on, fade = false) {
     if (!on) {
+      if (!fade && this.fadingLoadingEl) {
+        this.fadingLoadingEl.remove();
+        this.fadingLoadingEl = null;
+      }
       const node = this.loadingEl;
       this.loadingEl = null;
       if (!node) return;
       const reduced = typeof matchMedia === 'function' && matchMedia('(prefers-reduced-motion: reduce)').matches;
       if (!fade || reduced || !node.style || typeof requestAnimationFrame !== 'function') return node.remove();
+      if (this.fadingLoadingEl) this.fadingLoadingEl.remove();
+      this.fadingLoadingEl = node;
       node.style.pointerEvents = 'none';
       node.style.transition = 'opacity 0.8s ease';
       requestAnimationFrame(() => {
         node.style.opacity = '0';
       });
-      setTimeout(() => node.remove(), 900);
+      setTimeout(() => {
+        node.remove();
+        if (this.fadingLoadingEl === node) this.fadingLoadingEl = null;
+      }, 900);
       return;
     }
     const root = this.root;
@@ -800,7 +819,8 @@ export class Game {
           this.wantShot = false;
           saveCanvas(this.canvas, undefined, (ok) => this.photo && this.photo.showTip(ok ? 'Picture saved to your downloads.' : 'The picture could not be saved here.'));
         }
-        const slow = this.slowWatch ? this.slowWatch.frame(now, this.settings.quality) : null;
+        const capMs = FRAME_CAP_MS[this.settings.frameCap] || 0;
+        const slow = this.slowWatch ? this.slowWatch.frame(now, this.settings.quality, capMs) : null;
         if (slow && this.hud) this.hud.message(slow, 'system', { icon: '🐢' });
       }
     } catch (err) {
@@ -1042,6 +1062,12 @@ export class Game {
     if (!this.hud || !showChatLine(line)) return;
     // A player muted from the player list says nothing more to me, in chat or as a taunt.
     if (!line.system && this.hud.isMuted(line.from)) return;
+    const key = `${line.from}|${line.system ? 1 : 0}|${line.voice ? 1 : 0}|${line.text}`;
+    if (this.recentChatKeys) {
+      if (Date.now() < this.dedupUntil && this.recentChatKeys.includes(key)) return;
+      this.recentChatKeys.push(key);
+      if (this.recentChatKeys.length > 40) this.recentChatKeys.shift();
+    }
     // A computer player's line (DESIGN 10.1) is a taunt at the top centre with a snarl of drums and brass.
     if (line.voice && !line.system) {
       if (this.hud.showTaunt(line)) {
@@ -1061,6 +1087,12 @@ export class Game {
    */
   onMark(mark) {
     if (this.disposed || !this.hud || !mark) return;
+    const key = `${mark.from}|${mark.kind}|${Math.round((mark.x || 0) * 10)}|${Math.round((mark.y || 0) * 10)}`;
+    if (this.recentMarkKeys) {
+      if (Date.now() < this.dedupUntil && this.recentMarkKeys.includes(key)) return;
+      this.recentMarkKeys.push(key);
+      if (this.recentMarkKeys.length > 24) this.recentMarkKeys.shift();
+    }
     const placed = this.marks.add(mark);
     if (!placed) return;
     const def = MARKS[placed.kind];
@@ -1109,7 +1141,7 @@ export class Game {
       if (this.input) this.input.cancelMode();
       if (this.saver) this.saver.onGameOver();
       dropTicket(this.launch);
-      dropHostTicket(this.launch, this.myToken);
+      dropHostTicket(this.myToken);
       // A daily challenge is counted first: its streak feeds the career's daily achievements.
       const daily = this.launch && this.launch.daily ? this.countDaily(result === 'victory') : null;
       const extra = { how: vs.gameOver.how || null };
@@ -1608,6 +1640,10 @@ export class Game {
   dispose() {
     if (this.disposed) return;
     this.disposed = true;
+    if (this.migrateAbort) {
+      this.migrateAbort.abort();
+      this.migrateAbort = null;
+    }
     if (this.audio) this.audio.dispose();
     cancelAnimationFrame(this.raf);
     if (this.cancelAfterDraw) {
@@ -1632,6 +1668,7 @@ export class Game {
     }
     if (this.handoffLobby) this.handoffLobby.close();
     this.handoffLobby = null;
+    if (!this.keepLobby && this.launch && this.launch.lobby && typeof this.launch.lobby.close === 'function') this.launch.lobby.close();
     try {
       if (this.input) this.input.dispose();
     } catch (err) {
@@ -1793,6 +1830,7 @@ export class Game {
       if (!lobby.reopen({ setup: s.setup, myIndex: s.myIndex, name: this.settings.name })) return this.quitToMenu();
       s.inviteRematch(lobby.roomCode);
       if (this.handoffLobby === lobby) this.handoffLobby = null; // the lobby lives on in the menu
+      else if (this.launch && this.launch.lobby === lobby) this.keepLobby = true;
       this.countLeave();
       this.dispose();
       go({ lobby });
@@ -1938,7 +1976,7 @@ export class Game {
       });
       return;
     }
-    if (s && s.isHost && !s.canHandOff) dropHostTicket(this.launch, this.myToken);
+    if (s && s.isHost && !s.canHandOff) dropHostTicket(this.myToken);
     this.dispose();
     if (this.onExit) this.onExit();
   }
@@ -2073,6 +2111,10 @@ export class Game {
     const old = this.session;
     const mine = plan.heir === this.myIndex;
     this.migrating = true;
+    if (this.migrateAbort) this.migrateAbort.abort();
+    const ac = typeof AbortController !== 'undefined' ? new AbortController() : null;
+    this.migrateAbort = ac;
+    const signal = ac ? ac.signal : null;
     this.netPause = null;
     if (this.hud) {
       if (typeof this.hud.setPause === 'function') this.hud.setPause(null);
@@ -2088,7 +2130,7 @@ export class Game {
       let carried = null; // the replay so far, from the host's copy (prepareHandoff)
       // Only my own link may have gone: if the host takes me back, nothing moves (a split game would be worse).
       // (A host who quit through the menu said it hands over: no need to ask.)
-      const back = reason === REASONS.HOST_QUIT ? null : await net.reachHost({ plan, token: this.myToken, name, transport });
+      const back = reason === REASONS.HOST_QUIT ? null : await net.reachHost({ plan, token: this.myToken, name, transport, signal });
       if (this.disposed) {
         if (back) back.conn.close('left');
         return;
@@ -2114,7 +2156,7 @@ export class Game {
           },
         }));
       } else {
-        const info = await net.followHeir({ plan, token: this.myToken, name, transport });
+        const info = await net.followHeir({ plan, token: this.myToken, name, transport, signal });
         session = new ClientSession({ setup: info.setup, myIndex: info.myIndex, conn: info.conn, mapData: old.mapData, viewState: this.viewState });
       }
       if (this.disposed) {
@@ -2132,6 +2174,8 @@ export class Game {
       // follow keeps the ticket into that room and is offered Rejoin, as after a lost link, even when the host
       // quit through the menu (whose 'host-quit' would drop the ticket and say the game was closed).
       this.onEnd({ reason: mine ? reason : REASONS.HOST_LEFT });
+    } finally {
+      if (this.migrateAbort === ac) this.migrateAbort = null;
     }
   }
 
@@ -2140,6 +2184,7 @@ export class Game {
    * An heir that now hosts records on from the replay the old host's copy carried (none: no replay of this match).
    */
   adopt(session, lobby, reconnected = false, carried = null) {
+    this.dedupUntil = Date.now() + 2000;
     this.listenTo(session);
     this.session = session;
     if (this.handoffLobby) this.handoffLobby.close();
@@ -2148,6 +2193,10 @@ export class Game {
     this.ended = false;
     // The game went back a few seconds: the units' motion history is of a future that will not happen.
     this.viewState.resetMotion();
+    const t = this.viewState.time || 0;
+    if (this.alerts && typeof this.alerts.resetTime === 'function') this.alerts.resetTime(t);
+    if (this.chronicle && typeof this.chronicle.resetTime === 'function') this.chronicle.resetTime(t);
+    if (this.career && typeof this.career.resetTime === 'function') this.career.resetTime(t);
     session.start();
     if (session.isHost && carried && !this.recorder && !this.replay && session.world) this.recordOn(session, carried);
     if (this.hud) {

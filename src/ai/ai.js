@@ -127,8 +127,8 @@ export class AIPlayer {
     refreshEconomy(this, s);
     this.updateExpansion(s);
     lap('econ');
-    runRaids(this, s);
     runMilitary(this, s);
+    runRaids(this, s);
     if (this.thinks % 3 === 0 && !this.standIn) runPowers(this, s);
     lap('military');
     runRelics(this, s);
@@ -267,13 +267,17 @@ export class AIPlayer {
     return this._rally;
   }
 
-  /** Where hurt gods go: next to a Temple, else the Town Center. */
+  /** Where hurt gods go: next to a Temple, else the Town Center (guaranteed passable). */
   retreatPoint() {
     const s = this.s;
     const temple = s && (s.done.get('temple') || [])[0];
     const b = temple || (s && s.tcs[0]);
-    if (b) return { x: b.x, y: b.ty + b.size + 1 };
-    return this.home();
+    const raw = b ? { x: b.x, y: b.ty + b.size + 1 } : this.home();
+    if (!raw) return null;
+    const map = this.world.map;
+    if (map.isPassable(Math.floor(raw.x), Math.floor(raw.y))) return raw;
+    const p = map.nearestPassable(raw.x, raw.y, 8, false);
+    return p ? { x: p.tx + 0.5, y: p.ty + 0.5 } : raw;
   }
 
   /** Where praying workers are (for picking who goes to pray). */
@@ -371,6 +375,7 @@ export class AIPlayer {
     for (const m of world.mineList) {
       if (m.dead || m.amount < 3000) continue;
       if (this.pairs.some((p) => p.mine === m)) continue;
+      if (world.peace && world.peaceBuildBlocks(this.me, m.tx, m.ty, m.size)) continue;
       let blocked = false;
       for (const b of world.buildingList) {
         if (b.dead || b.owner === this.me || b.owner < 0 || b.def.wall) continue;
@@ -407,13 +412,17 @@ export class AIPlayer {
     for (const b of s.buildings) {
       if (!b.constructed) continue;
       if (b.type === 'town_center') {
-        // New worshippers go where a job is open: a mine with room (this one's first), else the wood line.
+        // New worshippers go where a local mine genuinely has an open slot, else the wood line.
         let pr = null;
-        let room = 0;
+        let bestScore = -Infinity;
         for (const q of this.pairs) {
-          const r = minersFor(this, q) - q.workers + (q.drop === b ? 0.5 : 0) - hyp(q.mine.x - b.x, q.mine.y - b.y) * 0.01;
-          if (r > room) {
-            room = r;
+          const open = minersFor(this, q) - q.workers;
+          if (open < 1) continue;
+          const d = hyp(q.mine.x - b.x, q.mine.y - b.y);
+          if (d > 40) continue; // far expansion mines are staffed via settle/manageWorkers, not cross-map TC rallies
+          const score = open + (q.drop === b ? 0.5 : 0) - d * 0.02;
+          if (score > bestScore) {
+            bestScore = score;
             pr = q;
           }
         }

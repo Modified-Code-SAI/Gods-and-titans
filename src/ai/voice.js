@@ -95,6 +95,9 @@ export class AIVoices {
     const world = this.world;
     const now = world.time;
     for (const v of this.voices.values()) {
+      if (v.ai && v.ai.mil) v.wave = Math.max(v.wave, v.ai.mil.waves || 0);
+      const p = world.players[v.index];
+      if (p && p.fallen) for (const type of Object.keys(p.fallen)) v.gods.add(type);
       if (now < v.greetAt) continue;
       v.greeted = true;
       v.met = true;
@@ -133,7 +136,7 @@ export class AIVoices {
     if (now >= this.nextScan) {
       this.nextScan = now + VOICE.contactEvery;
       this.scanContact(now, out);
-      for (const v of this.voices.values()) this.checkBeaten(v, now, out);
+      this.checkBeatenAll(now, out);
     }
     return out;
   }
@@ -280,7 +283,8 @@ export class AIVoices {
       } else if (mil.mode === 'defend' && !mil.ally && mil.since !== v.defendSince && ai.threat) {
         const th = ai.threat;
         // (Looked at again until it qualifies: a scout's probe can grow into an army, creatures give way to a player.)
-        if (th.power >= VOICE.callThreat && this.attackerNear(v.index, th.x, th.y) >= 0) {
+        const hasThreat = th.power >= VOICE.callThreat && (world.survival ? th.units.length > 0 : this.attackerNear(v.index, th.x, th.y) >= 0);
+        if (hasThreat) {
           v.defendSince = mil.since; // each defence once
           spot = th;
           kind = 'help';
@@ -371,19 +375,39 @@ export class AIVoices {
     }
   }
 
-  /** Nearly beaten: most of its buildings gone, or its last Town Center. Said once. */
+  /** Nearly beaten: most of its buildings gone, or its last Town Center. Tallies all AIs in one building pass. */
+  checkBeatenAll(now, out) {
+    const world = this.world;
+    const pending = [];
+    for (const v of this.voices.values()) if (!v.beaten && !v.done) pending.push(v);
+    if (!pending.length) return;
+    const n = world.players.length;
+    const counts = new Int32Array(n);
+    const centers = new Int32Array(n);
+    for (const b of world.buildingList) {
+      if (b.dead || b.owner < 0 || b.owner >= n || b.def.wall) continue;
+      counts[b.owner]++;
+      if (b.type === 'town_center') centers[b.owner]++;
+    }
+    for (const v of pending) this._finishBeaten(v, counts[v.index], centers[v.index], now, out);
+  }
+
+  /** Single-AI beaten check (used by onEvent when a building falls). */
   checkBeaten(v, now, out) {
     if (v.beaten || v.done) return;
-    const world = this.world;
     let count = 0;
     let centers = 0;
-    for (const b of world.buildingList) {
+    for (const b of this.world.buildingList) {
       if (b.dead || b.owner !== v.index || b.def.wall) continue;
       count++;
       if (b.type === 'town_center') centers++;
     }
+    this._finishBeaten(v, count, centers, now, out);
+  }
+
+  _finishBeaten(v, count, centers, now, out) {
     if (count > v.peak) v.peak = count;
-    if (count === 0 || world.players[v.index].defeated) return; // the defeat line covers that
+    if (count === 0 || this.world.players[v.index].defeated) return; // the defeat line covers that
     if (v.peak < VOICE.beatenMin) return;
     if (count <= v.peak * VOICE.beatenShare || centers === 0) {
       v.beaten = true;

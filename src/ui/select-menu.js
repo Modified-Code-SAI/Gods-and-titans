@@ -98,11 +98,12 @@ export function installSelectMenus(doc = document, selector = SELECT_MENU_SELECT
     doc.body.appendChild(node);
     const sr = select.getBoundingClientRect();
     node.style.minWidth = `${Math.round(sr.width)}px`;
-    const h = node.getBoundingClientRect().height;
+    const nr = node.getBoundingClientRect();
+    const h = nr.height;
     const room = win.innerHeight - sr.bottom - 8;
     const up = h > room && sr.top - 8 > room;
     const top = up ? Math.max(8, sr.top - 4 - h) : sr.bottom + 4;
-    const left = Math.max(8, Math.min(sr.left, win.innerWidth - 8 - node.getBoundingClientRect().width));
+    const left = Math.max(8, Math.min(sr.left, win.innerWidth - 8 - nr.width));
     node.style.left = `${Math.round(left)}px`;
     node.style.top = `${Math.round(top)}px`;
     node.style.maxHeight = `${Math.round(Math.max(120, up ? sr.top - 12 : room))}px`;
@@ -121,7 +122,7 @@ export function installSelectMenus(doc = document, selector = SELECT_MENU_SELECT
   };
   const onMouseDown = (e) => {
     const t = e.target;
-    if (!isOurs(t) || e.button !== 0 || lastPointer === 'touch') return;
+    if (!isOurs(t) || e.button !== 0 || (lastPointer === 'touch' && e.isTrusted !== false)) return;
     e.preventDefault(); // the native list never opens
     if (menu && menu.select === t) { close(true); return; }
     t.focus();

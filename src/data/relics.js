@@ -38,7 +38,7 @@ export const RELIC_LIST = [
   },
   {
     id: 'peaches', name: 'Peaches of Immortality', myth: 'Chinese', icon: '🍑', color: '#ff9fb0',
-    effects: [{ type: 'unit', classes: ['infantry', 'ranged', 'support', 'creature'], stat: 'regen', amount: 0.5 }],
+    effects: [{ type: 'unit', classes: ['infantry', 'ranged', 'support', 'siege', 'creature'], stat: 'regen', amount: 0.5 }],
     description: 'Your soldiers and creatures heal 0.5 health per second.',
   },
   {

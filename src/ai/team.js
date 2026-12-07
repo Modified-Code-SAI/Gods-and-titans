@@ -6,8 +6,6 @@ import { TRADE_MIN } from '../config.js';
 import { tradePartners } from '../sim/trade.js';
 import { hyp } from '../sim/common.js';
 
-const registry = new WeakMap(); // world -> Map(team -> { target, until })
-
 const HOLD_SECONDS = 60;
 
 function teamCenter(world, team) {
@@ -27,8 +25,8 @@ function teamCenter(world, team) {
 
 /** Enemy player the team should attack now, or -1. */
 export function teamTarget(world, team) {
-  let teams = registry.get(world);
-  if (!teams) registry.set(world, (teams = new Map()));
+  let teams = world._aiTeamTargets;
+  if (!teams) teams = world._aiTeamTargets = new Map();
   const rec = teams.get(team);
   const valid = (i) => {
     const p = world.players[i];
@@ -62,7 +60,7 @@ export function teamTarget(world, team) {
 
 /** Forget a finished target early (e.g. its last building fell). */
 export function clearTeamTarget(world, team) {
-  const teams = registry.get(world);
+  const teams = world._aiTeamTargets;
   if (teams) teams.delete(team);
 }
 

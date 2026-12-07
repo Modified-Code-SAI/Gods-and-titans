@@ -75,7 +75,7 @@ test('a message is a card: the words as text, an emblem for the stylesheet, a cl
   const line = hud.message('Temple completed.', 'info', { icon: '⛩️' });
   assert.equal(cards().length, 1);
   assert.equal(cards()[0], line);
-  assert.equal(line.className, 'hud-msg is-info');
+  assert.equal(line.className, 'hud-msg is-info has-ico');
   assert.equal(line.dataset.icon, '⛩️');
   assert.deepEqual(words(), ['Temple completed.']);
   assert.equal(line.find('hud-msg-text').textContent, 'Temple completed.');
@@ -88,7 +88,7 @@ test('a card without an emblem of its own wears its kind\'s', () => {
   for (const kind of ['info', 'good', 'alert', 'system']) {
     const line = hud.message(`A ${kind} line.`, kind);
     assert.equal(line.dataset.icon, MESSAGE_ICONS[kind], kind);
-    assert.equal(line.className, `hud-msg is-${kind}`);
+    assert.equal(line.className, `hud-msg is-${kind} has-ico`);
   }
   const odd = hud.message('An odd emblem.', 'info', { icon: 'this is far too long to be an emblem' });
   assert.equal(odd.dataset.icon, MESSAGE_ICONS.info);
@@ -222,7 +222,7 @@ test('a chat line is a card too: the sender\'s colour on its edge and name, the 
   vs.players[1].color = '#33aa66';
   hud.chat({ from: 1, name: 'Freyja', text: 'On my way. <b>now</b>' });
   const card = cards()[0];
-  assert.equal(card.className, 'hud-msg is-chat');
+  assert.equal(card.className, 'hud-msg is-chat has-ico');
   assert.equal(card.dataset.icon, MESSAGE_ICONS.chat);
   assert.equal(card.style.getPropertyValue('--msg-accent'), '#33aa66');
   const who = card.find('hud-chat-from');
@@ -250,7 +250,7 @@ test('a system line from the lobby is a system card; chat lines are never merged
   hud.chat({ from: 1, name: 'Freyja', text: 'gg' });
   hud.chat({ from: 1, name: 'Freyja', text: 'gg' });
   assert.equal(cards().length, 3);
-  assert.equal(cards()[0].className, 'hud-msg is-system');
+  assert.equal(cards()[0].className, 'hud-msg is-system has-ico');
   assert.equal(cards()[0].dataset.icon, MESSAGE_ICONS.system);
   mock.timers.tick(13900);
   assert.equal(cards()[1].classList.contains('is-fading'), false);
@@ -266,7 +266,7 @@ test('the opening lines wear emblems: the pantheon\'s, and the dove of the Decad
   assert.ok(words().some((w) => /You lead the Norse pantheon/.test(w)));
   const lead = cards().find((c) => /You lead/.test(c.textContent));
   assert.equal(lead.dataset.icon, PANTHEON_EMBLEMS.norse);
-  assert.equal(lead.className, 'hud-msg is-good');
+  assert.equal(lead.className, 'hud-msg is-good has-ico');
   const peace = cards().find((c) => /Decade of Peace/.test(c.textContent));
   assert.equal(peace.dataset.icon, '🕊️');
 });
@@ -282,7 +282,7 @@ test('a Decade of Peace reminder is a warning card with the dove', () => {
   assert.ok(warn, 'a reminder at the 5:00 mark');
   assert.match(warn.textContent, /ends in 5 minutes/);
   assert.equal(warn.dataset.icon, '🕊️');
-  assert.equal(warn.className, 'hud-msg is-alert');
+  assert.equal(warn.className, 'hud-msg is-alert has-ico');
 });
 
 // ---------------------------------------------------------------- the stylesheet

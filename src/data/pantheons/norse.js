@@ -407,7 +407,7 @@ export default {
         },
       ],
       passives: [
-        { type: 'evasion', chance: 0.18, name: 'Trickster\'s Blur', description: '18% chance to evade incoming attacks.' },
+        { type: 'evasion', pct: 0.18, name: 'Trickster\'s Blur', description: '18% chance to evade incoming attacks.' },
       ],
       visual: {
         body: 'humanoid',

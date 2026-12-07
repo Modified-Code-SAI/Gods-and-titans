@@ -461,10 +461,27 @@ export class Hud {
     const allyColor = () => {
       root.style.setProperty('--hud-ally', relationColor('ally'));
       if (this.roster) this.roster.invalidate(); // its colour swatches too
+      if (this.market && this.market.invalidate) this.market.invalidate();
+      if (game.replayBar && game.replayBar.invalidate) game.replayBar.invalidate();
     };
     allyColor();
     this.offs.push(onTeamPaletteChange(allyColor));
+    this._groupLeft = null;
+    const markLayoutDirty = () => { this._groupLeft = null; };
+    if (typeof window !== 'undefined' && typeof window.addEventListener === 'function') {
+      window.addEventListener('resize', markLayoutDirty);
+      this.offs.push(() => window.removeEventListener('resize', markLayoutDirty));
+    }
+    this._layoutRO = typeof ResizeObserver === 'function' ? new ResizeObserver(markLayoutDirty) : null;
+    if (this._layoutRO) {
+      for (const n of [this.bottomInfo, this.workers]) {
+        if (n && n.nodeType === 1) {
+          try { this._layoutRO.observe(n); } catch { /* ignore */ }
+        }
+      }
+    }
     this.offs.push(onSettingsChange((st, changed) => {
+      if (changed.includes('uiScale')) markLayoutDirty();
       if (changed.includes('cardKeys') || changed.includes('keyBindings')) this.refreshCard(); // the keys on the card
       if (!changed.includes('tipsDismissed') || guided()) return;
       if (st.tipsDismissed) this.hideTips();
@@ -632,9 +649,12 @@ export class Hud {
 
   /** Where the group bar starts: over the selection panel, or just past the task counts on the same row. */
   groupBarLeft() {
+    if (this._groupLeft !== null) return this._groupLeft;
     const w = this.workers;
     const left = this.bottomInfo.offsetLeft || 0;
-    return w.offsetWidth ? Math.max(left, w.offsetLeft + w.offsetWidth + 8) : left;
+    const res = w.offsetWidth ? Math.max(left, w.offsetLeft + w.offsetWidth + 8) : left;
+    this._groupLeft = res;
+    return res;
   }
 
   /** The top-bar pantheon chip: emblem and name, with the blessings and elite soldier in its tooltip. */
@@ -1088,6 +1108,7 @@ export class Hud {
     const text = sanitizeChat(line.text);
     if (!text) return false;
     const from = Number.isInteger(line.from) && line.from >= 0 ? line.from : -1;
+    if (from >= 0 && this.isMuted(from)) return false;
     const p = from >= 0 ? this.vs.players[from] || (this.vs.setup && this.vs.setup.players[from]) : null;
     const who = el('span', 'hud-taunt-from', sanitizeName(line.name || (p && p.name), 'Player'));
     const quote = el('span', 'hud-taunt-text', `“${text}”`);
@@ -1275,6 +1296,9 @@ export class Hud {
     this.arrival.cleanup();
     clearTimeout(this.tauntTimer);
     for (const line of this.msgs.children) clearTimeout(line._timer);
+    if (this._layoutRO) this._layoutRO.disconnect();
+    this.cardView.dispose();
+    this.groupBar.dispose();
     this.minimap.dispose();
     this.marksLayer.dispose();
     if (this.guidePointer) this.guidePointer.dispose();
@@ -1288,5 +1312,6 @@ export class Hud {
     this.root.textContent = '';
     this.root.classList.remove('hud');
     this.root.classList.remove('is-panel-chat');
+    this.root.classList.remove('is-replay');
   }
 }

@@ -65,7 +65,12 @@ export function renderReplays({ onWatch, toast = () => {} }) {
       toast('That file is too big to be a replay.');
       return;
     }
-    const rec = await unpackReplay(new Uint8Array(await f.arrayBuffer()));
+    let rec = null;
+    try {
+      rec = await unpackReplay(new Uint8Array(await f.arrayBuffer()));
+    } catch {
+      rec = null;
+    }
     if (!rec) toast('That file is not a replay this game can read.');
     else onWatch(rec);
   });
@@ -84,10 +89,23 @@ export function renderReplays({ onWatch, toast = () => {} }) {
         else toast('That replay is gone.');
       },
     }, 'Save');
+    let armed = false;
+    let armTimer = 0;
     const del = h('button.mw-btn.mw-btn--small.mw-btn--ghost.is-danger', {
       type: 'button',
       title: 'Delete this replay',
       onclick: async () => {
+        if (!armed) {
+          armed = true;
+          del.textContent = 'Delete?';
+          clearTimeout(armTimer);
+          armTimer = setTimeout(() => {
+            armed = false;
+            del.textContent = 'Delete';
+          }, 3500);
+          return;
+        }
+        clearTimeout(armTimer);
         await deleteReplay(m.id);
         refresh();
       },

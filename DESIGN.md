@@ -31,8 +31,10 @@ the authoritative simulation.
   versions), each 200 answer is also kept in the `mythicwar-v1` cache, and with no network the kept copy answers
   (a page opened by any URL gets the kept start page). On install it fetches the files the deployed page needs
   to start, which `tools/build-site.mjs` lists in `precache.json` (the page, its links and scripts, every bundle
-  chunk, the icons); sounds and narration are kept as first played. So an installed game starts, and games
-  against the computer, the campaign and replays play, without a network; online matches still need one.
+  chunk, the vendored fonts from `fonts.css`, core terrain/sky textures, and the icons); sounds and narration are kept as first played.
+  `precache.json` is kept in the cache so stale-asset pruning survives worker restarts, a failed manifest fetch never wipes
+  cached bundles, old JS chunks stay cached while multiple tabs are open, and 5xx server responses fall back to the cached copy.
+  So an installed game starts, and games against the computer, the campaign and replays play, without a network; online matches still need one.
   Cross-origin requests (PeerJS) and range requests are not touched or kept. Bump `CACHE` to drop old copies.
   With no network (`navigator.onLine` false, `isOffline` in `src/ui/menu-model.js`) the title's Host and Join
   buttons read "Needs a connection: you are offline" (and change back on the `online` event), and Host or a Join
@@ -209,7 +211,7 @@ helpers the sim, HUD and renderer share: `mergeRule`, `researchHostOf`, `houseBl
 | `blink` | — | teleports the caster to the target point (nearest passable spot, within range) |
 | `dash` | amount, width | caster rushes to the target point (speed 20 tiles/s), damaging enemies along the path |
 | `shield` | amount, duration, radius, at, affects | absorbs damage before hp |
-| `invulnerable` | duration | caster takes no damage |
+| `invulnerable` | duration | caster takes no damage and ignores harmful status effects (stuns, slows, debuffs, DoTs) |
 | `reveal` | radius, duration, at | grants vision of the area to the caster's team |
 | `resource` | gold?, wood?, faith? | grants resources to the caster's owner |
 
@@ -533,7 +535,7 @@ Pop used = pop of living units + pop of everything queued in production.
   wait behind the units already in it. A building that is destroyed loses its queue: the population is
   freed but nothing is paid back, which is the risk of queueing deep at the front line.
   Units spawn at the footprint edge nearest the rally
-  point and then follow the rally (rally on a mine/tree → worker gathers). When a rallied
+  point and then follow the rally (rally on a mine/tree → worker gathers; rally on own Shrine/Temple → worker prays). When a rallied
   mine runs dry the rally moves to the nearest mine within 16 tiles (if any).
 - Creatures need tier ≥ their tier. Gods: unique per player (no duplicates alive or queued),
   max `MAX_GODS` (3) alive+queued, and the n-th god needs tier `GOD_SLOT_TIER[n-1]`
@@ -2333,8 +2335,8 @@ per-frame budget, so a revealed army appears over a few frames.
   panel's stone, so Play on Normal / Play Again / Watch Replay / Return to Menu stay in sight at 1280x720 after a win
   with awards and achievements.
   **After-game chronicle** (`src/game/chronicle.js`, `src/ui/hud-chronicle.js`): the victory / defeat / draw screen and
-  the "game ended" screen have four tabs, after the Age of Empires score screens. Summary: pantheon, score (its tooltip
-  splits it into economy, military and civilization, 5.11), kills, losses and gathered, then the awards: Warlord (most
+  the "game ended" screen have four tabs, after the Age of Empires score screens. Summary: pantheon, final score (`finalScore` adds
+  victory and speed bonuses for winners; its tooltip splits it into economy, military, civilization and bonus, 5.12), kills, losses and gathered, then the awards: Warlord (most
   kills), Conqueror (most buildings razed), Tactician (best worth destroyed less worth lost), Marshal (largest army),
   Treasurer (most gathered), Prophet (most faith), Architect (most buildings), each to the best player or players on a
   tie, only when above zero and not shared by everyone, none in a match of one; the local player's awards are lit.

@@ -86,18 +86,18 @@ function inFight(u, enemies, r = 8) {
 export function gatherNear(world, caster, r) {
   const tmp = tmpNear;
   tmp.length = 0;
-  world.hash.query(caster.x, caster.y, r + 1, tmp);
+  world.hash.query(caster.x, caster.y, r + world.maxRadius, tmp);
   const enemies = [];
   const allies = [];
   const D = new Map(); // unit -> distance to the caster (kept off the sim's unit objects)
-  const r2 = r * r;
   for (let i = 0; i < tmp.length; i++) {
     const u = tmp[i];
     if (u.dead || u.kind !== 'unit') continue;
     const dx = u.x - caster.x;
     const dy = u.y - caster.y;
     const d2 = dx * dx + dy * dy;
-    if (d2 > r2) continue;
+    const lim = r + u.radius;
+    if (d2 > lim * lim) continue;
     const d = Math.sqrt(d2);
     if (world.areEnemies(caster.owner, u.owner)) {
       // (Decade of Peace: the players it protects are neither targets nor allies.)
@@ -176,6 +176,14 @@ function scoreEffect(ctx, eff, cx, cy) {
       ctx.hits++;
       if (e.def.class === 'god' || e.def.class === 'titan') ctx.heroHit = true;
       if (e.owner >= 0) ctx.playerHits++;
+    }
+    if (type === 'field' && eff.hps > 0) {
+      for (const a of within(allies, cx, cy, r, tmpB)) {
+        const miss = a.maxHp - a.hp;
+        const amt = eff.hps * scale * Math.min(eff.duration || 0, 6);
+        v += (Math.min(amt, miss) / 100) * weight(a);
+        ctx.healed += Math.min(amt, miss);
+      }
     }
     return v;
   }
@@ -336,7 +344,10 @@ function scoreCast(ctx, prof, cand) {
       }
       // A self-centred effect with no radius affects the caster.
       if (!(eff.radius > 0) && !eff.affects) {
-        const v = scoreEffect({ ...ctx, target: caster }, { ...eff, affects: 'self' }, cx, cy);
+        const prevTarget = ctx.target;
+        ctx.target = caster;
+        const v = scoreEffect(ctx, { ...eff, affects: 'self' }, cx, cy);
+        ctx.target = prevTarget;
         score += v;
         continue;
       }

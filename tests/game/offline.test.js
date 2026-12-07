@@ -104,9 +104,57 @@ test('offline, the page opens by any URL from the kept start page; a 404 or a ra
 test('install fills the cache from precache.json, past a missing file; activate drops old caches', async () => {
   const w = worker({ 'precache.json': JSON.stringify(['index.html', 'gone.js', 'src/app/main-A.js']), './': '<html>', 'index.html': '<html>', 'src/app/main-A.js': 'v1' });
   await w.lifecycle('install');
-  assert.deepEqual([...w.store.keys()].map((k) => k.slice(`${ORIGIN}/game/`.length)).sort(), ['', 'index.html', 'src/app/main-A.js']);
+  assert.deepEqual([...w.store.keys()].map((k) => k.slice(`${ORIGIN}/game/`.length)).sort(), ['', 'index.html', 'precache.json', 'src/app/main-A.js']);
   await w.lifecycle('activate');
   assert.equal(w.net.deleted, 'mythicwar-v0');
+});
+
+test('404 precache.json never wipes cached immutable bundles, and 5xx falls back to cache', async () => {
+  const w = worker({ './': '<html>' });
+  w.store.set(`${ORIGIN}/game/src/app/main-KEEP1234.js`, res('keep'));
+  await w.lifecycle('install');
+  await w.lifecycle('activate');
+  assert.equal(w.store.has(`${ORIGIN}/game/src/app/main-KEEP1234.js`), true, 'cached bundle survives 404 precache.json');
+
+  // Seed a cached page and verify 503 response falls back to the cached copy.
+  w.store.set(`${ORIGIN}/game/index.html`, res('cached-page'));
+  const orig = w.net.online;
+  assert.equal(orig, true);
+  // Simulate 503 by running a worker whose fetch returns 503 for index.html.
+  const store = new Map([[`${ORIGIN}/game/index.html`, res('cached-503-fallback')]]);
+  const cache = {
+    put: async (r, v) => store.set(new URL(typeof r === 'string' ? r : r.url, `${ORIGIN}/game/`).href, v),
+    match: async (r) => store.get(new URL(typeof r === 'string' ? r : r.url, `${ORIGIN}/game/`).href),
+    keys: async () => [...store.keys()].map((url) => ({ url })),
+    delete: async (r) => store.delete(typeof r === 'string' ? r : r.url),
+  };
+  const listeners = {};
+  const ctx = {
+    self: {
+      location: new URL(`${ORIGIN}/game/sw.js`),
+      clients: { claim: async () => {}, matchAll: async () => [{}, {}] },
+      skipWaiting: async () => {},
+      addEventListener: (t, fn) => { listeners[t] = fn; },
+    },
+    URL,
+    caches: { open: async () => cache, keys: async () => ['mythicwar-v1'], delete: async () => {} },
+    fetch: async () => res('err', { status: 503 }),
+  };
+  vm.runInNewContext(SRC, ctx);
+  let ans = null;
+  listeners.fetch({ request: w.request('index.html'), respondWith: (p) => { ans = p; } });
+  const got = await ans;
+  assert.equal(got.body, 'cached-503-fallback', '503 falls back to cached response');
+
+  // Multi-tab activate keeps old JS chunks alive while 2 windows are open.
+  store.set(`${ORIGIN}/game/precache.json`, res(JSON.stringify(['index.html', 'src/app/main-NEW12345.js'])));
+  store.set(`${ORIGIN}/game/src/app/main-OLD99999.js`, res('old-js'));
+  store.set(`${ORIGIN}/game/style.css?v=oldhash`, res('old-css'));
+  let actP;
+  listeners.activate({ waitUntil: (p) => { actP = p; } });
+  await actP;
+  assert.equal(store.has(`${ORIGIN}/game/src/app/main-OLD99999.js`), true, 'old JS chunk preserved with multiple tabs');
+  assert.equal(store.has(`${ORIGIN}/game/style.css?v=oldhash`), false, 'stale CSS still pruned across restart');
 });
 
 test('other origins and non-GETs go past the worker', () => {

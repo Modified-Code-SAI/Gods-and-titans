@@ -14,6 +14,8 @@ import { landscapeInfo } from '../data/landscapes.js';
 import { styleInfo } from '../data/ai-styles.js';
 import { PANTHEON_EMBLEMS } from './menu-model.js';
 import { displayColor } from '../team-colors.js';
+import { sanitizeName } from '../net/protocol.js';
+import { safeColor } from './hud-dom.js';
 
 const LEVELS = { easy: 'Easy', normal: 'Normal', hard: 'Hard', brutal: 'Brutal' };
 const SIZES = { small: 'Small map', medium: 'Medium map' };
@@ -36,10 +38,10 @@ export function matchSides(setup, myIndex = -1) {
     const handicap = p.kind !== 'ai' && Number.isInteger(p.handicap) && p.handicap < 100 ? ` · Handicap ${p.handicap}%` : ''; // DESIGN 5.1
     const who = me ? `You${handicap}` : p.kind === 'ai' ? `Computer · ${LEVELS[p.difficulty] || 'Normal'}${style}` : `Player${handicap}`;
     sides.get(key).players.push({
-      name: String(p.name || `Player ${(p.index ?? 0) + 1}`),
+      name: sanitizeName(p.name, `Player ${(p.index ?? 0) + 1}`),
       pantheon: pan && pan.name ? pan.name : 'Unknown',
       emblem: PANTHEON_EMBLEMS[p.pantheon] || '✦',
-      color: typeof p.color === 'string' ? p.color : '#c8a050',
+      color: safeColor(p.color, '#c8a050'),
       who,
       me,
     });

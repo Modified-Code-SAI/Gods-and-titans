@@ -10,6 +10,7 @@ import { fromOtherBuild } from '../game/replay.js';
 import { PANTHEON_EMBLEMS } from './menu-model.js';
 import { TICK_RATE } from '../config.js';
 import { displayColor } from '../team-colors.js';
+import { sanitizeName } from '../net/protocol.js';
 
 export const JUMP_SECONDS = 30;
 const TURN_STEP = 15; // degrees a press of Q / E turns the view
@@ -30,6 +31,12 @@ function button(cls, label, title, onClick) {
 
 const speedLabel = (s) => (s === 0.5 ? '½×' : `${s}×`);
 
+function optionEl(text, value) {
+  const o = el('option', null, text);
+  o.value = String(value);
+  return o;
+}
+
 export class ReplayBar {
   /**
    * @param {object} o
@@ -43,6 +50,8 @@ export class ReplayBar {
     this.onSeekBack = onSeekBack;
     this.sig = '';
     this.offs = [];
+    this._bottomDirty = true;
+    this._onResize = () => { this._bottomDirty = true; };
     const s = this.session;
 
     this.playBtn = button('hud-rp-play', '▶', 'Play / pause (Space)', () => s.togglePause());
@@ -71,11 +80,12 @@ export class ReplayBar {
     this.vision = el('select', 'hud-rp-vision');
     this.vision.title = 'See the game as everyone, or through one player\'s eyes (V)';
     this.vision.setAttribute('aria-label', 'Vision');
-    this.vision.appendChild(new Option('👁 Everyone', '-1'));
-    s.record.players.forEach((p, i) => {
-      const o = new Option(`${PANTHEON_EMBLEMS[p.pantheon] || '✦'} ${p.name}`, String(i));
+    this.vision.appendChild(optionEl('👁 Everyone', '-1'));
+    this.playerOpts = s.record.players.map((p, i) => {
+      const o = optionEl(`${PANTHEON_EMBLEMS[p.pantheon] || '✦'} ${sanitizeName(p.name, `Player ${i + 1}`)}`, i);
       o.style.color = displayColor(safeColor(p.color));
       this.vision.appendChild(o);
+      return { o, color: p.color };
     });
     this.vision.addEventListener('change', () => this.setViewer(Number(this.vision.value)));
 
@@ -107,9 +117,23 @@ export class ReplayBar {
     });
     this.root.addEventListener('contextmenu', (e) => e.preventDefault());
     root.appendChild(this.root);
+    if (typeof window !== 'undefined' && typeof window.addEventListener === 'function') {
+      window.addEventListener('resize', this._onResize);
+      this.offs.push(() => window.removeEventListener('resize', this._onResize));
+    }
+    if (typeof ResizeObserver === 'function' && game.hud && game.hud.bottom && game.hud.bottom.nodeType === 1) {
+      const ro = new ResizeObserver(this._onResize);
+      try { ro.observe(game.hud.bottom); } catch { /* ignore */ }
+      this.offs.push(() => ro.disconnect());
+    }
     if (fromOtherBuild(s.record)) this.showNote('This replay was recorded on an earlier version of the game. It may play out differently from how the match went.', false);
     this.offs.push(s.onChange(() => this.render()));
     this.render();
+  }
+
+  /** Refresh player swatch colours when the colour-blind palette changes. */
+  invalidate() {
+    for (const p of this.playerOpts) p.o.style.color = displayColor(safeColor(p.color));
   }
 
   setViewer(i) {
@@ -193,9 +217,12 @@ export class ReplayBar {
 
   /** Per frame (cheap: only what changed is touched). */
   update() {
-    const g = this.game;
-    const h = g.hud && g.hud.bottom ? g.hud.bottom.offsetHeight : 0;
-    setStyle(this.root, 'bottom', `${h + 8}px`);
+    if (this._bottomDirty) {
+      this._bottomDirty = false;
+      const g = this.game;
+      const h = g.hud && g.hud.bottom ? g.hud.bottom.offsetHeight : 0;
+      setStyle(this.root, 'bottom', `${h + 8}px`);
+    }
     this.render();
   }
 

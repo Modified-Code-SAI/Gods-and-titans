@@ -198,7 +198,7 @@ export class InfoView {
     let sig;
     if (ents.length === 0) sig = vs.me ? 'realm' : 'empty';
     else if (ents.length === 1) sig = `1:${shapeOf(ents[0], vs)}`;
-    else sig = `n:${ents.map((e) => e.id).join(',')}:${active ? active.type : ''}:${typeMix(ents)}`;
+    else sig = `n:${ents.map((e) => (e.lv ? `${e.id}@${e.lv}` : e.id)).join(',')}:${active ? active.type : ''}:${typeMix(ents)}:${teamPalette()}`;
     if (sig !== this.sig) {
       this.sig = sig;
       this.root.textContent = '';

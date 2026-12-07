@@ -89,6 +89,7 @@ export class RealmPanel {
     this.o = o;
     this.sig = '';
     this.data = null;
+    this.lastSnap = -1;
     const crest = el('div', 'hr-crest', el('div', 'hr-ring', this.emblem = el('span', 'hr-emblem', '✦')));
     const who = el('div', 'hr-who', this.name = el('div', 'hr-name', ''), this.culture = el('div', 'hr-culture', ''), this.age = el('div', 'hr-age', ''));
     this.goal = el('button', 'hr-goal');
@@ -122,6 +123,9 @@ export class RealmPanel {
   }
 
   update(vs) {
+    const snap = vs && vs.snapshotCount;
+    if (snap !== undefined && snap === this.lastSnap) return;
+    this.lastSnap = snap;
     const d = realmSummary(vs);
     this.data = d;
     if (!d) {

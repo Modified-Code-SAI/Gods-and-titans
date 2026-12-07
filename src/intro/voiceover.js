@@ -88,6 +88,7 @@ export class RecordedSpeech {
     this.buffers = new Map(); // text → AudioBuffer, or null when it failed (insertion order = LRU)
     this.loads = new Map(); // text → promise of the buffer (or null)
     this.playing = new Set(); // sources started or scheduled
+    this.pending = new Set(); // cleanup callbacks for pending timers / onReady watchers
     this.endsAt = 0; // context time the last scheduled line ends
     this.epoch = 0; // bumped by cancel(): a line still waiting for its clip or the context is dropped
     if (lazy) {
@@ -110,14 +111,13 @@ export class RecordedSpeech {
     const file = this.clips[text];
     if (!file) return null;
     const sh = this.audio && this.audio.shared;
-    const load = sh
-      ? this.fetchClip(file)
-        .then((data) => decode(sh.ctx, data))
-        .catch((err) => {
-          console.warn('[voiceover] clip unavailable, the browser voice will say it', file, err);
-          return null;
-        })
-      : Promise.resolve(null);
+    if (!sh) return Promise.resolve(null);
+    const load = this.fetchClip(file)
+      .then((data) => decode(sh.ctx, data))
+      .catch((err) => {
+        console.warn('[voiceover] clip unavailable, the browser voice will say it', file, err);
+        return null;
+      });
     const tracked = load.then((b) => {
       this._putBuffer(text, b);
       return b;
@@ -153,14 +153,25 @@ export class RecordedSpeech {
     if (!load) return this.handOff(u);
     // Not here yet (the film can begin before a slow connection brings them): wait a little, then let the browser say it.
     let done = false;
+    let tid = null;
+    const cleanup = () => {
+      if (tid !== null) {
+        clearTimeout(tid);
+        tid = null;
+      }
+      this.pending.delete(cleanup);
+    };
     const go = (late) => {
-      if (done || epoch !== this.epoch) return;
+      if (done) return;
       done = true;
+      cleanup();
+      if (epoch !== this.epoch) return;
       if (late) this.handOff(u);
       else this.play(u, epoch);
     };
+    this.pending.add(cleanup);
     load.then(() => go(false));
-    this.later(() => go(true), WAIT * 1000);
+    tid = this.later(() => go(true), WAIT * 1000);
   }
 
   /** Play a line's clip, once the context runs; a context that stays suspended is a refusal, as the browser's voice would report it. */
@@ -171,16 +182,27 @@ export class RecordedSpeech {
     if (audio.ready) return this.start(u, buffer);
     let done = false;
     let unwatch = () => {};
+    let tid = null;
+    const cleanup = () => {
+      if (tid !== null) {
+        clearTimeout(tid);
+        tid = null;
+      }
+      unwatch();
+      unwatch = () => {};
+      this.pending.delete(cleanup);
+    };
     const go = (allowed) => {
       if (done) return;
       done = true;
-      unwatch();
+      cleanup();
       if (epoch !== this.epoch) return;
       if (allowed) this.start(u, buffer);
       else fire(u.onerror, { error: 'not-allowed' });
     };
+    this.pending.add(cleanup);
     if (audio.onReady) unwatch = audio.onReady(() => go(true)) || unwatch;
-    this.later(() => go(audio.ready), ALLOW * 1000);
+    tid = this.later(() => go(audio.ready), ALLOW * 1000);
   }
 
   start(u, buffer) {
@@ -240,6 +262,8 @@ export class RecordedSpeech {
 
   cancel() {
     this.epoch++;
+    for (const fn of [...this.pending]) fn();
+    this.pending.clear();
     for (const src of this.playing) {
       try {
         src.stop();

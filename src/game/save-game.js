@@ -37,7 +37,20 @@ const PATHFINDER_SCRATCH = ['g', 'parent', 'openGen', 'closedGen', 'goalGen', 'h
 const CLASSES = {
   // onCommand is the replay recorder's hook (src/game/replay.js), a function: the loaded game has none.
   // _bgrid is a lookup grid of the buildings (sim/building-grid.js), rebuilt on demand.
-  World: { cls: World, skip: ['onCommand', '_bgrid', '_defeatCounts'], revive(w) { w.onCommand = null; w._bgrid = null; w._defeatCounts = null; } },
+  World: {
+    cls: World,
+    skip: ['onCommand', '_bgrid', '_defeatCounts', '_dropOffs', '_tmpQuery', '_tmpTarget', '_tmpSteer', '_tmpSurround'],
+    revive(w) {
+      w.onCommand = null;
+      w._bgrid = null;
+      w._defeatCounts = null;
+      w._dropOffs = null;
+      w._tmpQuery = [];
+      w._tmpTarget = [];
+      w._tmpSteer = [];
+      w._tmpSurround = [];
+    },
+  },
   MapState,
   PathService,
   Pathfinder: {

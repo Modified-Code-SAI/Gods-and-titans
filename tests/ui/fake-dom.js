@@ -17,7 +17,7 @@ export class FakeElement {
   constructor(tag) {
     this.nodeType = 1;
     this.tagName = String(tag).toUpperCase();
-    this.className = '';
+    this._classes = new Set();
     this.childNodes = [];
     this.parentNode = null;
     this.hidden = false;
@@ -26,8 +26,34 @@ export class FakeElement {
     this.dataset = {};
     const props = new Map();
     this.style = { setProperty: (k, v) => props.set(k, String(v)), getPropertyValue: (k) => props.get(k) || '' };
-    const classes = new Set();
-    this.classList = { add: (c) => classes.add(c), remove: (c) => classes.delete(c), contains: (c) => classes.has(c), toggle: (c, on) => (on ? classes.add(c) : classes.delete(c)) };
+    const classes = this._classes;
+    this.classList = {
+      add: (...cs) => { for (const c of cs) if (c) classes.add(String(c)); },
+      remove: (...cs) => { for (const c of cs) classes.delete(String(c)); },
+      contains: (c) => classes.has(String(c)),
+      toggle: (c, force) => {
+        const key = String(c);
+        const on = force === undefined ? !classes.has(key) : !!force;
+        if (on) classes.add(key);
+        else classes.delete(key);
+        return on;
+      },
+    };
+  }
+  get className() {
+    return [...this._classes].join(' ');
+  }
+  set className(v) {
+    this._classes.clear();
+    for (const c of String(v || '').split(/\s+/)) if (c) this._classes.add(c);
+  }
+  contains(node) {
+    let cur = node;
+    while (cur) {
+      if (cur === this) return true;
+      cur = cur.parentNode;
+    }
+    return false;
   }
   /** Canvases: a 2D context that keeps the last image put into it. */
   getContext() {

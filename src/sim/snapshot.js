@@ -8,8 +8,8 @@ import { survivalView } from './survival.js';
 import { campaignView } from './campaign.js';
 import { siteViews } from './sacred.js';
 import { BUILDINGS } from '../data/buildings.js';
+import { round2 as r2 } from './common.js';
 
-const r2 = (v) => Math.round(v * 100) / 100;
 const r1 = (v) => Math.round(v * 10) / 10;
 
 function pendingBuild(u) {
@@ -150,7 +150,7 @@ function buildingView(b) {
     st: b.constructed ? b.state : 'build', tg: b.target || 0,
     tx: b.tx, ty: b.ty,
     bp: b.constructed ? 1 : Math.min(0.99, r2(b.buildProgress)),
-    q: b.queue.map((q, i) => ({ u: q.u, p: i === 0 ? Math.min(0.99, r2(q.elapsed / q.time)) : 0 })),
+    q: b.queue.length ? b.queue.map((q, i) => ({ u: q.u, p: i === 0 ? Math.min(0.99, r2(q.elapsed / q.time)) : 0 })) : [],
     rp: b.rally ? [r2(b.rally.x), r2(b.rally.y)] : null,
   };
   if (b.repeat) v.rt = b.repeat;
@@ -192,7 +192,7 @@ export function buildSnapshot(world) {
     for (const k in p.fallen) fallen[k] = p.fallen[k].level;
     const out = {
       i, name: p.name, team: p.team, pantheon: p.pantheon, color: p.color, kind: p.kind,
-      gold: Math.floor(p.gold), wood: Math.floor(p.wood), faith: Math.floor(p.faith + 1e-6), faithRate: r2(p.faithRate),
+      gold: Math.floor(p.gold + 1e-6), wood: Math.floor(p.wood + 1e-6), faith: Math.floor(p.faith + 1e-6), faithRate: r2(p.faithRate),
       pop: p.popUsed, popCap: p.popCap, tier: p.tier, defeated: p.defeated,
       gods: gods[i], fallen, titan: titan[i],
       up: p.upList.slice(), ar: p.autoRepair,

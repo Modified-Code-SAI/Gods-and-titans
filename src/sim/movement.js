@@ -250,11 +250,6 @@ export function stopMove(u) {
   u.mv = null;
 }
 
-/** Movement goal reached (or abandoned). */
-export function moveDone(u) {
-  return !u.mv || u.mv.arrived;
-}
-
 function repath(world, u) {
   const mv = u.mv;
   if (u.air || mv.pending) return;
@@ -275,7 +270,7 @@ function arrive(u, mv) {
   if (mv.group) u.arrivedGroup = mv.group;
 }
 
-function stepForced(world, u) {
+function stepForced(world, u, onDash) {
   const f = u.forced;
   const map = world.map;
   const nx = clamp(u.x + f.vx * DT, u.radius, map.width - u.radius);
@@ -287,12 +282,15 @@ function stepForced(world, u) {
   u.x = nx;
   u.y = ny;
   u.moving = true;
-  if (f.onStep) f.onStep(world, u);
+  if (f.dash && onDash) onDash(world, u, f.dash);
+  else if (f.onStep) f.onStep(world, u);
   f.rem -= DT;
   if (f.rem <= 1e-9) {
     const done = f.onEnd;
+    const dash = f.dash;
     u.forced = null;
-    if (done) done(world, u);
+    if (dash && onDash) onDash(world, u, dash);
+    else if (done) done(world, u);
   }
 }
 
@@ -330,10 +328,10 @@ function allyTouching(world, u) {
   return false;
 }
 
-function stepUnit(world, u) {
+function stepUnit(world, u, onDash) {
   u.moving = false;
   if (u.forced) {
-    stepForced(world, u);
+    stepForced(world, u, onDash);
     return;
   }
   const mv = u.mv;
@@ -711,11 +709,11 @@ export function pushOutTerrain(map, u) {
 }
 
 /** Advance every unit's movement for one tick, then resolve collisions. */
-export function updateMovement(world) {
+export function updateMovement(world, onDash) {
   const units = world.unitList;
   for (let i = 0; i < units.length; i++) {
     const u = units[i];
-    if (!u.dead) stepUnit(world, u);
+    if (!u.dead) stepUnit(world, u, onDash);
   }
   world.hash.rebuild(units);
   resolveCollisions(world);

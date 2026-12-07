@@ -2,7 +2,7 @@
 // I) pinged or marked, the arrows on the edge of the play area for the ones out of view (click to
 // go there), and the marker buttons beside the minimap. The marks themselves live in a TeamMarks
 // store (src/game/team-marks.js); the minimap draws its own copy.
-import { MARKS, MARK_KINDS } from '../data/marks.js';
+import { MARKS, MARK_KINDS, MARK_PRIORITY } from '../data/marks.js';
 import { sanitizeName } from '../net/protocol.js';
 import { el, setClass, setStyle, safeColor } from './hud-dom.js';
 import { displayColor } from '../team-colors.js';
@@ -14,7 +14,6 @@ const ARROW_EM = 1.9; // distance from that chip's middle to its arrowhead
 const PIN_EM = 5.6; // height of a standing pin (name, chip, stem and bob) above its spot, plus the top bar's crest
 const INSET_REFRESH_MS = 500; // how often the heights of the top bar and bottom console are read again
 const FADE_MS = 800; // a mark fades out over its last moments
-const MARK_PRIORITY = { guide: 6, help: 5, attack: 4, defend: 3, gather: 2, ping: 1 };
 
 /**
  * Group projected marks that would overlap on screen (separately for standing pins and edge arrows).
@@ -92,23 +91,35 @@ export class MarksLayer {
     this.insets = { top: 0, bottom: 0 };
     this.insetsAt = -Infinity;
     this.em = 11; // px per em of the HUD, which follows the size of the window
+    this.areaW = 1280;
+    this.areaH = 720;
+    this._areaDirty = true;
+    this._onResize = () => { this._areaDirty = true; };
+    if (typeof window !== 'undefined' && typeof window.addEventListener === 'function') {
+      window.addEventListener('resize', this._onResize);
+    }
+    this._ro = typeof ResizeObserver === 'function' ? new ResizeObserver(this._onResize) : null;
+    if (this._ro && this.root && this.root.nodeType === 1) {
+      try { this._ro.observe(this.root); } catch { /* ignore */ }
+    }
   }
 
   /** The area where a pin can be seen: the screen without the panels along its top and bottom (px), and the pad edge arrows keep from its border. */
   playArea(now) {
-    if (now - this.insetsAt >= INSET_REFRESH_MS) {
+    if (this._areaDirty || now - this.insetsAt >= INSET_REFRESH_MS) {
+      this._areaDirty = false;
       this.insetsAt = now;
       this.insets = this.getInsets();
       const fs = typeof getComputedStyle === 'function' ? parseFloat(getComputedStyle(this.root).fontSize) : NaN;
       if (fs > 0) this.em = fs;
+      this.areaW = this.root.clientWidth || (typeof window !== 'undefined' ? window.innerWidth : 1280);
+      this.areaH = this.root.clientHeight || (typeof window !== 'undefined' ? window.innerHeight : 720);
     }
-    const W = this.root.clientWidth || (typeof window !== 'undefined' ? window.innerWidth : 1280);
-    const H = this.root.clientHeight || (typeof window !== 'undefined' ? window.innerHeight : 720);
     return {
       left: 0,
-      right: W,
+      right: this.areaW,
       top: this.insets.top,
-      bottom: Math.max(this.insets.top + 1, H - this.insets.bottom),
+      bottom: Math.max(this.insets.top + 1, this.areaH - this.insets.bottom),
       pad: EDGE_PAD_EM * this.em,
     };
   }
@@ -176,22 +187,24 @@ export class MarksLayer {
       setClass(lead.root, 'is-grouped', false);
       lead.group = c.members.map((e) => e.m);
       if (c.members.length > 1) {
-        if (lead.count) lead.count.textContent = `×${c.members.length}`;
+        const badge = `×${c.members.length}`;
+        if (lead.count && lead.count.textContent !== badge) lead.count.textContent = badge;
         const summary = c.members
           .map((e) => `${e.item.name || 'Teammate'}: ${(MARKS[e.m.kind] && MARKS[e.m.kind].text) || e.m.kind}`)
           .join(' · ');
-        lead.root.title = `${c.members.length} marks here (${summary}) Click to cycle.`;
+        const title = `${c.members.length} marks here (${summary}) Click to cycle.`;
+        if (lead.root.title !== title) lead.root.title = title;
         const maxFade = Math.max(...c.members.map((e) => e.fade));
         setStyle(lead.root, 'opacity', maxFade < 1 ? String(Math.round(maxFade * 20) / 20) : '');
       } else {
-        if (lead.count) lead.count.textContent = '';
-        if (lead.baseTitle) lead.root.title = lead.baseTitle;
+        if (lead.count && lead.count.textContent !== '') lead.count.textContent = '';
+        if (lead.baseTitle && lead.root.title !== lead.baseTitle) lead.root.title = lead.baseTitle;
         lead.cycle = 0;
       }
       for (let i = 1; i < c.members.length; i++) {
         const sub = c.members[i].item;
         setClass(sub.root, 'is-grouped', true);
-        if (sub.count) sub.count.textContent = '';
+        if (sub.count && sub.count.textContent !== '') sub.count.textContent = '';
         sub.group = [c.members[i].m];
         sub.cycle = 0;
       }
@@ -235,6 +248,10 @@ export class MarksLayer {
   }
 
   dispose() {
+    if (this._ro) this._ro.disconnect();
+    if (typeof window !== 'undefined' && typeof window.removeEventListener === 'function') {
+      window.removeEventListener('resize', this._onResize);
+    }
     this.layer.remove();
     this.items.clear();
   }

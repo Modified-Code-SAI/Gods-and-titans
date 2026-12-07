@@ -7,18 +7,12 @@
 import { generateMap } from '../sim/mapgen.js';
 import { MAP_SIZES, MAX_PLAYERS, TERRAIN, PLAYER_COLORS } from '../config.js';
 import { landscapeInfo } from '../data/landscapes.js';
+import { displayColor } from '../team-colors.js';
+import { TERRAIN_RGB } from './minimap.js';
 
 const SAMPLE_SEED = 'lobby-preview';
 const SCALE = 2; // canvas pixels per tile
-
-const BASE = {
-  [TERRAIN.GRASS]: [86, 132, 62],
-  [TERRAIN.DIRT]: [138, 110, 70],
-  [TERRAIN.WATER]: [38, 86, 138],
-  [TERRAIN.FOREST]: [30, 72, 38],
-  [TERRAIN.ROCK]: [118, 112, 104],
-  [TERRAIN.SAND]: [196, 176, 120],
-};
+const CACHE_LIMIT = 24;
 
 const isSeat = (k) => k === 'host' || k === 'human' || k === 'ai';
 
@@ -31,7 +25,7 @@ export function previewSpec(state) {
   const mapSize = state && MAP_SIZES[state.mapSize] ? state.mapSize : 'small';
   const seats = ((state && state.slots) || []).filter((s) => s && isSeat(s.kind));
   const together = state && state.survival === true;
-  const colors = seats.map((s) => PLAYER_COLORS[s.color] || PLAYER_COLORS[0]);
+  const colors = seats.map((s) => displayColor(PLAYER_COLORS[s.color] || PLAYER_COLORS[0]));
   const teams = seats.map((s, i) => (together ? 1 : s.team ?? i + 1));
   const count = Math.max(1, Math.min(MAX_PLAYERS, seats.length || 2));
   return { landscape, mapSize, colors: colors.slice(0, count), teams: teams.slice(0, count), key: `${landscape}|${mapSize}|${teams.slice(0, count).join(',') || count}` };
@@ -65,7 +59,7 @@ export function paintPreview(map, colors = []) {
   for (let ty = 0; ty < n; ty++) {
     for (let tx = 0; tx < n; tx++) {
       const t = T[ty * n + tx];
-      const base = BASE[t] || BASE[TERRAIN.GRASS];
+      const base = TERRAIN_RGB[t] || TERRAIN_RGB[TERRAIN.GRASS];
       let shade = 1;
       if (Hs && Hs.length === V * V) {
         const h0 = Hs[ty * V + tx];
@@ -87,7 +81,7 @@ export function paintPreview(map, colors = []) {
   };
   for (const s of map.sacred || []) disc((s.x + 0.5) * SCALE, (s.y + 0.5) * SCALE, 2.6, [230, 236, 255], [70, 60, 120]);
   for (const m of map.mines || []) disc((m.tx + 1.5) * SCALE, (m.ty + 1.5) * SCALE, 2.2, [255, 214, 90], [70, 50, 10]);
-  (map.starts || []).forEach((s, i) => disc((s.x + 2) * SCALE, (s.y + 2) * SCALE, 5.5, rgb(colors[i] || PLAYER_COLORS[i % PLAYER_COLORS.length]), [250, 240, 210]));
+  (map.starts || []).forEach((s, i) => disc((s.x + 2) * SCALE, (s.y + 2) * SCALE, 5.5, rgb(displayColor(colors[i] || PLAYER_COLORS[i % PLAYER_COLORS.length])), [250, 240, 210]));
   return { width: W, height: W, data };
 }
 
@@ -96,6 +90,7 @@ const cache = new Map();
 /** The sample map for a spec (made once per landscape, size and seating). */
 export function sampleMap(spec) {
   if (!cache.has(spec.key)) {
+    if (cache.size >= CACHE_LIMIT) cache.delete(cache.keys().next().value);
     cache.set(spec.key, generateMap({ seed: SAMPLE_SEED, mapSize: spec.mapSize, playerCount: spec.teams.length || 2, teams: spec.teams.length ? spec.teams : null, landscape: spec.landscape }));
   }
   return cache.get(spec.key);
@@ -131,6 +126,9 @@ export class MapPreview {
     const random = spec.landscape === 'random';
     this.el.classList.toggle('is-random', random);
     if (random) {
+      clearTimeout(this.timer);
+      this.timer = 0;
+      this.el.classList.remove('is-busy');
       this.caption.textContent = 'A landscape drawn at random when the battle begins.';
       return;
     }

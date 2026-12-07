@@ -180,7 +180,7 @@ export class Selection {
     }
     const next = swap(this.ids);
     if (!next) return false;
-    this.set(next);
+    this.set(next, { activeType: this.activeType, army: this.army });
     return true;
   }
 
@@ -251,6 +251,7 @@ export class Selection {
     }
     if (keep) {
       this.ids = keep;
+      if (!keep.length) this.army = false;
       const groups = this.subgroups();
       if (!groups.some((g) => g.type === this.activeType)) this.activeType = groups[0] ? groups[0].type : null;
       this.changed();

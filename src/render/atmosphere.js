@@ -228,24 +228,6 @@ function pack(look) {
 
 const KEYS = LOOKS.map((look) => ({ name: look.name, hour: look.hour, v: pack(look) }));
 
-/**
- * Re-tune a keyframe at run time, by name ('golden', 'day', 'afternoon', 'dusk', 'blue',
- * 'night', 'predawn', 'dawn'; the repeats of a look follow it). For tools that try looks
- * live; the game never calls it.
- * @param {string} name
- * @param {Record<string, any>} patch fields as written in the table: { key: '#ffbe78', keyI: 3.5, shadowTint: [1, 1, 1] }
- * @returns {boolean} whether a keyframe of that name exists
- */
-export function tuneLook(name, patch) {
-  let found = false;
-  LOOKS.forEach((look, i) => {
-    if (look.name !== name) return;
-    found = true;
-    Object.assign(look, patch);
-    KEYS[i].v = pack(look);
-  });
-  return found;
-}
 
 // ---------------------------------------------------------------------------
 // state
@@ -436,9 +418,6 @@ export function resolveHour(s, hour) {
   s.night = Math.min(1, Math.max(0, v[OFFSETS.night]));
   return s;
 }
-
-/** The looks' keyframe hours (for tests and tools). */
-export const KEYFRAME_HOURS = KEYS.map((k) => k.hour);
 
 export class Atmosphere {
   /**

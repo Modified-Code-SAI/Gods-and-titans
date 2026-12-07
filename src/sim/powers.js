@@ -122,7 +122,7 @@ export function castPower(world, player, powerId, x, y) {
   let cy = y;
   if (pw.target === 'none' || !Number.isFinite(cx) || !Number.isFinite(cy)) {
     // A blessing on the whole people shines over their first Town Center.
-    const tc = world.buildingList.find((b) => !b.dead && b.owner === player && b.type === 'town_center') || world.buildingList.find((b) => !b.dead && b.owner === player);
+    const tc = world.buildingList.find((b) => !b.dead && b.owner === player && b.type === 'town_center') || world.buildingList.find((b) => !b.dead && b.owner === player && !b.def.wall);
     cx = tc ? tc.x : world.map.width / 2;
     cy = tc ? tc.y : world.map.height / 2;
   }

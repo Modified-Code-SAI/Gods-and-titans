@@ -112,6 +112,17 @@ function walkwayClear(map, tx, ty, s) {
  * opts: { minR, maxR, ideal (preferred distance), avoidReserved, dir: {x, y} preferred direction, walkway }
  * @returns {{tx:number, ty:number}|null}
  */
+function overlapsPending(ai, tx, ty, size) {
+  const pend = ai.s && ai.s.pending;
+  if (!pend || !pend.length) return false;
+  for (let i = 0; i < pend.length; i++) {
+    const p = pend[i];
+    const ps = BUILDINGS[p.b] ? BUILDINGS[p.b].size : 2;
+    if (tx < p.tx + ps && tx + size > p.tx && ty < p.ty + ps && ty + size > p.ty) return true;
+  }
+  return false;
+}
+
 export function findSpot(world, ai, typeId, x, y, opts = {}) {
   const size = BUILDINGS[typeId] ? BUILDINGS[typeId].size : 2;
   const map = world.map;
@@ -127,7 +138,7 @@ export function findSpot(world, ai, typeId, x, y, opts = {}) {
   let best = null;
   let bestScore = Infinity;
   for (let r = 0; r <= maxR + 1; r++) {
-    if (best && r > Math.sqrt(bestScore) + 4) break;
+    if (best && r > ideal + Math.sqrt(bestScore) + 2) break;
     for (let ty = cy - r; ty <= cy + r; ty++) {
       const edge = ty === cy - r || ty === cy + r;
       for (let tx = cx - r; tx <= cx + r; tx += edge ? 1 : Math.max(1, 2 * r)) {
@@ -143,6 +154,7 @@ export function findSpot(world, ai, typeId, x, y, opts = {}) {
           score += (1 - dot) * (opts.dirWeight ?? 6);
         }
         if (score >= bestScore) continue;
+        if (overlapsPending(ai, tx, ty, size)) continue;
         if (mask) {
           let hit = false;
           for (let yy = ty; yy < ty + size && !hit; yy++) {
@@ -180,7 +192,8 @@ export function findSpot(world, ai, typeId, x, y, opts = {}) {
 export function houseBlockSpot(world, ai, x, y, maxR = 16) {
   const hs = BUILDINGS.house ? BUILDINGS.house.size : 2;
   const map = world.map;
-  const mine = world.buildingList.filter((b) => !b.dead && b.owner === ai.me && b.type === 'house');
+  const src = ai.s && ai.s.buildings ? ai.s.buildings : world.buildingList;
+  const mine = src.filter((b) => !b.dead && b.owner === ai.me && b.type === 'house');
   if (!mine.length) return null;
   const at = new Set(mine.map((b) => `${b.tx},${b.ty}`));
   const mask = reservedMask(world, ai);
@@ -205,12 +218,13 @@ export function houseBlockSpot(world, ai, x, y, maxR = 16) {
       if (score >= bestScore) continue;
       if (walkwayClear(map, bx, by, 2 * hs) < 0) continue;
       const spot = free.find(([cx, cy]) => {
+        if (overlapsPending(ai, cx, cy, hs)) return false;
         for (let yy = cy; yy < cy + hs; yy++) for (let xx = cx; xx < cx + hs; xx++) if (mask[yy * w + xx]) return false;
         return world.canPlaceBuilding(ai.me, 'house', cx, cy);
       });
       if (!spot) continue;
-      // Every cell still free must be placeable too, or the square can never close.
-      if (!free.every(([cx, cy]) => world.canPlaceBuilding(ai.me, 'house', cx, cy))) continue;
+      // Every other cell still free must be placeable too, or the square can never close.
+      if (!free.every(([cx, cy]) => (cx === spot[0] && cy === spot[1]) || world.canPlaceBuilding(ai.me, 'house', cx, cy))) continue;
       best = { tx: spot[0], ty: spot[1] };
       bestScore = score;
     }

@@ -152,6 +152,11 @@ export class CareerTracker {
     return typeof this.vs.isAlly === 'function' ? this.vs.isAlly(owner) : false;
   }
 
+  /** Reset scan timer when game time rolls back (host migration). */
+  resetTime(t = 0) {
+    if (this.lastScan > t) this.lastScan = -Infinity;
+  }
+
   /** After each snapshot: the player record every time, own entities once a game second. */
   observe() {
     const vs = this.vs;
@@ -160,7 +165,9 @@ export class CareerTracker {
     const m = this.m;
     if (!m.pantheon || m.enemies.some((e) => !e || !Number.isInteger(e.index))) this.readSides(); // (a tally kept before enemies had an index)
     this.watchEnemies();
-    m.time = Math.max(m.time, vs.time || 0);
+    const t = vs.time || 0;
+    if (t < this.lastScan) this.lastScan = -Infinity;
+    m.time = Math.max(m.time, t);
     const st = me.stats || {};
     m.kills = st.kills | 0;
     m.losses = st.losses | 0;
@@ -169,8 +176,8 @@ export class CareerTracker {
     const gods = Array.isArray(me.gods) ? me.gods.length : 0;
     if (gods > m.maxGodsAtOnce) m.maxGodsAtOnce = gods;
     if (me.titan) m.titanSummoned = true;
-    if (m.time - this.lastScan >= SCAN_SECONDS && vs.entities) {
-      this.lastScan = m.time;
+    if (t - this.lastScan >= SCAN_SECONDS && vs.entities) {
+      this.lastScan = t;
       for (const e of vs.entities.values()) {
         if (e.o !== this.me) continue;
         if (e.k === 'u') {

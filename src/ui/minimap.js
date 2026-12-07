@@ -7,7 +7,7 @@
 import { drawIcon } from './icons.js';
 import { TERRAIN, NEUTRAL_COLOR } from '../config.js';
 import { BUILDINGS, UNITS } from '../data/index.js';
-import { MARKS } from '../data/marks.js';
+import { MARKS, MARK_PRIORITY } from '../data/marks.js';
 import { safeColor } from './hud-dom.js';
 import { displayColor, teamPalette } from '../team-colors.js';
 
@@ -15,7 +15,7 @@ const DRAW_INTERVAL_MS = 100; // entities + fog layer (10 Hz); the camera quad r
 const TERRAIN_REPAINT_MS = 700;
 const PING_MS = 3200;
 
-const BASE = {
+export const TERRAIN_RGB = {
   [TERRAIN.GRASS]: [86, 132, 62],
   [TERRAIN.DIRT]: [138, 110, 70],
   [TERRAIN.WATER]: [38, 86, 138],
@@ -23,6 +23,7 @@ const BASE = {
   [TERRAIN.ROCK]: [118, 112, 104],
   [TERRAIN.SAND]: [196, 176, 120],
 };
+const BASE = TERRAIN_RGB;
 
 function hash2(x, y) {
   let h = (x * 374761393 + y * 668265263) | 0;
@@ -68,8 +69,11 @@ export class Minimap {
     this.lastDraw = -Infinity;
     this.lastTerrain = -Infinity;
     this.terrainVersion = -1;
+    this.fogSnap = -1;
+    this.fogReveal = null;
     this.pxPerTile = 0;
     this.dragging = 0; // mouse button held on the minimap + 1
+    this.touchId = null; // identifier of the active touch dragging the minimap
     this.colorCache = new Map();
     this.viewQuad = [{ x: 0, y: 0 }, { x: 0, y: 0 }, { x: 0, y: 0 }, { x: 0, y: 0 }]; // refilled by camera.getViewQuad every draw
 
@@ -110,29 +114,37 @@ export class Minimap {
     });
     // Touch (DESIGN 9 "Touch"): a finger on the minimap is the left button, so a tap jumps the camera there and a
     // drag sweeps it along; the page never scrolls under it.
-    const touchAt = (e) => {
-      const t = e.changedTouches && e.changedTouches[0];
-      return t ? { clientX: t.clientX, clientY: t.clientY, shiftKey: false, ctrlKey: false, metaKey: false, altKey: false } : null;
+    const findTouch = (list, id) => {
+      if (!list) return null;
+      if (id === null || id === undefined) return list[0] || null;
+      for (let i = 0; i < list.length; i++) if (list[i].identifier === id) return list[i];
+      return null;
     };
+    const touchPoint = (t) => (t ? { clientX: t.clientX, clientY: t.clientY, shiftKey: false, ctrlKey: false, metaKey: false, altKey: false } : null);
     const touchOpts = { passive: false };
     on(canvas, 'touchstart', (e) => {
       if (e.cancelable) e.preventDefault();
-      const p = touchAt(e);
-      if (!p || (e.touches && e.touches.length > 1)) return;
+      if (this.touchId !== null || (e.touches && e.touches.length > 1)) return;
+      const t = findTouch(e.changedTouches, null);
+      if (!t) return;
+      this.touchId = t.identifier ?? 0;
       this.dragging = 1;
-      this.emit(p, 'down', 0);
+      this.emit(touchPoint(t), 'down', 0);
     }, touchOpts);
     on(canvas, 'touchmove', (e) => {
       if (e.cancelable) e.preventDefault();
-      const p = touchAt(e);
-      if (p && this.dragging === 1) this.emit(p, 'drag', 0);
+      if (this.dragging !== 1 || this.touchId === null) return;
+      const t = findTouch(e.changedTouches, this.touchId);
+      if (t) this.emit(touchPoint(t), 'drag', 0);
     }, touchOpts);
     const touchEnd = (e) => {
       if (e.cancelable) e.preventDefault();
-      if (this.dragging !== 1) return;
+      if (this.dragging !== 1 || this.touchId === null) return;
+      const t = findTouch(e.changedTouches, this.touchId);
+      if (!t) return;
       this.dragging = 0;
-      const p = touchAt(e);
-      if (p) this.emit(p, 'up', 0);
+      this.touchId = null;
+      this.emit(touchPoint(t), 'up', 0);
     };
     on(canvas, 'touchend', touchEnd, touchOpts);
     on(canvas, 'touchcancel', touchEnd, touchOpts);
@@ -201,9 +213,13 @@ export class Minimap {
   /** Fog image: unexplored dark, explored-but-unseen dimmed, visible clear. */
   paintFog() {
     const vs = this.vs;
+    const snap = vs.snapshotCount;
+    const all = !!vs.revealAll;
+    if (snap !== undefined && snap === this.fogSnap && all === this.fogReveal) return;
+    this.fogSnap = snap;
+    this.fogReveal = all;
     const d = this.fogData.data;
     const n = this.W * this.H;
-    const all = vs.revealAll;
     for (let i = 0; i < n; i++) {
       const a = all || vs.visible[i] ? 0 : vs.explored[i] ? 120 : 228;
       d[i * 4 + 3] = a;
@@ -460,12 +476,13 @@ export class Minimap {
    * over its last moments.
    */
   drawMarks(ctx, marks, w, h, now) {
+    const ordered = marks.length > 1 ? [...marks].sort((a, b) => (MARK_PRIORITY[a.kind] || 0) - (MARK_PRIORITY[b.kind] || 0)) : marks;
     const k = w / this.W;
     const unit = w / 200;
     const r = Math.max(6, w * 0.036);
     ctx.save();
     ctx.lineWidth = Math.max(1.5, w / 120);
-    for (const m of marks) {
+    for (const m of ordered) {
       const fade = Math.min(1, Math.max(0, (m.t1 - now) / 800));
       const t = Math.max(0, (now - m.t0) / 1000);
       ctx.strokeStyle = this.colorOf(m.from);
@@ -480,7 +497,7 @@ export class Minimap {
     ctx.font = `${Math.round(r * 1.25)}px "Segoe UI Emoji", "Apple Color Emoji", "Noto Color Emoji", sans-serif`;
     ctx.textAlign = 'center';
     ctx.textBaseline = 'middle';
-    for (const m of marks) {
+    for (const m of ordered) {
       const def = MARKS[m.kind];
       if (!def) continue;
       const x = Math.min(w - r - 1, Math.max(r + 1, m.x * k));

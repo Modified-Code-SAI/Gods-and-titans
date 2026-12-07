@@ -227,6 +227,14 @@ export class RubbleLayer {
     if (this.piles.length !== n) this.dirty = true;
   }
 
+  setQuality(q) {
+    this.maxPiles = RUBBLE_PILES[q] ?? RUBBLE_PILES.medium;
+    if (this.piles.length > this.maxPiles) {
+      this.piles.splice(0, this.piles.length - this.maxPiles);
+      this.dirty = true;
+    }
+  }
+
   clear() {
     if (!this.piles.length) return;
     this.piles.length = 0;
@@ -279,8 +287,16 @@ export class RubbleLayer {
     }
     for (const [mesh, n] of [[C, nc], [B, nb]]) {
       mesh.count = n;
-      mesh.instanceMatrix.needsUpdate = true;
-      if (mesh.instanceColor) mesh.instanceColor.needsUpdate = true;
+      if (n > 0) {
+        mesh.instanceMatrix.clearUpdateRanges();
+        mesh.instanceMatrix.addUpdateRange(0, n * 16);
+        mesh.instanceMatrix.needsUpdate = true;
+        if (mesh.instanceColor) {
+          mesh.instanceColor.clearUpdateRanges();
+          mesh.instanceColor.addUpdateRange(0, n * 3);
+          mesh.instanceColor.needsUpdate = true;
+        }
+      }
     }
   }
 

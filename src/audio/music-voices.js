@@ -139,13 +139,14 @@ function wave(ctx, key, partials) {
  * @returns {number} the time the sound has ended
  */
 function envelope(param, t, { a = 0.005, h = 0, r = 0.2, peak = 1 }) {
-  const full = 20 * Math.log10(Math.max(peak, MIN_GAIN * 4) / MIN_GAIN);
+  const safePeak = Math.max(MIN_GAIN, peak);
+  const full = 20 * Math.log10(Math.max(safePeak, MIN_GAIN * 4) / MIN_GAIN);
   const fall = r * Math.min(1, FALL_DB / full);
-  const floor = Math.max(MIN_GAIN, peak * Math.pow(10, -FALL_DB / 20));
+  const floor = Math.max(MIN_GAIN, safePeak * Math.pow(10, -FALL_DB / 20));
   param.setValueAtTime(MIN_GAIN, t);
-  if (a > 0) param.linearRampToValueAtTime(peak, t + a);
-  else param.setValueAtTime(peak, t);
-  if (h > 0) param.setValueAtTime(peak, t + a + h);
+  if (a > 0) param.linearRampToValueAtTime(safePeak, t + a);
+  else param.setValueAtTime(safePeak, t);
+  if (h > 0) param.setValueAtTime(safePeak, t + a + h);
   param.exponentialRampToValueAtTime(floor, t + a + h + fall);
   param.linearRampToValueAtTime(0, t + a + h + fall + 0.03);
   return t + a + h + fall + 0.03;

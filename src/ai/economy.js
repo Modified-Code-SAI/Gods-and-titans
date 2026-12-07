@@ -462,10 +462,10 @@ export function manageWorkers(ai, s) {
       const u = pray.filter((x) => movable(ai, x)).pop();
       removeFrom(pray, u);
       pr--;
-      if (want.wood - w > want.gold - g && trees.length) {
+      if ((want.wood - w > want.gold - g || !ai.pairs.length) && trees.length) {
         toWood.push(u);
         w++;
-      } else {
+      } else if (ai.pairs.length) {
         toGold.push(u);
         g++;
       }

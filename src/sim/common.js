@@ -24,11 +24,6 @@ export function closestOnRect(px, py, x0, y0, x1, y1) {
   return { x: Math.max(x0, Math.min(x1, px)), y: Math.max(y0, Math.min(y1, py)) };
 }
 
-/** True for buildings and gold mines (entities with a tile footprint). */
-export function hasFootprint(e) {
-  return e.kind !== 'unit';
-}
-
 /** Distance from a point to an entity's body (unit circle edge or footprint). */
 export function distToEntity(px, py, e) {
   if (e.kind === 'unit') return hyp(e.x - px, e.y - py) - e.radius;
@@ -41,10 +36,6 @@ export function edgeDist(a, b) {
   if (a.kind === 'unit') return distPointRect(a.x, a.y, b.tx, b.ty, b.tx + b.size, b.ty + b.size) - a.radius;
   if (b.kind === 'unit') return distPointRect(b.x, b.y, a.tx, a.ty, a.tx + a.size, a.ty + a.size) - b.radius;
   return hyp(a.x - b.x, a.y - b.y);
-}
-
-export function angleTo(ax, ay, bx, by) {
-  return Math.atan2(by - ay, bx - ax);
 }
 
 /** Rotate `from` toward `to` by at most maxStep radians. */

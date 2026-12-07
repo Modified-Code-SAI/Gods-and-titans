@@ -280,15 +280,16 @@ export function sanitizeReplay(rec) {
     if (!Array.isArray(row) || row.length !== 3) return null;
     const [t, p, c] = row;
     if (!Number.isSafeInteger(t) || t < last || t > ticks || !Number.isInteger(p) || p < 0 || p >= n) return null;
-    if (!normalizeCommand(c, map)) return null;
+    const norm = normalizeCommand(c, map);
+    if (!norm) return null;
     last = t;
-    cmds.push([t, p, c]);
+    cmds.push([t, p, compactCommand(norm)]);
   }
   const chat = [];
   for (const row of Array.isArray(rec.chat) ? rec.chat.slice(0, MAX_CHAT) : []) {
     if (!Array.isArray(row) || !Number.isSafeInteger(row[0]) || !Number.isInteger(row[1])) continue;
     const text = sanitizeChat(row[2]);
-    if (!text || row[1] >= n) continue;
+    if (!text || row[1] < -1 || row[1] >= n) continue;
     const flags = [row[3] ? 1 : 0, row[4] ? 1 : 0];
     if (row[5] && !row[4]) flags.push(1); // team (allies-only) line
     chat.push(flags.some(Boolean) ? [row[0], row[1], text, ...flags] : [row[0], row[1], text]);

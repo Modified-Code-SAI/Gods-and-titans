@@ -143,6 +143,9 @@ class Run {
     this.mix.gain.linearRampToValueAtTime(1, now + Math.max(0.01, fadeIn));
     this.mix.connect(nodes.bus);
     this.send = ctx.createGain();
+    this.send.gain.value = MIN_GAIN;
+    this.send.gain.setValueAtTime(MIN_GAIN, now);
+    this.send.gain.linearRampToValueAtTime(1, now + Math.max(0.01, fadeIn));
     if (nodes.reverbIn) this.send.connect(nodes.reverbIn);
     this.bus = {};
     for (const [name, L] of Object.entries(LAYERS)) {
@@ -326,18 +329,40 @@ export class MusicEngine {
     }
     this.inited = true;
     sfx.init();
-    sfx.onPlay((name) => {
+    this._offPlay = sfx.onPlay((name) => {
       const d = DUCKS[name];
       if (d && this.stingers) this.duck(d[0], d[1]);
     });
     if (typeof document !== 'undefined' && document.addEventListener) {
-      document.addEventListener('visibilitychange', () => {
+      this._onVis = () => {
         this.hidden = !!document.hidden;
         this._applyHidden();
-      });
+      };
+      document.addEventListener('visibilitychange', this._onVis);
       this.hidden = !!document.hidden;
     }
     return this;
+  }
+
+  /** Tear down global listeners, timer and active runs (useful in tests or clean resets). */
+  dispose() {
+    this._stopTimer();
+    if (this._offPlay) {
+      this._offPlay();
+      this._offPlay = null;
+    }
+    if (this._onVis && typeof document !== 'undefined' && document.removeEventListener) {
+      document.removeEventListener('visibilitychange', this._onVis);
+      this._onVis = null;
+    }
+    if (this.run) {
+      this.run.dispose();
+      this.run = null;
+    }
+    for (const r of this.fading) r.dispose();
+    this.fading = [];
+    this.want = null;
+    this.inited = false;
   }
 
   /** True when music would be heard right now. */
@@ -355,19 +380,20 @@ export class MusicEngine {
     this.env = { ctx: sh.ctx, nodes, kit: makeKit(sh.ctx, sh.noise) };
     this.run = null;
     this.fading = [];
-    this._applyVolume();
+    this._applyVolume(true);
     this._applyHidden();
     nodes.stage.gain.value = this.stageGain; // a new graph starts where the film's mix is now
     if (nodes.wetChain) nodes.wetChain.stage.gain.value = this.stageGain;
     return true;
   }
 
-  _applyVolume() {
+  _applyVolume(instant = false) {
     if (!this.env) return;
     const g = this.muted ? 0 : MUSIC_GAIN * Math.pow(this.volume, 1.5);
     const apply = (node) => {
       if (!node) return;
       const p = node.gain;
+      if (instant) p.value = g;
       try {
         p.cancelScheduledValues(this.ctx.currentTime);
         p.setTargetAtTime(g, this.ctx.currentTime, 0.04);

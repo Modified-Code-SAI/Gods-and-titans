@@ -8,6 +8,7 @@
 //   new HintsView(root, { anchor, onTurnOff })              → .show({ id, text }), .hide()
 //   hintStore()                                             → { counts(), bump(id) }
 import { getSettings } from '../settings.js';
+import { safeStorage } from '../storage.js';
 import { el, setStyle } from './hud-dom.js';
 import { HINTS, hintContext, hintParts, pickHint } from './hint-data.js';
 
@@ -26,20 +27,12 @@ const MS_PER_CHAR = 60;
 const HOVER_MS = 4000; // left on screen this long after the pointer leaves it
 const FADE_MS = 400;
 
-function defaultStorage() {
-  try {
-    return typeof localStorage !== 'undefined' ? localStorage : null;
-  } catch {
-    return null;
-  }
-}
-
 /**
  * How often each tip has been shown, kept in localStorage; in memory when there is none (private
  * windows, blocked storage, Node). Only known tip ids count, so a hand-edited value cannot do harm.
  * @returns {{ counts: () => Record<string, number>, bump: (id: string) => void }}
  */
-export function hintStore(storage = defaultStorage()) {
+export function hintStore(storage = safeStorage()) {
   let seen = null;
   const read = () => {
     if (seen) return seen;
@@ -159,6 +152,14 @@ export class HintsView {
     this.visible = false;
     this.hovered = false;
     this.timer = null;
+    this._anchorEl = null;
+    this._anchorHidden = null;
+    this._anchorDirty = true;
+    this._onResize = () => { this._anchorDirty = true; };
+    this._ro = typeof ResizeObserver === 'function' ? new ResizeObserver(this._onResize) : null;
+    if (typeof window !== 'undefined' && typeof window.addEventListener === 'function') {
+      window.addEventListener('resize', this._onResize);
+    }
     const close = el('button', 'hud-hint-close', '✕');
     close.type = 'button';
     close.tabIndex = -1;
@@ -203,6 +204,7 @@ export class HintsView {
     if (!hint || !hint.text) return;
     this.text.textContent = '';
     for (const part of hintParts(hint.text)) this.text.append(typeof part === 'string' ? part : el('kbd', null, part.key));
+    this._anchorDirty = true;
     this.place();
     this.el.dataset.hint = hint.id || '';
     this.el.classList.remove('is-leaving');
@@ -214,7 +216,24 @@ export class HintsView {
   /** Under the getting-started checklist while that is up, else in the corner. */
   place() {
     const a = this.anchor();
-    const below = a && !a.hidden ? a.offsetTop + a.offsetHeight : 0;
+    const hidden = !(a && !a.hidden);
+    if (a !== this._anchorEl) {
+      if (this._ro && this._anchorEl) {
+        try { this._ro.unobserve(this._anchorEl); } catch { /* ignore */ }
+      }
+      this._anchorEl = a || null;
+      if (this._ro && a && a.nodeType === 1) {
+        try { this._ro.observe(a); } catch { /* ignore */ }
+      }
+      this._anchorDirty = true;
+    }
+    if (hidden !== this._anchorHidden) {
+      this._anchorHidden = hidden;
+      this._anchorDirty = true;
+    }
+    if (!this._anchorDirty) return;
+    this._anchorDirty = false;
+    const below = !hidden ? a.offsetTop + a.offsetHeight : 0;
     setStyle(this.el, 'top', below > 0 ? `calc(${below}px + 0.5em)` : '');
   }
 
@@ -249,6 +268,10 @@ export class HintsView {
     clearTimeout(this.timer);
     this.timer = null;
     this.visible = false;
+    if (this._ro) this._ro.disconnect();
+    if (typeof window !== 'undefined' && typeof window.removeEventListener === 'function') {
+      window.removeEventListener('resize', this._onResize);
+    }
     this.el.remove();
   }
 }

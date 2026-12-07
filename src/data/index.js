@@ -21,9 +21,6 @@ for (const u of Object.values(UNITS)) for (const a of u.abilities) ABILITIES[a.i
 export function getUnitType(id) {
   return UNITS[id] || null;
 }
-export function getBuildingType(id) {
-  return BUILDINGS[id] || null;
-}
 export function getPantheon(id) {
   return PANTHEONS[id] || null;
 }

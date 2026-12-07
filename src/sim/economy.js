@@ -36,17 +36,35 @@ function reachRect(u, tx, ty, size) {
   return distPointRect(u.x, u.y, tx, ty, tx + size, ty + size) - u.radius <= REACH;
 }
 
+/** Lazy per-player list of drop-off buildings (rebuilt only when world.buildingList changes). */
+function dropOffsFor(world, owner) {
+  const bl = world.buildingList;
+  let c = world._dropOffs;
+  if (!c || c.list !== bl || c.n !== bl.length) {
+    const byOwner = [];
+    for (let i = 0; i < bl.length; i++) {
+      const b = bl[i];
+      if (!b.def.dropOff || b.owner < 0) continue;
+      let arr = byOwner[b.owner];
+      if (!arr) arr = byOwner[b.owner] = [];
+      arr.push(b);
+    }
+    c = world._dropOffs = { list: bl, n: bl.length, byOwner };
+  }
+  return c.byOwner[owner] || null;
+}
+
 /** Nearest completed drop-off building (Town Center / Storehouse) of the unit's owner. */
 export function nearestDropOff(world, u) {
+  const list = dropOffsFor(world, u.owner);
+  if (!list) return null;
   let best = null;
   let bestD2 = Infinity;
-  const bl = world.buildingList;
   const ux = u.x;
   const uy = u.y;
-  const owner = u.owner;
-  for (let i = 0; i < bl.length; i++) {
-    const b = bl[i];
-    if (b.dead || b.owner !== owner || !b.constructed || !b.def.dropOff) continue;
+  for (let i = 0; i < list.length; i++) {
+    const b = list[i];
+    if (b.dead || !b.constructed) continue;
     const d2 = distPointRectSq(ux, uy, b.tx, b.ty, b.tx + b.size, b.ty + b.size);
     if (d2 < bestD2) {
       bestD2 = d2;
@@ -58,12 +76,13 @@ export function nearestDropOff(world, u) {
 
 /** Nearest completed drop-off of a player to a point. */
 export function nearestDropOffTo(world, owner, x, y) {
+  const list = dropOffsFor(world, owner);
+  if (!list) return null;
   let best = null;
   let bestD2 = Infinity;
-  const bl = world.buildingList;
-  for (let i = 0; i < bl.length; i++) {
-    const b = bl[i];
-    if (b.dead || b.owner !== owner || !b.constructed || !b.def.dropOff) continue;
+  for (let i = 0; i < list.length; i++) {
+    const b = list[i];
+    if (b.dead || !b.constructed) continue;
     const d2 = distPointRectSq(x, y, b.tx, b.ty, b.tx + b.size, b.ty + b.size);
     if (d2 < bestD2) {
       bestD2 = d2;
@@ -440,7 +459,13 @@ function gatherWood(world, u, o) {
         stopMove(u);
         o.fails = (o.fails || 0) + 1;
         const next = o.fails <= 3 ? nextTree(world, u.x, u.y, tree) : null;
-        if (!next) return true;
+        if (!next) {
+          if (u.carryAmount > 0) {
+            o.phase = 'return';
+            return false;
+          }
+          return true;
+        }
         o.tree = next;
       }
       return false;

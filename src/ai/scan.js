@@ -22,10 +22,7 @@ export function workerJob(u) {
 }
 
 // Per-player lists and strength estimates of the whole world, shared by every
-// AI of a world and reused for a few ticks (AIs think on staggered ticks, so a
-// strictly per-tick cache would never be shared). Consumers skip entries that
-// died since the digest was taken.
-const DIGEST_TTL = 4; // ticks
+// AI thinking on the same tick (exact tick match keeps save/load deterministic).
 const digests = new WeakMap(); // world -> digest
 
 function playerDigest(index) {
@@ -36,7 +33,7 @@ function playerDigest(index) {
 export function worldDigest(world) {
   const tick = world.tickCount;
   const d = digests.get(world);
-  if (d && tick - d.tick < DIGEST_TTL && tick >= d.tick && d.n === world.players.length) return d;
+  if (d && d.tick === tick && d.n === world.players.length) return d;
   const per = [];
   for (let i = 0; i < world.players.length; i++) per.push(playerDigest(i));
   for (const u of world.unitList) {

@@ -49,7 +49,7 @@ test('touch: a finger held on a button shows its tooltip and does not press it; 
   const pressed = [];
   const view = new CardView(grid, tip, { onActivate: (b) => pressed.push(b.id) });
   view.render([{ id: 'train:archer', icon: '🏹', keyLabel: 'A', state: 'ready', title: 'Train Archer', description: 'Ranged soldier.', cost: { gold: 120 } }]);
-  const btn = grid.children[0];
+  const btn = view.slots[0].btn;
   // a hold
   btn.fire('pointerdown', { pointerType: 'touch' });
   await new Promise((r) => setTimeout(r, CARD_HOLD_MS + 30));

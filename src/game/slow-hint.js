@@ -38,8 +38,9 @@ export class SlowFrameWatch {
 
   /**
    * One frame at time `t` (ms) drawn at `quality`. Returns the hint's text the one time it is due, else null.
+   * `capMs` is the active frame-rate cap interval (0 when uncapped); a 30 fps cap (~33.3 ms) is intentional, not lag.
    */
-  frame(t, quality) {
+  frame(t, quality, capMs = 0) {
     if (this.done) return null;
     if (quality === 'low' || quality !== this.quality) {
       this.reset();
@@ -62,7 +63,8 @@ export class SlowFrameWatch {
     const median = sorted[Math.floor(sorted.length / 2)];
     this.spans = [];
     this.elapsed = 0;
-    if (median <= SLOW_FRAME_MS) return null;
+    const threshold = capMs > 0 ? Math.max(SLOW_FRAME_MS, capMs + 4) : SLOW_FRAME_MS;
+    if (median <= threshold) return null;
     this.done = true;
     try {
       if (this.store) this.store.setItem(SLOW_HINT_KEY, '1');

@@ -16,11 +16,19 @@ export function runRelics(ai, s) {
   if (!relics || !relics.length || !doneOf(s, 'temple')) return;
   const home = ai.home();
   if (!home) return;
-  // A Worshipper of mine holding a relic but busy with something else: to the Temple first.
+  // A Worshipper or God of mine holding a relic but busy with something else: to the Temple first.
   for (const u of s.workers) {
     if (s.job.get(u.id) === 'relic' || !relicOf(world, u)) continue;
     const b = nearestTemple(world, u);
-    if (b) ai.issue({ type: 'smart', units: [u.id], target: b.id });
+    if (b) {
+      ai.issue({ type: 'smart', units: [u.id], target: b.id });
+      s.job.set(u.id, 'relic');
+    }
+  }
+  for (const g of s.gods) {
+    if (!relicOf(world, g) || (g.order && g.order.type === 'deliver')) continue;
+    const b = nearestTemple(world, g);
+    if (b) ai.issue({ type: 'smart', units: [g.id], target: b.id });
   }
   for (const r of relics) {
     if (r.state !== 'ground') continue;
@@ -29,22 +37,35 @@ export function runRelics(ai, s) {
     let busy = false;
     let best = null;
     let bestD = Infinity;
-    for (const u of s.workers) {
-      const o = u.order;
-      if (o && o.type === 'relic' && o.relic === r.i) {
-        busy = true;
-        break;
-      }
-      const j = s.job.get(u.id);
-      if ((j !== 'gold' && j !== 'wood' && j !== 'idle') || u.carryAmount > 0 || (ai.militia && ai.militia.has(u.id)) || !canCarry(world, u)) continue;
-      const d = hyp(u.x - r.x, u.y - r.y) + (onLongHaul(ai, u) ? 20 : 0); // not one just sent to a far mine
-      if (d < bestD) {
+    for (const g of s.gods) {
+      const o = g.order;
+      if (o && o.type === 'relic' && o.relic === r.i) { busy = true; break; }
+      if (!canCarry(world, g) || (ai.godRetreat && ai.godRetreat.has(g.id)) || g.hp < g.maxHp * 0.5) continue;
+      if (o && o.type !== 'move' && o.type !== 'attackMove') continue;
+      const d = hyp(g.x - r.x, g.y - r.y);
+      if (d <= 14 && d < bestD) {
         bestD = d;
-        best = u;
+        best = g;
+      }
+    }
+    if (!busy) {
+      for (const u of s.workers) {
+        const o = u.order;
+        if (o && o.type === 'relic' && o.relic === r.i) {
+          busy = true;
+          break;
+        }
+        const j = s.job.get(u.id);
+        if ((j !== 'gold' && j !== 'wood' && j !== 'idle') || u.carryAmount > 0 || (ai.militia && ai.militia.has(u.id)) || (ai.pilgrims && ai.pilgrims.has(u.id)) || !canCarry(world, u)) continue;
+        const d = hyp(u.x - r.x, u.y - r.y) + (onLongHaul(ai, u) ? 20 : 0); // not one just sent to a far mine
+        if (d < bestD) {
+          bestD = d;
+          best = u;
+        }
       }
     }
     if (busy || !best) continue;
     ai.issue({ type: 'smart', units: [best.id], relic: r.i, x: r.x, y: r.y });
-    s.job.set(best.id, 'relic');
+    if (best.def.class === 'worker') s.job.set(best.id, 'relic');
   }
 }

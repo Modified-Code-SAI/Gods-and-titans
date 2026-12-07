@@ -287,10 +287,10 @@ export class FramedConn {
   }
 
   scheduleFlush() {
-    if (this.flushing) return;
+    if (this.flushing || !this.open) return;
     this.flushing = true;
     queueMicrotask(() => {
-      while (this.backlog.length && this.listeners.length) this.dispatch(this.backlog.shift());
+      while (this.open && this.backlog.length && this.listeners.length) this.dispatch(this.backlog.shift());
       this.flushing = false;
     });
   }
@@ -327,6 +327,7 @@ export class FramedConn {
     if (!this.open) return;
     this.open = false;
     this.closeReason = reason;
+    this.backlog.length = 0;
     untrackConn(this);
     try {
       this.rawClose();
@@ -541,23 +542,27 @@ function joinLocal(code, opts) {
     const ch = new BroadcastChannel(channelName(code));
     const me = randomId('tab');
     let conn = null;
+    const onAbort = () => {
+      if (conn) return; // already joined: joinRoom closes the link
+      cleanup();
+      ch.close();
+      reject(abortError());
+    };
+    const cleanup = () => {
+      clearTimeout(timer);
+      if (opts.signal) opts.signal.removeEventListener('abort', onAbort);
+    };
     const timer = setTimeout(() => {
+      cleanup();
       ch.close();
       reject(new Error(`Room ${code} was not found in this browser.`));
     }, opts.timeoutMs ?? 3000);
-    if (opts.signal) {
-      opts.signal.addEventListener('abort', () => {
-        if (conn) return; // already joined: joinRoom closes the link
-        clearTimeout(timer);
-        ch.close();
-        reject(abortError());
-      }, { once: true });
-    }
+    if (opts.signal) opts.signal.addEventListener('abort', onAbort, { once: true });
     ch.onmessage = (e) => {
       const m = e.data;
       if (!m || m.to !== me) return;
       if (m.k === 'accept' && !conn) {
-        clearTimeout(timer);
+        cleanup();
         conn = new FramedConn({
           id: me,
           transport: 'local',
@@ -583,7 +588,13 @@ export function loadPeerJS() {
     peerJsPromise = new Promise((resolve, reject) => {
       const s = document.createElement('script');
       s.src = new URL('../../vendor/peerjs.min.js', import.meta.url).href;
-      s.onload = () => (globalThis.Peer ? resolve(globalThis.Peer) : reject(new Error('PeerJS failed to load.')));
+      s.onload = () => {
+        if (globalThis.Peer) resolve(globalThis.Peer);
+        else {
+          peerJsPromise = null;
+          reject(new Error('PeerJS failed to load.'));
+        }
+      };
       s.onerror = () => {
         peerJsPromise = null;
         reject(new Error('Could not load PeerJS (vendor/peerjs.min.js).'));
@@ -697,7 +708,7 @@ function wrapDataConnection(dc) {
       }
     },
   });
-  dc.on('data', (d) => conn._receive(typeof d === 'string' ? d : String(d)));
+  dc.on('data', (d) => conn._receive(d));
   dc.on('close', () => {
     clearIceTimer();
     conn._closed('disconnected');
@@ -753,7 +764,7 @@ async function hostPeer(ep, opts) {
     } catch (err) {
       peer.destroy();
       lastErr = err;
-      if (err && err.type === 'unavailable-id') continue;
+      if (err && err.type === 'unavailable-id' && !opts.roomCode) continue;
       throw friendlyPeerError(err, code, params);
     }
     ep.roomCode = code;
@@ -772,18 +783,23 @@ async function hostPeer(ep, opts) {
       }
       ep.pendingOpen++;
       let pending = true;
+      let timer = null;
       const settle = () => {
+        if (timer) {
+          clearTimeout(timer);
+          timer = null;
+        }
         if (pending) ep.pendingOpen--;
         pending = false;
       };
       dc.on('close', settle);
       dc.on('error', settle);
-      const timer = setTimeout(() => {
+      timer = setTimeout(() => {
         settle();
         refusePeerConnection(dc);
       }, JOIN_TIMEOUT_MS);
+      if (timer && typeof timer.unref === 'function') timer.unref();
       dc.on('open', () => {
-        clearTimeout(timer);
         settle();
         ep._accept(wrapDataConnection(dc));
       });
@@ -828,26 +844,39 @@ async function joinPeer(code, opts) {
   try {
     await new Promise((resolve, reject) => {
       const onAbort = () => fail(abortError());
-      const fail = (err) => {
+      const onOpen = () => {
+        cleanup();
+        resolve();
+      };
+      const onDcError = (err) => fail(err && err.type ? err : Object.assign(new Error('webrtc'), { type: 'webrtc', cause: err }));
+      const onDcClose = () => fail(Object.assign(new Error('webrtc'), { type: 'connection-closed' }));
+      const onIce = (state) => {
+        if (state === 'failed') fail(Object.assign(new Error('webrtc'), { type: 'webrtc' }));
+      };
+      const cleanup = () => {
         clearTimeout(timer);
         if (signal) signal.removeEventListener('abort', onAbort);
+        if (typeof dc.off === 'function') {
+          dc.off('open', onOpen);
+          dc.off('error', onDcError);
+          dc.off('close', onDcClose);
+          dc.off('iceStateChanged', onIce);
+        }
+        if (typeof peer.off === 'function') peer.off('error', fail);
+      };
+      const fail = (err) => {
+        cleanup();
         reject(err);
       };
       const timer = setTimeout(() => fail(Object.assign(new Error('webrtc'), { type: 'webrtc' })), connectMs);
-      dc.on('open', () => {
-        clearTimeout(timer);
-        if (signal) signal.removeEventListener('abort', onAbort);
-        resolve();
-      });
+      dc.on('open', onOpen);
       if (signal) {
         if (signal.aborted) onAbort();
         else signal.addEventListener('abort', onAbort, { once: true });
       }
-      dc.on('error', (err) => fail(err && err.type ? err : Object.assign(new Error('webrtc'), { type: 'webrtc', cause: err })));
-      dc.on('close', () => fail(Object.assign(new Error('webrtc'), { type: 'connection-closed' })));
-      dc.on('iceStateChanged', (state) => {
-        if (state === 'failed') fail(Object.assign(new Error('webrtc'), { type: 'webrtc' }));
-      });
+      dc.on('error', onDcError);
+      dc.on('close', onDcClose);
+      dc.on('iceStateChanged', onIce);
       peer.on('error', fail);
     });
   } catch (err) {

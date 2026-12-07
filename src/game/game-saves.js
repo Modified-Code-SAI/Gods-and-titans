@@ -13,6 +13,7 @@
 import { PANTHEONS } from '../data/index.js';
 import { packGraph, unpackGraph } from '../sim/save-graph.js';
 import { isTutorial } from '../sim/tutorial.js';
+import { safeStorage as storage } from '../storage.js';
 import { AUTO_SLOT, writeSave, saveInfo, deleteSave } from './save-store.js';
 
 /** Game seconds between two autosaves. */
@@ -57,7 +58,8 @@ const SETTLED_MAX = 40;
 
 function settledList() {
   try {
-    const raw = typeof localStorage !== 'undefined' ? JSON.parse(localStorage.getItem(SETTLED_KEY) || '[]') : [];
+    const s = storage();
+    const raw = s ? JSON.parse(s.getItem(SETTLED_KEY) || '[]') : [];
     return Array.isArray(raw) ? raw.filter((id) => typeof id === 'string') : [];
   } catch {
     return [];
@@ -75,7 +77,8 @@ export function settleMatch(matchId) {
   const list = settledList().filter((id) => id !== matchId);
   list.push(matchId);
   try {
-    if (typeof localStorage !== 'undefined') localStorage.setItem(SETTLED_KEY, JSON.stringify(list.slice(-SETTLED_MAX)));
+    const s = storage();
+    if (s) s.setItem(SETTLED_KEY, JSON.stringify(list.slice(-SETTLED_MAX)));
   } catch {
     // storage full or blocked: at worst the match counts twice
   }
@@ -113,6 +116,7 @@ export class MatchSaver {
     this.matchId = (resume && resume.matchId) || newMatchId();
     this.nextAuto = resume && Number.isFinite(resume.nextAuto) ? resume.nextAuto : AUTOSAVE_EVERY;
     this.busy = null; // the save in progress
+    this.settled = false;
     this.lastError = null;
   }
 
@@ -126,7 +130,7 @@ export class MatchSaver {
     const g = this.game;
     const s = g.session;
     const vs = g.viewState;
-    if (!s || !s.isHost || !this.world || s.stopped || (s.clients && s.clients.size) || g.disposed) return false;
+    if (this.settled || !s || !s.isHost || !this.world || s.stopped || (s.clients && s.clients.size) || g.disposed) return false;
     if (isTutorial(s.setup) || !vs || vs.gameOver || (vs.me && vs.me.defeated)) return false;
     return s.setup.players.every((p) => p.index === s.myIndex || p.kind === 'ai');
   }
@@ -211,13 +215,18 @@ export class MatchSaver {
 
   /** The match is over (or the player quit it, a loss): its autosave would only bring it back to count again, so Continue forgets it. */
   onGameOver() {
+    this.settled = true;
     settleMatch(this.matchId);
-    try {
-      const auto = this.store.saveInfo(AUTO_SLOT);
-      if (auto && auto.matchId === this.matchId) this.store.deleteSave(AUTO_SLOT).catch(() => {});
-    } catch {
-      // nothing to forget
-    }
+    const drop = () => {
+      try {
+        const auto = this.store.saveInfo(AUTO_SLOT);
+        if (auto && auto.matchId === this.matchId) this.store.deleteSave(AUTO_SLOT).catch(() => {});
+      } catch {
+        // nothing to forget
+      }
+    };
+    drop();
+    if (this.busy) this.busy.then(drop, drop);
   }
 
   /** A loaded match: put back what the player had (call after the HUD and trackers exist, before the session starts). */

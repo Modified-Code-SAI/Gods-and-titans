@@ -119,6 +119,11 @@ export class UnitFader {
     return true;
   }
 
+  /** Whether the unit is currently fading (not at full opacity). */
+  get fading() {
+    return this.level < FADE_LEVELS;
+  }
+
   /** Remember the meshes' current cast-shadow flags as their full-opacity state. */
   syncShadows() {
     if (!this.meshes) return;

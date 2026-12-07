@@ -5,6 +5,8 @@
 // of their sites (sacredTarget) and a pilgrim follows it in. Only reads the World and acts through
 // ai.issue, like the rest of the AI.
 import { SITE_RADIUS } from '../config.js';
+import { relicOf } from '../sim/relics.js';
+import { onLongHaul } from './economy.js';
 import { hyp } from '../sim/common.js';
 
 const GUARD_RANGE = 8; // enemy soldiers this close to a site keep pilgrims away (unless the army is there)
@@ -104,7 +106,7 @@ export function runSacred(ai, s) {
     if (mine(site) || taken.has(i)) return;
     const rival = site.owner >= 0;
     const escorted = army === site;
-    if (rival && !prof.stealSites && !escorted) return;
+    if (rival && (s.peace || (!prof.stealSites && !escorted))) return;
     if (!escorted && (s.t < (ai.siteRetry.get(i) ?? 0) || guards(s, site.x, site.y, GUARD_RANGE) > 0 || creepsInTheWay(s, home, site))) return;
     wanted.push({ i, site, d: hyp(site.x - home.x, site.y - home.y) - (escorted ? 1000 : 0) });
   });
@@ -112,13 +114,13 @@ export function runSacred(ai, s) {
   const room = prof.pilgrims + (ai.world.sacredVictory ? 1 : 0) - pilgrims.size;
   if (room <= 0 || !wanted.length) return;
 
-  // The nearest gold or wood worker (not a militia, builder or one praying) to each site.
+  // The nearest gold or wood worker (not a militia, builder, carrier or one praying) to each site.
   const used = new Set(pilgrims.keys());
   for (const w of wanted.slice(0, room)) {
     let best = null;
     let bestD = Infinity;
     for (const u of s.workers) {
-      if (used.has(u.id) || (ai.militia && ai.militia.has(u.id))) continue;
+      if (used.has(u.id) || (ai.militia && ai.militia.has(u.id)) || u.carryAmount > 0 || relicOf(ai.world, u) || onLongHaul(ai, u)) continue;
       const job = s.job.get(u.id);
       if (job !== 'gold' && job !== 'wood' && job !== 'idle') continue;
       const d = hyp(u.x - w.site.x, u.y - w.site.y);

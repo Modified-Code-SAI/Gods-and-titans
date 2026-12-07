@@ -115,7 +115,25 @@ export function validateUnit(u, errors, unitIds) {
   const keys = (u.abilities || []).map((a) => a.key);
   if (new Set(keys).size !== keys.length) errors.push(`${w}: duplicate ability keys`);
   if (!Array.isArray(u.passives)) errors.push(`${w}: passives must be an array`);
-  for (const p of u.passives || []) if (!PASSIVE_TYPES.includes(p.type)) errors.push(`${w}: bad passive ${p.type}`);
+  for (const p of u.passives || []) {
+    if (!p || !PASSIVE_TYPES.includes(p.type)) {
+      errors.push(`${w}: bad passive ${p && p.type}`);
+      continue;
+    }
+    if ((p.type === 'evasion' || p.type === 'thorns' || p.type === 'lifesteal' || p.type === 'cleave') && !(isNum(p.pct) && p.pct > 0)) {
+      errors.push(`${w}: passive ${p.type} needs positive pct`);
+    } else if (p.type === 'regen' && !(isNum(p.hps) && p.hps > 0)) {
+      errors.push(`${w}: passive regen needs positive hps`);
+    } else if (p.type === 'critical' && (!(isNum(p.chance) && p.chance > 0) || !(isNum(p.mult) && p.mult > 1))) {
+      errors.push(`${w}: passive critical needs positive chance and mult > 1`);
+    } else if (p.type === 'onHitSlow' && (!(isNum(p.pct) && p.pct > 0) || !(isNum(p.duration) && p.duration > 0))) {
+      errors.push(`${w}: passive onHitSlow needs positive pct and duration`);
+    } else if (p.type === 'onHitDot' && (!(isNum(p.dps) && p.dps > 0) || !(isNum(p.duration) && p.duration > 0))) {
+      errors.push(`${w}: passive onHitDot needs positive dps and duration`);
+    } else if (p.type === 'aura' && (!BUFF_STATS.includes(p.stat) || !isNum(p.amount) || p.amount === 0)) {
+      errors.push(`${w}: passive aura needs valid stat and non-zero amount`);
+    }
+  }
   const v = u.visual;
   if (!v) errors.push(`${w}: missing visual`);
   else {
@@ -181,22 +199,7 @@ export function validateUpgrade(up, buildingId, errors, unitIds) {
   if (up.line !== undefined && (typeof up.line !== 'string' || !up.line)) errors.push(`${w}: bad line`);
   if (up.after !== undefined && (typeof up.after !== 'string' || !up.line)) errors.push(`${w}: after needs a line and an upgrade id`);
   if (!Array.isArray(up.effects) || up.effects.length === 0) errors.push(`${w}: needs effects`);
-  for (const e of up.effects || []) {
-    if (!e || !Object.hasOwn(UPGRADE_EFFECTS, e.type)) {
-      errors.push(`${w}: bad effect type ${e && e.type}`);
-      continue;
-    }
-    const stats = UPGRADE_EFFECTS[e.type];
-    if (stats && !stats.includes(e.stat)) errors.push(`${w}: bad ${e.type} stat ${e.stat}`);
-    if (!isNum(e.amount)) errors.push(`${w}: bad amount`);
-    if (e.type === 'carry' && e.resource !== 'g' && e.resource !== 'w') errors.push(`${w}: carry resource must be g or w`);
-    if (e.type === 'building' && typeof e.building !== 'string') errors.push(`${w}: building effect needs a building`);
-    if (e.type === 'unit') {
-      if (!e.units && !e.classes) errors.push(`${w}: unit effect needs units or classes`);
-      for (const id of e.units || []) if (!unitIds.has(id)) errors.push(`${w}: unknown unit ${id}`);
-      for (const c of e.classes || []) if (!UNIT_CLASSES.includes(c)) errors.push(`${w}: unknown class ${c}`);
-    }
-  }
+  else validateEffects(up.effects, w, errors, unitIds);
 }
 
 /**

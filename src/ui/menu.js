@@ -68,23 +68,46 @@ export function settingsPages(list, memo = 'settings') {
   const buttons = [];
   const pages = [];
   if (!list.some(([id]) => id === lastTab[memo])) lastTab[memo] = list[0][0];
-  const pick = (id) => {
+  const pick = (id, moveFocus = false) => {
     lastTab[memo] = id;
     for (const b of buttons) {
       const on = b.dataset.id === id;
       b.classList.toggle('is-active', on);
       b.setAttribute('aria-selected', on ? 'true' : 'false');
+      b.tabIndex = on ? 0 : -1;
+      if (on && moveFocus && typeof b.focus === 'function') b.focus();
     }
     for (const pg of pages) pg.hidden = pg.dataset.id !== id;
   };
-  for (const [id, label, fields] of list) {
-    const b = h('button.mw-stab', { type: 'button', role: 'tab', onclick: () => {
-      if (lastTab[memo] !== id) sfx.play('click');
-      pick(id);
-    } }, label);
+  for (let i = 0; i < list.length; i++) {
+    const [id, label, fields] = list[i];
+    const tabId = `mw-stab-${memo}-${id}`;
+    const panelId = `mw-spage-${memo}-${id}`;
+    const b = h('button.mw-stab', {
+      id: tabId,
+      type: 'button',
+      role: 'tab',
+      'aria-controls': panelId,
+      onclick: () => {
+        if (lastTab[memo] !== id) sfx.play('click');
+        pick(id);
+      },
+      onkeydown: (e) => {
+        let next = -1;
+        if (e.key === 'ArrowRight') next = (i + 1) % list.length;
+        else if (e.key === 'ArrowLeft') next = (i - 1 + list.length) % list.length;
+        else if (e.key === 'Home') next = 0;
+        else if (e.key === 'End') next = list.length - 1;
+        if (next >= 0) {
+          e.preventDefault();
+          sfx.play('click');
+          pick(list[next][0], true);
+        }
+      },
+    }, label);
     b.dataset.id = id;
     buttons.push(b);
-    const pg = h('div.mw-spage', { role: 'tabpanel' }, ...fields.filter(Boolean));
+    const pg = h('div.mw-spage', { id: panelId, role: 'tabpanel', 'aria-labelledby': tabId }, ...fields.filter(Boolean));
     pg.dataset.id = id;
     pages.push(pg);
   }
@@ -193,6 +216,11 @@ export function createMenu({ root, onStart, onIntro = null, onLoad = null, onRep
         try { prevFocus.focus({ preventScroll: true }); } catch { /* ignore */ }
       }
     };
+    const cancelBtn = h('button.mw-btn.mw-btn--ghost', { type: 'button', onclick: close }, 'Cancel');
+    const okBtn = h('button.mw-btn', { type: 'button', class: danger ? 'mw-btn--danger' : 'mw-btn--primary', onclick: () => {
+      close();
+      onConfirm();
+    } }, confirmLabel);
     const onKey = (e) => {
       if (overlay.isConnected === false) {
         document.removeEventListener('keydown', onKey, true);
@@ -202,13 +230,15 @@ export function createMenu({ root, onStart, onIntro = null, onLoad = null, onRep
         e.stopPropagation();
         e.preventDefault();
         close();
+        return;
+      }
+      if (e.key === 'Tab') {
+        e.preventDefault();
+        const active = typeof document !== 'undefined' ? document.activeElement : null;
+        const target = active === cancelBtn ? okBtn : cancelBtn;
+        target.focus({ preventScroll: true });
       }
     };
-    const cancelBtn = h('button.mw-btn.mw-btn--ghost', { type: 'button', onclick: close }, 'Cancel');
-    const okBtn = h('button.mw-btn', { type: 'button', class: danger ? 'mw-btn--danger' : 'mw-btn--primary', onclick: () => {
-      close();
-      onConfirm();
-    } }, confirmLabel);
     const overlay = h('div.mw-overlay', { onclick: (e) => { if (e.target === overlay) close(); } },
       h('div.mw-modal.mw-panel.mw-confirm-modal', { role: 'dialog', 'aria-modal': 'true', 'aria-label': title },
         h('h2.mw-h2', title),
@@ -667,7 +697,10 @@ export function createMenu({ root, onStart, onIntro = null, onLoad = null, onRep
       slotList.appendChild(row);
     }
 
+    let activePickerClose = null;
+    subs.push(() => { if (activePickerClose) activePickerClose(); });
     function openColorPicker(i, anchor) {
+      if (activePickerClose) activePickerClose();
       root.querySelectorAll('.mw-popover').forEach((p) => p.remove());
       const s = st().slots[i];
       const taken = M.blockedColors(st(), i, isHost);
@@ -686,6 +719,7 @@ export function createMenu({ root, onStart, onIntro = null, onLoad = null, onRep
         })),
       );
       const close = () => {
+        if (activePickerClose === close) activePickerClose = null;
         pop.remove();
         document.removeEventListener('pointerdown', outside, true);
         document.removeEventListener('keydown', onKey, true);
@@ -706,7 +740,7 @@ export function createMenu({ root, onStart, onIntro = null, onLoad = null, onRep
       pop.style.top = `${r.bottom - rr.top + 6}px`;
       document.addEventListener('pointerdown', outside, true);
       document.addEventListener('keydown', onKey, true);
-      subs.push(close);
+      activePickerClose = close;
     }
 
     function renderRow(i) {
@@ -995,16 +1029,19 @@ export function createMenu({ root, onStart, onIntro = null, onLoad = null, onRep
       // The code is shown and copied cleaned to the room-code alphabet (a client gets it from the host).
       const code = M.cleanRoomCode(lobby.roomCode || st().roomCode || '');
       const copyBtn = (label, getText, okText) => {
+        let timer = 0;
         const b = h('button.mw-btn.mw-btn--small', { type: 'button', onclick: async () => {
           const ok = await copyText(getText());
           b.classList.toggle('is-done', ok);
-          const prev = b.textContent;
           b.textContent = ok ? okText : 'Copy failed';
-          setTimeout(() => {
-            b.textContent = prev;
+          clearTimeout(timer);
+          timer = setTimeout(() => {
+            b.textContent = label;
             b.classList.remove('is-done');
+            timer = 0;
           }, 1600);
         } }, label);
+        subs.push(() => clearTimeout(timer));
         return b;
       };
       chatLog = h('ul.mw-chat-log', { 'aria-live': 'polite' });
@@ -1770,6 +1807,7 @@ export function createMenu({ root, onStart, onIntro = null, onLoad = null, onRep
     };
     renderT();
 
+    const offs = [];
     // Game speed (matches against the computer) and the size of the in-game interface.
     const segField = (key, options) => {
       const note = h('div.mw-field-note');
@@ -1783,6 +1821,7 @@ export function createMenu({ root, onStart, onIntro = null, onLoad = null, onRep
         note.textContent = optionNote(options, v);
       };
       render();
+      offs.push(onSettingsChange((_st, changed) => { if (changed.includes(key)) render(); }));
       return [h('div.mw-segmented', btns), note];
     };
 
@@ -1884,7 +1923,7 @@ export function createMenu({ root, onStart, onIntro = null, onLoad = null, onRep
           } }, 'Restore defaults')),
       ),
     );
-    return { el, focus: backBtn, onEscape: () => go('title'), cleanup: () => keyPanel.dispose() };
+    return { el, focus: backBtn, onEscape: () => go('title'), cleanup: () => { unsubAll(offs); keyPanel.dispose(); } };
   }
 
   // ------------------------------------------------------------ public
@@ -1913,6 +1952,19 @@ export function createMenu({ root, onStart, onIntro = null, onLoad = null, onRep
       go(screen, opts);
     },
     hide() {
+      if (focusTimer) {
+        clearTimeout(focusTimer);
+        focusTimer = null;
+      }
+      if (current && current.cleanup) {
+        const fn = current.cleanup;
+        current.cleanup = null;
+        try {
+          fn();
+        } catch (err) {
+          console.warn('[menu] screen cleanup failed', err);
+        }
+      }
       root.hidden = true;
       backdrop.stop();
       live.stop();

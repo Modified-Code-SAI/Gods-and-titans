@@ -34,6 +34,17 @@ function unitIds(v) {
   const out = [];
   if (!Array.isArray(v)) return out;
   const n = Math.min(v.length, MAX_UNITS_SCAN);
+  if (n > 16) {
+    const seen = new Set();
+    for (let i = 0; i < n && out.length < MAX_COMMAND_UNITS; i++) {
+      const id = idOf(v[i]);
+      if (id && !seen.has(id)) {
+        seen.add(id);
+        out.push(id);
+      }
+    }
+    return out;
+  }
   for (let i = 0; i < n && out.length < MAX_COMMAND_UNITS; i++) {
     const id = idOf(v[i]);
     if (id && !out.includes(id)) out.push(id);

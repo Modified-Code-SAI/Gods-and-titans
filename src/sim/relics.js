@@ -11,12 +11,11 @@
 import { RELIC_CAMP_LEVEL, RELIC_LIST, canCarryRelic } from '../data/relics.js';
 import { RNG, hashSeed } from './rng.js';
 import { moveToPoint, moveToRect, stopMove } from './movement.js';
-import { hyp, distPointRect } from './common.js';
+import { hyp, distPointRect, round2 as r2 } from './common.js';
 
 export const PICK_RANGE = 0.6; // edge distance from a carrier to the relic it picks up
 const HOUSE_REACH = 0.5; // edge distance from a carrier to the Temple it brings the relic to
 const AUTO_EVERY = 10; // ticks between looks for idle carriers to send to a Temple
-const r2 = (v) => Math.round(v * 100) / 100;
 
 /** Put a relic under every big enough camp (called once the creeps stand). */
 export function setupRelics(world) {
@@ -152,7 +151,8 @@ export function updateRelicPickup(world, u, o) {
   }
   u.state = 'move';
   const mv = moveToPoint(world, u, r.x, r.y);
-  if (mv.failed) {
+  if (mv.failed || mv.arrived) {
+    if (u.mv) stopMove(u);
     u.state = 'idle';
     return true;
   }
@@ -182,6 +182,19 @@ export function updateRelicDeliver(world, u, o) {
     return true;
   }
   return false;
+}
+
+/** Drop any relic carried by `u` immediately on death (including defeatPlayer after updateRelics). */
+export function onCarrierKilled(world, u) {
+  const relics = world.relics;
+  if (!relics.length) return;
+  for (const r of relics) {
+    if (r.state === 'carried' && r.carrier === u) {
+      const owner = r.owner;
+      layDown(world, r, u.x, u.y);
+      emitRelic(world, r, 'lose', owner);
+    }
+  }
 }
 
 /**
