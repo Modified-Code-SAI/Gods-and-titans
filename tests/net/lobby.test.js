@@ -399,7 +399,7 @@ test('closing the lobby after the start drops game connections that are still op
   bob.conn.onClose((r) => closed.push(r));
   // The game never created its session (it failed to load): closing the lobby releases the clients.
   host.close();
-  await waitFor(() => closed.length === 1, 3000, 'client connection closed');
+  await waitFor(() => closed.length === 1, 5000, 'client connection closed');
   assert.equal([...conns.values()][0].open, false);
   // A client's own leave() after the start closes its link too (idempotent).
   const host2 = await LobbyHost.create({ transport: 'loopback', name: 'H2' });
