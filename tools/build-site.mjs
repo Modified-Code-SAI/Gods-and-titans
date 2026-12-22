@@ -11,6 +11,7 @@
 // from import.meta.url ('../../vendor/peerjs.min.js', '../../assets/narration/...') still resolve.
 // The stylesheets get a ?v=<hash> so they are refetched after a change. The unbundled src/ is copied too.
 import { build } from 'esbuild';
+import { execFileSync } from 'node:child_process';
 import { cpSync, mkdirSync, readFileSync, readdirSync, rmSync, writeFileSync, existsSync } from 'node:fs';
 import { createHash } from 'node:crypto';
 import { join, dirname, relative, resolve } from 'node:path';
@@ -116,4 +117,30 @@ const missing = [...precache].filter((u) => !existsSync(join(out, u.split('?')[0
 if (missing.length) throw new Error(`precache names files the site does not have: ${missing.join(', ')}`);
 writeFileSync(join(out, 'precache.json'), JSON.stringify([...precache].sort(), null, 1));
 console.log(`precache: ${precache.size} files`);
+
+// Uncached build stamp so verify-live can confirm the exact commit served on GitHub Pages.
+// Intentionally excluded from precache.json so the service worker does not pin old build metadata.
+function resolveCommit() {
+  const envSha = (process.env.GITHUB_SHA || '').trim();
+  if (envSha) return envSha;
+  try {
+    return execFileSync('git', ['rev-parse', 'HEAD'], {
+      cwd: root,
+      encoding: 'utf8',
+      stdio: ['ignore', 'pipe', 'ignore'],
+    }).trim() || 'unknown';
+  } catch {
+    return 'unknown';
+  }
+}
+
+const pkgVersion = JSON.parse(readFileSync(join(root, 'package.json'), 'utf8')).version || '0.0.0';
+const buildStamp = {
+  name: 'mythic-war',
+  version: pkgVersion,
+  commit: resolveCommit(),
+  builtAt: new Date().toISOString(),
+};
+writeFileSync(join(out, 'version.json'), JSON.stringify(buildStamp, null, 2) + '\n');
+console.log(`version: ${buildStamp.version} (${buildStamp.commit.slice(0, 7)})`);
 console.log(`site in ${relative(root, out) || '.'}`);
