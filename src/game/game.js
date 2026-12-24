@@ -34,6 +34,7 @@ import { MomentumTracker } from './momentum.js';
 import { getBoon } from '../data/progression.js';
 import { dialogueSpeaker } from '../data/saga-lore.js';
 import { claimMatchRewards } from './progression.js';
+import { recordBountyProgress } from './bounties.js';
 import { Chronicle } from './chronicle.js';
 import { MusicDirector } from './music-director.js';
 import { music } from '../audio/music.js';
@@ -293,6 +294,9 @@ export class Game {
     this.onWarCouncil = onWarCouncil;
     this.onRejoin = onRejoin;
     this.myBuildingsLost = 0;
+    this.myGodsSummoned = 0;
+    this.myBoonsChosen = 0;
+    this.myRelicsHoused = 0;
     this.onLoad = onLoad;
     this.root = root || document.getElementById('game-root');
     this.canvas = freshCanvas(this.root.querySelector('#game-canvas') || this.root.querySelector('canvas'));
@@ -1171,24 +1175,44 @@ export class Game {
         mission.next = nextMission(this.mission.id);
         if (this.voice) setTimeout(() => !this.disposed && this.voice.say(this.mission.victory), 1600);
       }
-      // Persistent Commander XP, Pantheon Mastery, 3-Star Mission Mastery, Divine Favor & Chapter Relics.
+      // Persistent Commander XP, Pantheon Mastery, 3-Star Mission Mastery, Divine Favor, Relics & Mythic Bounties.
       let rewards = null;
       if (!this.tutorial && !this.replay && vs.me && vs.myIndex >= 0) {
         const cp = vs.snapshot && vs.snapshot.cp;
         const bonusDone = !!(this.mission && cp && Array.isArray(cp.o) && this.mission.objectives.some((o, i) => o.optional && cp.o[i] && cp.o[i][0] === 1));
+        const st = vs.me.stats || {};
+        const diff = (this.setup && this.setup.campaignDiff) || 'normal';
         rewards = claimMatchRewards({
           result,
           time: vs.time || 0,
-          kills: (vs.me.stats && vs.me.stats.kills) || 0,
+          kills: st.kills || 0,
           buildingsLost: this.myBuildingsLost || 0,
           pantheon: vs.me.pantheon,
           campaign: !!this.mission,
           mission: this.mission || null,
           bonusDone,
-          difficulty: (this.setup && this.setup.campaignDiff) || 'normal',
+          difficulty: diff,
           daily: daily || null,
           wave,
         });
+        const bRes = recordBountyProgress({
+          result,
+          campaign: !!this.mission,
+          difficulty: diff,
+          kills: st.kills || 0,
+          razed: st.razed || 0,
+          buildingsBuilt: st.buildings || 0,
+          goldGathered: st.gold || 0,
+          buildingsLost: this.myBuildingsLost || 0,
+          peakTier: vs.me.tier || 1,
+          godsSummoned: this.myGodsSummoned || 0,
+          boonsChosen: this.myBoonsChosen || 0,
+          relicsHoused: this.myRelicsHoused || 0,
+        });
+        if (rewards && bRes) {
+          rewards.bountiesCompleted = bRes.completedNow;
+          rewards.bountiesReady = bRes.readyCount;
+        }
       }
       // (A defeat already heard when the local player fell is not played again.)
       if (result === 'victory') sfx.play('victory');
@@ -1339,12 +1363,12 @@ export class Game {
     go(next.id);
   }
 
-  /** Open War Council directly from the post-match reward ceremony. */
-  openWarCouncil() {
+  /** Open War Council (or Bounties tab) directly from the post-match reward ceremony. */
+  openWarCouncil(tab = 'council') {
     if (typeof this.onWarCouncil !== 'function' || this.disposed) return;
     const go = this.onWarCouncil;
     this.dispose();
-    go();
+    go(tab);
   }
 
   /** A step of the guided first match was finished: say so, chime, and ping the next objective on the minimap. */
@@ -1439,6 +1463,7 @@ export class Game {
         const t = UNITS[ev.t];
         if (!t) break;
         if (t.class === 'god') {
+          this.myGodsSummoned++;
           hud.message(`${t.name}, ${t.title || 'god'}, answers your call!`, 'good', { icon: t.icon });
           hud.showArrival(t);
           sfx.play('summon_god');
@@ -1588,10 +1613,14 @@ export class Game {
         break;
       case 'boonChosen':
         if (ev.player === me) {
+          this.myBoonsChosen++;
           const b = getBoon(ev.boon);
           hud.message(b ? `Oracle's Blessing claimed: ${b.name}!` : 'Oracle\'s Blessing claimed!', 'good', { icon: (b && b.icon) || '🔮' });
           sfx.play('boon');
         }
+        break;
+      case 'relic':
+        if (ev.what === 'house' && ev.player === me) this.myRelicsHoused++;
         break;
       default:
         break;

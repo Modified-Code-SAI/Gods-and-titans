@@ -78,6 +78,24 @@ export function forcedWeather(kind) {
   return out;
 }
 
+/**
+ * Deterministic distant lightning sheet flash (0..1) during heavy rain (rain > 0.65).
+ * Fires at most once per 16-second storm bucket with a soft 0.24s double-pulse envelope. Pure.
+ */
+export function stormFlashAt(simSeconds, seed, rain) {
+  if (!(rain > 0.65) || !Number.isFinite(simSeconds) || simSeconds < 0) return 0;
+  const bucket = Math.floor(simSeconds / 16);
+  const roll = hashSeed(`${seed}:flash:${bucket}:roll`) / 4294967296;
+  if (roll > 0.55) return 0;
+  const offset = 2 + 12 * (hashSeed(`${seed}:flash:${bucket}:at`) / 4294967296);
+  const dt = (simSeconds - bucket * 16) - offset;
+  if (dt < 0 || dt > 0.28) return 0;
+  const p1 = Math.exp(-((dt - 0.04) * (dt - 0.04)) / 0.0014);
+  const p2 = 0.65 * Math.exp(-((dt - 0.15) * (dt - 0.15)) / 0.0022);
+  const strength = clamp01((rain - 0.65) / 0.35);
+  return clamp01((p1 + p2) * strength);
+}
+
 const _grey = new THREE.Color();
 const RAIN_GREY = new THREE.Color(0.55, 0.6, 0.66);
 const SNOW_GREY = new THREE.Color(0.8, 0.83, 0.88);

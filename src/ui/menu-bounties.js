@@ -1,0 +1,137 @@
+// War Room "Bounties & Mastery" tab (Cycle 2):
+// 1. Three active repeatable Mythic Contracts with progress bars, Swap button, and glowing
+//    Claim Favor + XP CTA that rotates in a fresh contract live with forge audio feedback.
+// 2. Ten Pantheons Mastery Track (Lv. 1..10 per pantheon) showing XP progress, unlocked titles,
+//    and the 5 tangible Milestone Perks (Lv.2 / Lv.4 / Lv.6 / Lv.8 / Lv.10) automatically active
+//    whenever you command that Pantheon in Campaign missions.
+import { h, setChildren } from './menu-dom.js';
+import { PANTHEON_LIST } from '../data/index.js';
+import { PANTHEON_MASTERY_PERKS, pantheonMastery } from '../data/progression.js';
+import { BOUNTY_CATEGORIES, MYTHIC_BOUNTY_BY_ID } from '../data/bounties.js';
+import { getBounties, claimBounty, rerollBounty, readyBountyCount } from '../game/bounties.js';
+import { getProgression } from '../game/progression.js';
+import { pantheonEmblem } from './menu-pantheons.js';
+import { sfx } from '../audio/sfx.js';
+
+const fmt = (n) => Math.round(n || 0).toLocaleString('en-US');
+
+/**
+ * Render the Mythic Contracts & Pantheon Mastery screen inside the Campaign War Room.
+ * @param {{ onChanged?: () => void }} [opts]
+ */
+export function renderBountiesAndMastery({ onChanged = null } = {}) {
+  const root = h('div.mw-bounties');
+  let claimFlash = null; // transient golden confirmation banner after claiming a contract
+
+  function rebuild() {
+    const state = getBounties();
+    const prog = getProgression();
+    const readyN = readyBountyCount(state);
+
+    // 1) Active Mythic Contracts (3 slots)
+    const cards = state.slots.map((slot) => {
+      const def = MYTHIC_BOUNTY_BY_ID[slot.id];
+      if (!def) return null;
+      const cat = BOUNTY_CATEGORIES[def.category] || { name: 'Contract', icon: '📜' };
+      const cur = Math.min(def.target, slot.progress || 0);
+      const pct = Math.min(100, Math.round((cur / def.target) * 100));
+      const done = cur >= def.target;
+
+      const action = done
+        ? h('button.mw-btn.mw-btn--small.mw-btn--primary.mw-bounty-claim', {
+          type: 'button',
+          onclick: () => {
+            const res = claimBounty(def.id);
+            if (res.ok) {
+              sfx.play('forge');
+              const g = res.grant;
+              claimFlash = g && g.levelsGained > 0
+                ? `Claimed ${def.name}: +${fmt(g.favorGained)} Favor & +${fmt(g.xpGained)} XP — LEVEL UP to Lv. ${g.nextRank.level}!`
+                : `Claimed ${def.name}: +${fmt(def.favor)} Divine Favor & +${fmt(def.xp)} Commander XP!`;
+              rebuild();
+              if (onChanged) onChanged();
+            } else {
+              sfx.play('error');
+            }
+          },
+        }, `✅ Claim +${fmt(def.favor)} Favor`)
+        : h('button.mw-btn.mw-btn--small.mw-btn--ghost.mw-bounty-swap', {
+          type: 'button',
+          title: 'Swap this contract for a different Mythic Bounty',
+          onclick: () => {
+            const res = rerollBounty(def.id);
+            if (res.ok) {
+              sfx.play('click');
+              claimFlash = null;
+              rebuild();
+              if (onChanged) onChanged();
+            }
+          },
+        }, '🔁 Swap');
+
+      return h('article.mw-bounty-card', { class: done ? 'is-done' : '' },
+        h('div.mw-bounty-top',
+          h('span.mw-bounty-cat', h('i', cat.icon), h('span', cat.name)),
+          h('span.mw-bounty-rewards',
+            h('span.mw-bounty-rew.is-favor', `+${fmt(def.favor)} ✨`),
+            h('span.mw-bounty-rew', `+${fmt(def.xp)} XP`))),
+        h('div.mw-bounty-head',
+          h('span.mw-bounty-ico', def.icon),
+          h('div.mw-bounty-titles',
+            h('h4.mw-bounty-name', def.name),
+            h('p.mw-bounty-desc', def.desc))),
+        h('div.mw-bounty-prog',
+          h('div.mw-bounty-bar', h('i.mw-bounty-fill', { style: { width: `${pct}%` } })),
+          h('span.mw-bounty-num', `${fmt(cur)} / ${fmt(def.target)}`)),
+        h('div.mw-bounty-foot', action));
+    }).filter(Boolean);
+
+    // 2) 10 Pantheons Mastery Track
+    const totalPerksUnlocked = PANTHEON_LIST.reduce((sum, p) => {
+      const m = pantheonMastery(p.id, (prog.pantheonXp && prog.pantheonXp[p.id]) || 0);
+      return sum + PANTHEON_MASTERY_PERKS.filter((pk) => m.level >= pk.level).length;
+    }, 0);
+
+    const masteryCards = PANTHEON_LIST.map((p) => {
+      const xp = (prog.pantheonXp && prog.pantheonXp[p.id]) || 0;
+      const m = pantheonMastery(p.id, xp);
+      const pct = Math.round(m.progress * 100);
+      const perkChips = PANTHEON_MASTERY_PERKS.map((pk) => {
+        const open = m.level >= pk.level;
+        return h('span.mw-mp-chip', {
+          class: open ? 'is-open' : 'is-locked',
+          title: `Mastery Lv. ${pk.level} — ${pk.name}: ${pk.description}`,
+        },
+        h('i', pk.icon),
+        h('b', `Lv.${pk.level}`),
+        h('span', pk.short));
+      });
+      return h('article.mw-mastery-card', { class: m.level >= 2 ? 'is-active' : '' },
+        h('div.mw-mastery-head',
+          h('span.mw-mastery-emblem', { 'aria-hidden': 'true' }, pantheonEmblem(p.id)),
+          h('div.mw-mastery-titles',
+            h('div.mw-mastery-row',
+              h('b.mw-mastery-name', p.name),
+              h('span.mw-mastery-lv', `Lv. ${m.level} / 10`)),
+            h('small.mw-mastery-sub', `${m.title}${m.max ? ' · Max Mastery' : ` · ${fmt(m.into)} / ${fmt(m.need)} XP`}`))),
+        h('div.mw-mastery-bar', h('i.mw-mastery-fill', { style: { width: `${pct}%` } })),
+        h('div.mw-mp-list', ...perkChips));
+    });
+
+    setChildren(root,
+      h('div.mw-wc-section',
+        h('div.mw-wc-sec-head',
+          h('h3.mw-label', `Active Mythic Contracts${readyN > 0 ? ` (${readyN} Ready to Claim!)` : ''}`),
+          h('span.mw-wc-sec-sub', `${fmt(state.completedTotal)} fulfilled · Progresses in Campaign, Skirmish, Daily & Trial`)),
+        claimFlash ? h('div.mw-bounty-toast', { role: 'status' }, h('span', '✨'), h('b', claimFlash)) : null,
+        h('div.mw-bounty-grid', ...cards)),
+      h('div.mw-wc-section',
+        h('div.mw-wc-sec-head',
+          h('h3.mw-label', `Pantheon Mastery Perks (${totalPerksUnlocked} / ${PANTHEON_LIST.length * PANTHEON_MASTERY_PERKS.length} Unlocked)`),
+          h('span.mw-wc-sec-sub', 'Earn Pantheon XP in any match to unlock permanent combat bonuses whenever you command that Pantheon.')),
+        h('div.mw-mastery-grid', ...masteryCards)));
+  }
+
+  rebuild();
+  return root;
+}

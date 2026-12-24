@@ -7,13 +7,16 @@ const VENDOR = new URL('../../vendor/three/', import.meta.url).href;
 register(`data:text/javascript,${encodeURIComponent(`
 export async function resolve(spec, ctx, next) {
   if (spec === 'three') return { url: ${JSON.stringify(`${VENDOR}three.module.js`)}, shortCircuit: true };
+  if (spec.startsWith('three/addons/')) return { url: ${JSON.stringify(`${VENDOR}addons/`)} + spec.slice(13), shortCircuit: true };
   return next(spec, ctx);
 }`)}`);
 
 const THREE = await import('three');
-const { LightPoolLayer, lightPoolFalloff } = await import('../../src/render/light-pools.js');
+const { LightPoolLayer, lightPoolFalloff, ELEMENT_POOL_COLORS } = await import('../../src/render/light-pools.js');
 const { WildlifeLayer, wildlifeState } = await import('../../src/render/wildlife.js');
 const { WORLD_UNIFORMS } = await import('../../src/render/shading.js');
+const { stormFlashAt } = await import('../../src/render/weather.js');
+const { VFXSystem } = await import('../../src/render/vfx.js');
 
 test('lightPoolFalloff is strictly monotone, smooth, and hits exact 0 at r = 1 with zero edge slope', () => {
   assert.equal(lightPoolFalloff(0), 1);
@@ -72,4 +75,38 @@ test('WildlifeLayer soars by day, shelters in heavy storms, disables on low, and
 
 test('WORLD_UNIFORMS exposes uWetness for rain surface sheen', () => {
   assert.ok(WORLD_UNIFORMS.uWetness && typeof WORLD_UNIFORMS.uWetness.value === 'number');
+});
+
+test('LightPoolLayer transient spell pulses decay cleanly and stormFlashAt stays bounded', () => {
+  const parent = new THREE.Group();
+  const pools = new LightPoolLayer(parent, 16);
+  pools.addPulse(20, 0.06, 20, 5.0, ELEMENT_POOL_COLORS.lightning, 0.9, 0.5);
+  pools.begin(1.0);
+  pools.flushPulses(0.1);
+  pools.end();
+  assert.equal(pools.mesh.count, 1);
+  for (let i = 0; i < 5; i++) {
+    pools.begin(1.1 + i * 0.1);
+    pools.flushPulses(0.1);
+    pools.end();
+  }
+  assert.equal(pools.mesh.count, 0, 'pulse expired cleanly');
+  pools.dispose();
+
+  const scene = new THREE.Scene();
+  const vfx = new VFXSystem(scene, () => 0, { quality: 'high' });
+  vfx.spawnHearthWisp({ x: 5, y: 5, h: 1.5, kind: 'smoke' });
+  vfx.spawnHearthWisp({ x: 8, y: 8, h: 1.8, kind: 'incense' });
+  assert.equal(vfx.alpha.count, 1, 'hearth smoke emitted into alpha layer');
+  assert.equal(vfx.add.count, 1, 'sacred incense emitted into additive layer');
+  vfx.dispose();
+
+  assert.equal(stormFlashAt(100, 42, 0.3), 0, 'light rain has no lightning flashes');
+  let maxFlash = 0;
+  for (let t = 0; t < 200; t += 0.05) {
+    const f = stormFlashAt(t, 42, 0.95);
+    assert.ok(f >= 0 && f <= 1);
+    if (f > maxFlash) maxFlash = f;
+  }
+  assert.ok(maxFlash > 0.2, 'heavy storm produces at least one distant lightning sheet flash');
 });

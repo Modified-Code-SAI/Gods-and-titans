@@ -7,6 +7,7 @@ import { sfx } from '../audio/sfx.js';
 import { PANTHEONS } from '../data/index.js';
 import { LEVEL_UP_FAVOR, MASTERY_UP_FAVOR, WAR_COUNCIL_UPGRADES } from '../data/progression.js';
 import { getProgression, canPurchaseUpgrade } from '../game/progression.js';
+import { readyBountyCount } from '../game/bounties.js';
 import { pantheonEmblem } from './menu-pantheons.js';
 
 const fmt = (n) => Math.round(n || 0).toLocaleString('en-US');
@@ -102,17 +103,27 @@ export function buildRewardCeremony(rw, { onWarCouncil = null } = {}) {
       el('span', null, el('b', null, `Legendary Relic Unlocked: ${r.name}! `), `${r.description}${equipped ? ' (Auto-equipped for your next mission!)' : ''}`));
   }).filter(Boolean);
 
-  // Can the player afford a War Council upgrade right now?
+  const bountyNodes = (rw.bountiesCompleted || []).map((b) => el('div', 'hud-rw-banner is-bounty',
+    el('span', 'hud-rw-banner-ico', b.icon || '📜'),
+    el('span', null, el('b', null, `Mythic Contract Complete: ${b.name}! `), `Claim +${fmt(b.favor)} Favor & +${fmt(b.xp)} XP in the War Room.`)));
+
+  // Can the player afford a War Council upgrade or claim a completed Mythic Bounty right now?
   const affordable = WAR_COUNCIL_UPGRADES.filter((u) => canPurchaseUpgrade(u.id, prog).ok).length;
+  const readyBounties = Number.isFinite(rw.bountiesReady) ? rw.bountiesReady : readyBountyCount();
+  const actionCount = affordable + readyBounties;
   let ctaBtn = null;
   if (typeof onWarCouncil === 'function') {
-    ctaBtn = el('button', `mw-btn mw-btn--small${affordable > 0 ? ' mw-btn--primary' : ' mw-btn--ghost'} hud-rw-wc-btn`,
-      affordable > 0 ? `⚒️ War Council (${affordable} upgrade${affordable === 1 ? '' : 's'} ready!)` : '⚒️ Open War Council');
+    const label = readyBounties > 0
+      ? `📜 Claim ${readyBounties} Contract${readyBounties === 1 ? '' : 's'} & War Council`
+      : affordable > 0
+        ? `⚒️ War Council (${affordable} upgrade${affordable === 1 ? '' : 's'} ready!)`
+        : '⚒️ Open War Council';
+    ctaBtn = el('button', `mw-btn mw-btn--small${actionCount > 0 ? ' mw-btn--primary' : ' mw-btn--ghost'} hud-rw-wc-btn`, label);
     ctaBtn.type = 'button';
     ctaBtn.addEventListener('click', (e) => {
       e.stopPropagation();
       sfx.play('click');
-      onWarCouncil();
+      onWarCouncil(readyBounties > 0 ? 'bounties' : 'council');
     });
   }
 
@@ -130,6 +141,7 @@ export function buildRewardCeremony(rw, { onWarCouncil = null } = {}) {
     panBlock,
     favorBar,
     favorChips.length ? el('div', 'hud-rw-chips', ...favorChips) : null,
+    ...bountyNodes,
     ...milestoneNodes,
     ...relicNodes);
 

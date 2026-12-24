@@ -129,18 +129,18 @@ const LOOKS = [
     vignette: 0.33, glow: 0.24, cloud: 1.1, rim: '#ffb87a', shaft: 0.8, lamp: 0.06, night: 0.05,
   },
   {
-    // dusk: regal rose-crimson light over deep violet shadow, warm hearth lanterns waking (crisp, never washed pink)
+    // dusk: warm twilight rose light over deep violet shadow, warm hearth lanterns waking
     name: 'dusk', hour: 19,
-    key: '#ffa2b4', keyI: 6.2,
-    hemiSky: '#8c7ce8', hemiGround: '#7a4864', hemiI: 1.34,
-    envI: 0.54,
-    zenith: '#2c1e78', horizon: '#f27da4', ground: '#30182e',
-    haze: '#b87ab8', hazeNear: -4, hazeFar: 92,
-    exposure: 1.06,
-    bloom: 0.74, bloomThr: 0.88, bloomKnee: 0.5, bloomRad: 0.92,
-    contrast: 1.18, saturation: 1.14,
-    shadowTint: [0.8, 0.86, 1.22], highlightTint: [1.1, 0.97, 0.96],
-    vignette: 0.35, glow: 0.19, cloud: 0.82, rim: '#ff8cb0', shaft: 0.52, lamp: 0.82, night: 0.42,
+    key: '#ffb8be', keyI: 4.8,
+    hemiSky: '#8088e6', hemiGround: '#6c4d52', hemiI: 1.24,
+    envI: 0.52,
+    zenith: '#282476', horizon: '#f28b9a', ground: '#2e1c28',
+    haze: '#b882a6', hazeNear: -4, hazeFar: 92,
+    exposure: 1.04,
+    bloom: 0.72, bloomThr: 0.88, bloomKnee: 0.5, bloomRad: 0.92,
+    contrast: 1.18, saturation: 1.12,
+    shadowTint: [0.82, 0.88, 1.2], highlightTint: [1.04, 0.99, 0.98],
+    vignette: 0.35, glow: 0.19, cloud: 0.82, rim: '#ffa4b2', shaft: 0.52, lamp: 0.82, night: 0.42,
   },
   {
     // the blue hour: no direct light at all, just the sky; the key light changes hands here

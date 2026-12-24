@@ -380,6 +380,33 @@ export class VFXSystem {
     this.dustAt(x, y, Number.isFinite(size) && size > 0 ? Math.min(size, 8) : 1);
   }
 
+  /**
+   * Subtle ambient settlement wisp (chimney smoke on hearths/forges, golden incense
+   * on temples/shrines, amethyst-gold embers on Titan Gates). Reuses the pooled
+   * particle layers with zero extra draw calls and respects the load budget.
+   */
+  spawnHearthWisp({ x, y, h = 1.4, kind = 'smoke' } = {}) {
+    if (this.disposed || this.budget < 0.55 || !Number.isFinite(x) || !Number.isFinite(y)) return;
+    const wy = this.ground(x, y) + h;
+    if (kind === 'incense' || kind === 'portal') {
+      const col = kind === 'portal' ? COLORS.soul : COLORS.gold;
+      const p = this.add.add(
+        x + rnd(-0.22, 0.22), wy, y + rnd(-0.22, 0.22),
+        rnd(-0.08, 0.14), rnd(0.45, 0.85), rnd(-0.08, 0.12),
+        rnd(1.4, 2.4), rnd(0.14, 0.24), 0.05, col, kind === 'portal' ? 0.62 : 0.48, CELL.STAR, -0.04, 0.4,
+      );
+      this.add.setFadeIn(p, 0.28);
+      return;
+    }
+    const p = this.alpha.add(
+      x + rnd(-0.14, 0.14), wy, y + rnd(-0.14, 0.14),
+      rnd(0.08, 0.24), rnd(0.35, 0.62), rnd(-0.06, 0.12),
+      rnd(2.4, 3.8), rnd(0.24, 0.36), rnd(0.75, 1.15), COLORS.dust, 0.22, CELL.SMOKE, -0.05, 0.5,
+    );
+    this.alpha.setSpin(p, Math.random() * TAU, rnd(-0.35, 0.35));
+    this.alpha.setFadeIn(p, 0.4);
+  }
+
   /** spawnDust without the argument object (used inside update). */
   dustAt(x, y, s) {
     const gz = this.ground(x, y);

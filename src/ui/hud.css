@@ -3402,6 +3402,7 @@
   font-size: max(0.86em, var(--mw-min-text));
   line-height: 1.35;
 }
+.hud-rw-banner.is-bounty { background: rgba(44, 110, 68, 0.24); border: 1px solid rgba(124, 224, 146, 0.72); color: #e2fce8; }
 .hud-rw-banner.is-chest { background: rgba(227, 184, 79, 0.16); border: 1px solid rgba(255, 214, 102, 0.65); color: #fff2cc; }
 .hud-rw-banner.is-relic { background: rgba(112, 86, 184, 0.22); border: 1px solid rgba(198, 166, 255, 0.68); color: #efe4ff; }
 .hud-rw-banner-ico { font-family: var(--mw-emoji); font-size: 1.35em; line-height: 1; }

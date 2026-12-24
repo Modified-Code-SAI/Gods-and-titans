@@ -14,10 +14,10 @@ import { UNITS, BUILDINGS, PANTHEONS } from '../data/index.js';
 import { rankName, RANK_COLORS } from '../data/ranks.js';
 import { wallConnections } from '../data/walls.js';
 import { resolveLandscape } from '../data/landscapes.js';
-import { weatherAt, forcedWeather, applyWeather, WeatherLayer } from './weather.js';
+import { weatherAt, forcedWeather, applyWeather, WeatherLayer, stormFlashAt } from './weather.js';
 import { AmbientMotesLayer } from './ambient-motes.js';
 import { WildlifeLayer } from './wildlife.js';
-import { LightPoolLayer } from './light-pools.js';
+import { LightPoolLayer, ELEMENT_POOL_COLORS } from './light-pools.js';
 import { buildUnitModel, preloadUnitModels, clearUnitModelCache, AIR_HOVER_HEIGHT } from './models/unit-models.js';
 import { unitLook } from './models/unit-looks.js';
 import { RICH_PANTHEONS, richSupported } from './models/rich-humanoid.js';
@@ -105,7 +105,7 @@ const FOLLOW_SHAPES = new Set(['buff', 'shield', 'heal']);
 
 const STATUS_SLOW = new THREE.Color('#8fd4ff');
 const STATUS_INVULN = new THREE.Color('#ffd76a');
-const POOL_HEARTH = new THREE.Color(1.05, 0.58, 0.22);
+const POOL_HEARTH = new THREE.Color(0.96, 0.76, 0.42);
 const POOL_PORTAL = new THREE.Color(0.32, 0.74, 1.25);
 const POOL_SACRED = new THREE.Color(0.86, 0.82, 0.42);
 const POOL_MINE = new THREE.Color(0.95, 0.74, 0.22);
@@ -1308,6 +1308,11 @@ export class GameRenderer {
           }
         }
         vfx.spawnEffect(opts);
+        if (this.lightPools && Number.isFinite(ev.x) && Number.isFinite(ev.y)) {
+          const pc = ELEMENT_POOL_COLORS[ev.el] || ELEMENT_POOL_COLORS.holy;
+          const pr = clamp((ev.r || 1.8) * 1.45, 2.2, 7.5);
+          this.lightPools.addPulse(ev.x, this.groundAt(ev.x, ev.y) + 0.06, ev.y, pr, pc, 0.72, clamp((ev.duration || 0.5) * 0.7, 0.35, 0.95));
+        }
         if ((ev.duration || 0) > 1) {
           const z = this.recentZones;
           z.push({ x: ev.x, y: ev.y, t: this.time });
@@ -1323,6 +1328,10 @@ export class GameRenderer {
         if (SHOW_SUMMON.has(def.class)) {
           const el = (def.attack && def.attack.element) || (def.abilities[0] && def.abilities[0].vfx && def.abilities[0].vfx.element) || 'holy';
           vfx.spawnSummon({ x: e.x, y: e.y, scale: def.visual.scale || 1, el });
+          if (this.lightPools) {
+            const pc = ELEMENT_POOL_COLORS[el] || ELEMENT_POOL_COLORS.holy;
+            this.lightPools.addPulse(e.x, this.groundAt(e.x, e.y) + 0.06, e.y, def.class === 'titan' ? 8.5 : 5.4, pc, def.class === 'titan' ? 1.15 : 0.85, 1.05);
+          }
         } else {
           vfx.spawnDust({ x: e.x, y: e.y, size: 0.7 });
         }
@@ -1334,6 +1343,7 @@ export class GameRenderer {
         const x = e.ix ?? e.x;
         const y = e.iy ?? e.y;
         vfx.spawnLevelUp({ x, y });
+        if (this.lightPools) this.lightPools.addPulse(x, this.groundAt(x, y) + 0.06, y, 4.6, ELEMENT_POOL_COLORS.holy, 0.88, 0.9);
         const u = this.units.get(ev.id);
         this.showFloatingText(x, y, `Level ${ev.level}`, '#ffe27a', (u ? u.height : 2) + 0.5);
         break;
@@ -1371,7 +1381,27 @@ export class GameRenderer {
           if (e.k !== 'b' || e.o !== ev.player || e.t !== 'town_center' || !vs.isEntityVisible(e)) continue;
           vfx.spawnSummon({ x: e.x, y: e.y, scale: 3, el: 'holy' });
           vfx.spawnDust({ x: e.x, y: e.y, size: 4 });
+          if (this.lightPools) this.lightPools.addPulse(e.x, this.groundAt(e.x, e.y) + 0.06, e.y, 7.2, ELEMENT_POOL_COLORS.holy, 1.0, 1.25);
           if (ev.player === vs.myIndex) this.showFloatingText(e.x, e.y, tierLabel, '#ffe68a', 4.2, 1.2);
+        }
+        break;
+      }
+      case 'boonChosen': {
+        if (ev.player !== vs.myIndex) break;
+        for (const e of vs.entities.values()) {
+          if (e.k !== 'b' || e.o !== ev.player || e.t !== 'town_center') continue;
+          vfx.spawnLevelUp({ x: e.x, y: e.y });
+          if (this.lightPools) this.lightPools.addPulse(e.x, this.groundAt(e.x, e.y) + 0.06, e.y, 6.4, ELEMENT_POOL_COLORS.arcane, 0.92, 1.1);
+          this.showFloatingText(e.x, e.y, 'Oracle Blessing!', '#ffe699', 4.0, 1.12);
+          break;
+        }
+        break;
+      }
+      case 'relic': {
+        if (ev.ev === 'house' && this.visibleAt(ev.x, ev.y)) {
+          vfx.spawnLevelUp({ x: ev.x, y: ev.y });
+          if (this.lightPools) this.lightPools.addPulse(ev.x, this.groundAt(ev.x, ev.y) + 0.06, ev.y, 5.2, ELEMENT_POOL_COLORS.holy, 0.85, 1.0);
+          if (ev.player === vs.myIndex) this.showFloatingText(ev.x, ev.y, 'Relic Enshrined!', '#ffe48a', 3.4, 1.08);
         }
         break;
       }
@@ -2239,10 +2269,10 @@ export class GameRenderer {
           const lamp = WORLD_UNIFORMS.uLamp.value;
           const isLow = this.quality === 'low';
           if (b.def.id === 'titan_gate') {
-            this.lightPools.add(bx, b.baseY + 0.04, by + 0.25, b.size * 1.25, POOL_PORTAL, (isLow ? 0.85 : 0.45) + (isLow ? 1.25 : 0.65) * lamp, 1.3 + b.id * 0.37);
+            this.lightPools.add(bx, b.baseY + 0.04, by + 0.25, b.size * 1.25, POOL_PORTAL, (isLow ? 0.55 : 0.45) + (isLow ? 0.72 : 0.65) * lamp, 1.3 + b.id * 0.37);
           } else if (lamp > 0.08) {
             const isHoly = b.def.id === 'temple' || b.def.id === 'shrine';
-            const boost = (isLow ? 2.25 : 0.54) * lamp * (isHoly ? 1.3 : 1.0);
+            const boost = (isLow ? 0.85 : 0.54) * lamp * (isHoly ? 1.22 : 1.0);
             this.lightPools.add(bx, b.baseY + 0.04, b.ty + b.size + 0.15, 2.1 + b.size * 0.68, POOL_HEARTH, boost, 1.0 + (b.id % 19) * 0.63);
           }
         }
@@ -2260,6 +2290,26 @@ export class GameRenderer {
       const own = b.relation === 'own' || b.relation === 'ally';
       if (!wall && !unfinished && e.hp < mhp * 0.66 && (own || this.visibleAt(bx, by))) {
         fires.addBuilding(e.id, bx, b.baseY, by, b.size, b.height, frac);
+      } else if (
+        !wall && !unfinished && this.quality !== 'low' && zd < 62 && this.vfx && this.vfx.budget > 0.65
+        && (this.weatherNow?.rain || 0) < 0.6 && (own || this.visibleAt(bx, by))
+      ) {
+        const id = b.def.id;
+        const wispKind = id === 'titan_gate'
+          ? 'portal'
+          : (id === 'temple' || id === 'shrine')
+            ? 'incense'
+            : (id === 'town_center' || id === 'house' || id === 'manor' || id === 'armory' || id === 'barracks')
+              ? 'smoke'
+              : null;
+        if (wispKind) {
+          if (b.wispCd === undefined) b.wispCd = ((b.id * 37) % 100) * 0.018;
+          b.wispCd -= dt;
+          if (b.wispCd <= 0) {
+            b.wispCd = wispKind === 'smoke' ? (1.35 + ((b.id * 17) % 10) * 0.14) : (0.95 + ((b.id * 13) % 10) * 0.12);
+            this.vfx.spawnHearthWisp({ x: bx, y: by, h: Math.max(1.1, b.height * 0.88), kind: wispKind });
+          }
+        }
       }
       const w = wall ? 0.9 * zk : clamp(b.size * 0.62, 1.3, 2.8) * zk;
       const h = (wall ? 0.1 : 0.13) * zk;
@@ -2322,7 +2372,10 @@ export class GameRenderer {
     rings.end();
     bars.end();
     blobs.end();
-    if (this.lightPools) this.lightPools.end();
+    if (this.lightPools) {
+      this.lightPools.flushPulses(dt);
+      this.lightPools.end();
+    }
     stars.end();
     this.status.end();
     fires.end();
@@ -2516,6 +2569,15 @@ export class GameRenderer {
     const wm = this.weatherMode;
     this.weatherNow = wm === 'auto' ? weatherAt(clock, this.weatherSeed, this.weatherLand) : forcedWeather(wm);
     applyWeather(s, this.weatherNow);
+    const flash = (this.shakeScale ?? 1) > 0 ? stormFlashAt(clock, this.weatherSeed, this.weatherNow.rain || 0) : 0;
+    if (flash > 0.005) {
+      const lift = flash * 0.42;
+      s.hemiIntensity *= 1 + lift;
+      s.hemiSky.r = Math.min(1.3, s.hemiSky.r + lift * 0.25);
+      s.hemiSky.g = Math.min(1.35, s.hemiSky.g + lift * 0.32);
+      s.hemiSky.b = Math.min(1.5, s.hemiSky.b + lift * 0.48);
+      s.ambientSky.copy(s.hemiSky).multiplyScalar(s.hemiIntensity);
+    }
     applyAtmosphere(s);
     WORLD_UNIFORMS.uWetness.value = this.weatherNow ? Math.max(0, Math.min(1, this.weatherNow.rain || 0)) : 0;
     // low draws without the post pipeline, so the grade (warm highlights, cool shadows) goes into the lights

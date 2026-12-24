@@ -686,7 +686,7 @@ export class Overlays {
       ? (record.previous > 0 ? `A new best! Your old best was wave ${record.previous}.` : 'Your first trial: the bar is set.')
       : `Your best: wave ${record.best}.`) : null;
     const ceremony = buildRewardCeremony(rewards, {
-      onWarCouncil: typeof this.game.openWarCouncil === 'function' && this.game.onWarCouncil ? () => this.game.openWarCouncil() : null,
+      onWarCouncil: typeof this.game.openWarCouncil === 'function' && this.game.onWarCouncil ? (tab) => this.game.openWarCouncil(tab) : null,
     });
     const node = el('div', `mw-panel hud-opanel hud-gameover is-${survival ? 'defeat is-survival' : result}`,
       el('div', 'hud-go-crest', survival ? '🐉' : result === 'victory' ? '🏆' : result === 'defeat' ? '💀' : '⚖️'),

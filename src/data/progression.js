@@ -47,6 +47,30 @@ export const PANTHEON_MASTERY_TITLES = Object.freeze({
   west_african: ['Oyo Captain', 'Crown of the Griot'],
 });
 
+/**
+ * Tangible Pantheon Mastery Perks unlocked at Mastery Levels 2, 4, 6, 8, and 10.
+ * Automatically applied in solo Campaign missions whenever commanding that Pantheon!
+ */
+export const PANTHEON_MASTERY_PERKS = Object.freeze([
+  { id: 'pm_lv2', level: 2, icon: '🙏', name: 'Devout Chorus', short: '+5% Prayer Faith',
+    effects: [{ type: 'building', building: 'shrine', stat: 'faith', amount: 0.05 }, { type: 'building', building: 'temple', stat: 'faith', amount: 0.05 }],
+    description: 'Shrines and Temples generate +5% more Faith.' },
+  { id: 'pm_lv4', level: 4, icon: '🐉', name: 'Mythic Bloodline', short: '+6% Creature HP & Relic',
+    effects: [{ type: 'unit', classes: ['creature'], stat: 'hp', amount: 0.06 }],
+    description: 'Mythical creatures gain +6% health (and unlocks this Pantheon\'s Chapter Relic).' },
+  { id: 'pm_lv6', level: 6, icon: '⚡', name: 'Divine Conduit', short: '-8% Ability Cooldown',
+    effects: [{ type: 'perk', stat: 'cooldown', amount: 0.08 }],
+    description: 'God and Titan abilities recharge 8% faster.' },
+  { id: 'pm_lv8', level: 8, icon: '⚔️', name: 'Sacred Steel', short: '+8% Soldier Damage',
+    effects: [{ type: 'unit', classes: ['infantry', 'ranged'], stat: 'damage', amount: 0.08 }],
+    description: 'Warriors, Archers, and Elites deal +8% damage.' },
+  { id: 'pm_lv10', level: 10, icon: '👑', name: 'Sovereign Avatar', short: '+1 God Lv & +5% Speed',
+    effects: [{ type: 'godLevel', amount: 1 }, { type: 'unit', classes: ['infantry', 'ranged', 'creature', 'god'], stat: 'speed', amount: 0.05 }],
+    description: 'Gods arrive +1 Level higher and your army marches 5% faster.' },
+]);
+
+export const PANTHEON_MASTERY_PERK_BY_ID = Object.freeze(Object.fromEntries(PANTHEON_MASTERY_PERKS.map((p) => [p.id, p])));
+
 /** Campaign difficulty tiers with AI scaling and XP/Favor multipliers. */
 export const CAMPAIGN_DIFFICULTIES = Object.freeze([
   { id: 'story', name: 'Story', mult: 0.8, icon: '📜', desc: 'A gentler pace to experience the mythic saga (0.8× Favor & XP).' },
@@ -348,10 +372,10 @@ export const ORACLE_BOONS = Object.freeze([
 
 export const ORACLE_BOON_BY_ID = Object.freeze(Object.fromEntries(ORACLE_BOONS.map((b) => [b.id, b])));
 
-/** Look up any progression boon (War Council upgrade, Chapter Relic, or Oracle Boon) by id. */
+/** Look up any progression boon (War Council upgrade, Chapter Relic, Mastery Perk, or Oracle Boon) by id. */
 export function getBoon(id) {
   if (typeof id !== 'string') return null;
-  return WAR_COUNCIL_BY_ID[id] || CHAPTER_RELIC_BY_ID[id] || ORACLE_BOON_BY_ID[id] || null;
+  return WAR_COUNCIL_BY_ID[id] || CHAPTER_RELIC_BY_ID[id] || PANTHEON_MASTERY_PERK_BY_ID[id] || ORACLE_BOON_BY_ID[id] || null;
 }
 
 /** Effects array for a boon id (upgrades.js vocabulary), or []. */

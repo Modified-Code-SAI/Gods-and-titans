@@ -67,6 +67,7 @@ uniform vec3 uSkyZenith;
 uniform vec3 uSkyHorizon;
 uniform vec3 uSkyAmbient;
 uniform float uNight;
+uniform float uWetness;
 uniform vec3 uShallow;
 uniform vec3 uMid;
 uniform vec3 uDeep;
@@ -106,6 +107,18 @@ void main() {
   #ifdef WATER_HQ
     slope += ( texture2D( uFx, p * vec2( 0.31, 0.29 ) + vec2( - t * 0.021, t * 0.033 ) + 0.41 ).gr - 0.5 ) * 0.22;
   #endif
+  if ( uWetness > 0.04 ) {
+    // animated concentric raindrop ring ripples across water during showers
+    vec2 cell = floor( p * 1.45 );
+    vec2 local = fract( p * 1.45 ) - 0.5;
+    float h = fract( sin( dot( cell, vec2( 127.1, 311.7 ) ) ) * 43758.5453 );
+    float phase = fract( t * 1.35 + h * 6.2831 );
+    float dist = length( local );
+    float ring = sin( ( dist - phase * 0.52 ) * 28.0 ) * exp( -dist * 5.0 ) * ( 1.0 - phase );
+    float mask = smoothstep( 0.02, 0.12, dist ) * ( 1.0 - smoothstep( 0.36, 0.52, dist ) );
+    vec2 dir = local / max( dist, 0.001 );
+    slope += dir * ring * mask * uWetness * 0.22;
+  }
   slope = slope * calm + swell( p, t ) * calm;
   vec3 N = normalize( vec3( - slope.x, 1.0, - slope.y ) );
   vec3 V = normalize( cameraPosition - vWPos );
@@ -274,6 +287,7 @@ export function buildWater(map, { fx, noise, time = { value: 0 }, hq = true, fie
   uniforms.uSkyHorizon = shared('uSkyHorizon', () => lin('#cfdbe6'));
   uniforms.uSkyAmbient = shared('uSkyAmbient', () => new THREE.Color(0xbccff2).multiplyScalar(0.68));
   uniforms.uNight = shared('uNight', () => 0);
+  uniforms.uWetness = shared('uWetness', () => 0);
   uniforms.uFx = { value: fx };
   uniforms.uNoise = { value: noise };
   uniforms.uFowTex = FOW_UNIFORMS.uFowTex;

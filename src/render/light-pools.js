@@ -66,10 +66,24 @@ void main() {
   gl_FragColor = vec4( vCol * w, 1.0 );
 }`;
 
+export const ELEMENT_POOL_COLORS = Object.freeze({
+  fire: new THREE.Color(1.0, 0.45, 0.14),
+  lightning: new THREE.Color(0.45, 0.78, 1.0),
+  holy: new THREE.Color(1.0, 0.85, 0.36),
+  dark: new THREE.Color(0.68, 0.32, 0.96),
+  ice: new THREE.Color(0.55, 0.88, 1.0),
+  nature: new THREE.Color(0.42, 0.94, 0.48),
+  arcane: new THREE.Color(0.74, 0.56, 1.0),
+  poison: new THREE.Color(0.56, 0.92, 0.24),
+  physical: new THREE.Color(0.95, 0.78, 0.52),
+});
+
 /** Instanced multiplicative ground light pools (one draw call, zero per-frame allocations). */
 export class LightPoolLayer {
-  constructor(parent, max = 96) {
+  constructor(parent, max = 128) {
     this.max = max;
+    this.pulses = Array.from({ length: 24 }, () => ({ active: false, x: 0, y: 0, z: 0, r: 1, col: new THREE.Color(1, 1, 1), amp: 0, age: 0, dur: 0.5 }));
+    this.pulseCursor = 0;
     const geo = new THREE.PlaneGeometry(2, 2);
     geo.rotateX(-Math.PI / 2);
     this.aPool = new THREE.InstancedBufferAttribute(new Float32Array(max * 2), 2);
@@ -136,6 +150,38 @@ export class LightPoolLayer {
     this.mesh.setColorAt(i, color);
     this.aPool.array[i * 2] = intensity;
     this.aPool.array[i * 2 + 1] = phase;
+  }
+
+  /** Queue a decaying transient ground light pulse (spell impacts, god summons, level-ups). Zero GC. */
+  addPulse(x, y, z, radius, color, intensity = 0.75, duration = 0.55) {
+    if (!(radius > 0.1) || !(intensity > 0.01) || !(duration > 0.05)) return;
+    const slot = this.pulses[this.pulseCursor++ % this.pulses.length];
+    slot.active = true;
+    slot.x = x;
+    slot.y = y;
+    slot.z = z;
+    slot.r = radius;
+    slot.col.copy(color || ELEMENT_POOL_COLORS.holy);
+    slot.amp = intensity;
+    slot.age = 0;
+    slot.dur = duration;
+  }
+
+  /** Step and queue all active transient pulses into the current frame's instance batch. */
+  flushPulses(dt) {
+    const step = Math.max(0, Math.min(0.1, dt || 0));
+    for (let i = 0; i < this.pulses.length; i++) {
+      const p = this.pulses[i];
+      if (!p.active) continue;
+      p.age += step;
+      if (p.age >= p.dur) {
+        p.active = false;
+        continue;
+      }
+      const k = 1 - p.age / p.dur;
+      const expand = 0.85 + 0.35 * (p.age / p.dur);
+      this.add(p.x, p.y, p.z, p.r * expand, p.col, p.amp * k * k, 0);
+    }
   }
 
   end() {

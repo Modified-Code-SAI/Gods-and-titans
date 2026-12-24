@@ -8,7 +8,7 @@ import { CHAPTERS, MISSIONS } from '../data/campaign.js';
 import {
   MAX_EQUIPPED_RELICS, LEVEL_UP_FAVOR, MASTERY_UP_FAVOR,
   DIFFICULTY_BY_ID, WAR_COUNCIL_BY_ID, CHAPTER_RELICS, CHAPTER_RELIC_BY_ID,
-  STAR_MILESTONES, commanderRank, pantheonMastery, calculateMatchRewards,
+  STAR_MILESTONES, PANTHEON_MASTERY_PERKS, commanderRank, pantheonMastery, calculateMatchRewards,
 } from '../data/progression.js';
 import { getProgress, wonCount, chaptersDone } from './campaign-progress.js';
 import { safeStorage as storage } from '../storage.js';
@@ -219,12 +219,51 @@ export function setPreferredDifficulty(diff) {
   return p.preferredDiff;
 }
 
-/** Active boon IDs to apply to a solo Campaign / Trial match (purchased upgrades + equipped unlocked relics). */
-export function activeCampaignBoons(p = getProgression()) {
+/** Unlocked Pantheon Mastery Perk IDs for a given pantheon on this device. */
+export function unlockedMasteryPerks(pantheonId, p = getProgression()) {
+  if (!pantheonId) return [];
+  const lv = pantheonMastery(pantheonId, (p.pantheonXp && p.pantheonXp[pantheonId]) || 0).level;
+  return PANTHEON_MASTERY_PERKS.filter((pk) => lv >= pk.level).map((pk) => pk.id);
+}
+
+/** Active boon IDs to apply to a solo Campaign / Trial match (upgrades + equipped relics + pantheon mastery perks). */
+export function activeCampaignBoons(p = getProgression(), pantheonId = null) {
   const unlocked = new Set(unlockedRelicIds(p));
   const out = Object.keys(p.upgrades).filter((id) => p.upgrades[id] && Object.hasOwn(WAR_COUNCIL_BY_ID, id));
   for (const rid of p.equippedRelics) if (unlocked.has(rid)) out.push(rid);
+  if (pantheonId) {
+    for (const pid of unlockedMasteryPerks(pantheonId, p)) out.push(pid);
+  }
   return out;
+}
+
+/**
+ * Grant bonus Commander XP and Divine Favor (e.g. claiming a Mythic Bounty contract).
+ * Automatically awards level-up Favor bonuses if the XP crosses one or more Commander Levels!
+ */
+export function grantBonusRewards({ xp = 0, favor = 0 } = {}) {
+  const p = getProgression();
+  const addXp = num(xp);
+  const baseFavor = num(favor);
+  const prevRank = commanderRank(p.xp);
+  p.xp += addXp;
+  const nextRank = commanderRank(p.xp);
+  const levelsGained = Math.max(0, nextRank.level - prevRank.level);
+  const levelBonus = levelsGained * LEVEL_UP_FAVOR;
+  const favorGained = baseFavor + levelBonus;
+  p.favor += favorGained;
+  p.favorEarned += favorGained;
+  persist();
+  return {
+    xpGained: addXp,
+    favorGained,
+    baseFavor,
+    levelBonus,
+    favorBalance: p.favor,
+    prevRank,
+    nextRank,
+    levelsGained,
+  };
 }
 
 /**

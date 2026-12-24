@@ -17,12 +17,15 @@ import {
 import { codexStats } from '../data/saga-lore.js';
 import { chapterUnlocked, getProgress, isUnlocked, nextToPlay, wonCount } from '../game/campaign-progress.js';
 import {
-  getProgression, totalStars, chapterStars, canPurchaseUpgrade, setPreferredDifficulty,
+  getProgression, totalStars, chapterStars, canPurchaseUpgrade, setPreferredDifficulty, unlockedMasteryPerks,
 } from '../game/progression.js';
+import { readyBountyCount } from '../game/bounties.js';
 import { CampaignVoice } from '../game/campaign-voice.js';
 import { getSettings } from '../settings.js';
 import { buildChapterMap } from './campaign-map.js';
+import { summaryFor, pantheonEmblem } from './menu-pantheons.js';
 import { renderWarCouncil, renderCodex } from './menu-war-council.js';
+import { renderBountiesAndMastery } from './menu-bounties.js';
 
 function clock(sec) {
   return `${Math.floor(sec / 60)}:${String(Math.floor(sec % 60)).padStart(2, '0')}`;
@@ -52,7 +55,7 @@ export function campaignScreen({ go, onBegin, mission = null, tab = 'map', makeV
   const progress = getProgress();
   let prog = getProgression();
   let selected = mission && MISSION_BY_ID[mission] && isUnlocked(mission, progress) ? MISSION_BY_ID[mission] : nextToPlay(progress);
-  let activeTab = tab === 'council' || tab === 'codex' ? tab : 'map';
+  let activeTab = tab === 'council' || tab === 'bounties' || tab === 'codex' ? tab : 'map';
   let difficulty = prog.preferredDiff || 'normal';
   let voice = null;
   let live = true; // false once the screen is left or a mission begins: a late briefing must not start
@@ -68,6 +71,7 @@ export function campaignScreen({ go, onBegin, mission = null, tab = 'map', makeV
   const detail = h('div.mw-briefing', { 'aria-live': 'polite' });
   const mapView = h('div.mw-room-view');
   const councilView = h('div.mw-room-view');
+  const bountiesView = h('div.mw-room-view');
   const codexView = h('div.mw-room-view');
   let shownChapter = null;
   let items = [];
@@ -99,6 +103,7 @@ export function campaignScreen({ go, onBegin, mission = null, tab = 'map', makeV
     const rank = commanderRank(prog.xp);
     const stars = totalStars(prog);
     const affordable = WAR_COUNCIL_UPGRADES.filter((u) => canPurchaseUpgrade(u.id, prog).ok).length;
+    const readyB = readyBountyCount();
     const codex = codexStats(progress);
     setChildren(sagaStrip,
       h('span.mw-saga-chip.is-rank', h('i', '👑'), h('b', `Lv. ${rank.level}`), h('span', rank.title)),
@@ -114,6 +119,7 @@ export function campaignScreen({ go, onBegin, mission = null, tab = 'map', makeV
     setChildren(roomTabsEl,
       mkTab('map', '⚔️', 'Campaign Map'),
       mkTab('council', '⚒️', 'War Council', affordable > 0 ? `${affordable} ready` : null),
+      mkTab('bounties', '🎯', 'Bounties & Mastery', readyB > 0 ? `${readyB} claim` : null),
       mkTab('codex', '📜', 'Mythic Codex', `${codex.unlocked}/${codex.total}`));
   }
 
@@ -122,11 +128,20 @@ export function campaignScreen({ go, onBegin, mission = null, tab = 'map', makeV
     if (id !== 'map' && voice) voice.stop();
     mapView.hidden = id !== 'map';
     councilView.hidden = id !== 'council';
+    bountiesView.hidden = id !== 'bounties';
     codexView.hidden = id !== 'codex';
     renderSagaBar();
     if (id === 'council') {
       heading.textContent = 'War Council & Relics';
       setChildren(councilView, renderWarCouncil({
+        onChanged: () => {
+          renderSagaBar();
+          renderBriefing();
+        },
+      }));
+    } else if (id === 'bounties') {
+      heading.textContent = 'Mythic Bounties & Mastery';
+      setChildren(bountiesView, renderBountiesAndMastery({
         onChanged: () => {
           renderSagaBar();
           renderBriefing();
@@ -206,13 +221,28 @@ export function campaignScreen({ go, onBegin, mission = null, tab = 'map', makeV
     const previewStars = evaluateMissionStars(m, { difficulty });
     const ownedUps = Object.keys(prog.upgrades || {}).length;
     const eqRelics = (prog.equippedRelics || []).length;
+    const heroPan = m.players && m.players[0] ? m.players[0].pantheon : null;
+    const masteryPerks = unlockedMasteryPerks(heroPan, prog).length;
+    const foePlayer = (m.players || []).slice(1).find((p) => p.team !== (m.players[0] && m.players[0].team));
+    const foePan = foePlayer ? summaryFor(foePlayer.pantheon) : null;
+
+    const intelCard = foePan ? h('div.mw-intel-card',
+      h('div.mw-intel-head',
+        h('span.mw-intel-ico', { 'aria-hidden': 'true' }, pantheonEmblem(foePan.id)),
+        h('div.mw-intel-titles',
+          h('span.mw-intel-kicker', `Tactical Intel · Enemy Pantheon: ${foePan.name}`),
+          h('b.mw-intel-tag', foePan.tagline || foePan.culture)),
+        h('div.mw-intel-threats',
+          foePan.elite ? h('span.mw-intel-chip', { title: foePan.elite.description }, `${foePan.elite.icon} ${foePan.elite.name}`) : null,
+          foePan.titan ? h('span.mw-intel-chip.is-titan', { title: foePan.titan.description }, `${foePan.titan.icon} ${foePan.titan.name}`) : null)),
+      foePan.playstyle ? h('p.mw-intel-note', foePan.playstyle) : null) : null;
 
     const diffRow = h('div.mw-camp-diff',
       h('span.mw-label', 'Difficulty'),
       h('div.mw-segmented', CAMPAIGN_DIFFICULTIES.map((d) => h('button.mw-seg', {
         type: 'button',
         class: difficulty === d.id ? 'is-active' : '',
-        title: d.note,
+        title: d.desc,
         onclick: () => {
           difficulty = d.id;
           setPreferredDifficulty(d.id);
@@ -227,6 +257,7 @@ export function campaignScreen({ go, onBegin, mission = null, tab = 'map', makeV
     },
     h('span', `⚒️ ${ownedUps} War Council Upgrade${ownedUps === 1 ? '' : 's'}`),
     h('span', `💎 ${eqRelics} Relic${eqRelics === 1 ? '' : 's'} Active`),
+    masteryPerks > 0 ? h('span', `👑 ${masteryPerks} Mastery Perk${masteryPerks === 1 ? '' : 's'}`) : null,
     h('span.mw-camp-loadout-go', 'Manage ›'));
 
     const begin = h('button.mw-btn.mw-btn--primary.mw-begin-btn', { type: 'button', onclick: () => {
@@ -243,6 +274,7 @@ export function campaignScreen({ go, onBegin, mission = null, tab = 'map', makeV
       h('div.mw-briefing-sides',
         enemies.length ? h('span', h('b', 'Against: '), enemies.join(', ')) : null,
         allies.length ? h('span', h('b', 'Beside you: '), allies.join(', ')) : null),
+      intelCard,
       diffRow,
       loadoutBtn,
       h('h4.mw-label', 'Objectives'),
@@ -275,7 +307,7 @@ export function campaignScreen({ go, onBegin, mission = null, tab = 'map', makeV
     h('section.mw-panel.mw-howto-panel.mw-campaign-panel',
       h('header.mw-panel-head', backBtn, heading, h('span.mw-head-spacer')),
       h('div.mw-warroom-bar', roomTabsEl, sagaStrip),
-      h('div.mw-scroll', mapView, councilView, codexView)));
+      h('div.mw-scroll', mapView, councilView, bountiesView, codexView)));
 
   const focus = renderBriefing();
   setTab(activeTab);
