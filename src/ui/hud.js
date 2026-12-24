@@ -784,6 +784,17 @@ export class Hud {
     setHidden(this.boonsLedger, !this.boonsOpen);
     setClass(this.rBoons.n, 'is-open', this.boonsOpen);
     this.rBoons.n.setAttribute('aria-expanded', String(this.boonsOpen));
+    if (this.boonsOpen && typeof this.rBoons.n.getBoundingClientRect === 'function') {
+      const br = this.rBoons.n.getBoundingClientRect();
+      const rr = this.roster && this.roster.root && typeof this.roster.root.getBoundingClientRect === 'function'
+        ? this.roster.root.getBoundingClientRect()
+        : null;
+      const minLeft = rr && rr.width > 0 ? rr.right + 12 : 12;
+      const vw = (typeof window !== 'undefined' && window.innerWidth) || 1280;
+      const panelW = this.boonsLedger.offsetWidth || 380;
+      const x = Math.max(minLeft, Math.min(br.left, vw - panelW - 12));
+      this.boonsLedger.style.left = `${Math.round(x)}px`;
+    }
   }
 
   renderBoonsLedger(list, mutId) {

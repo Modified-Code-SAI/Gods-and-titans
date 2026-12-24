@@ -1274,6 +1274,10 @@ export class GameRenderer {
           const el = (udef.attack && udef.attack.element) || (udef.abilities && udef.abilities[0] && udef.abilities[0].vfx && udef.abilities[0].vfx.element) || 'holy';
           vfx.spawnSummon({ x, y, scale: scale * (isTitan ? 1.45 : 1.15), el });
           vfx.spawnDust({ x, y, size: isTitan ? 4.2 : 2.6 });
+          if (this.lightPools) {
+            const pc = ELEMENT_POOL_COLORS[el] || ELEMENT_POOL_COLORS.holy;
+            this.lightPools.addPulse(x, this.groundAt(x, y) + 0.06, y, isTitan ? 9.2 : 5.8, pc, isTitan ? 1.3 : 0.95, isTitan ? 1.35 : 0.95);
+          }
           vfx.addShake(isTitan ? 0.52 : 0.28, x, y);
           this.showFloatingText(x, y, `${udef.name} fallen!`, isTitan ? '#ffbe6b' : '#ffe27a', (u ? u.height : 2.4) + 0.8, isTitan ? 1.25 : 1.08);
         }
@@ -1366,8 +1370,15 @@ export class GameRenderer {
         const size = (bdef && bdef.size) || 2;
         vfx.spawnDust({ x: e.x, y: e.y, size });
         if (ev.type === 'buildingComplete' && bdef && !bdef.wall) {
-          if (ev.t === 'manor' || ev.t === 'temple' || ev.t === 'town_center' || ev.t === 'barracks' || ev.t === 'fortress') {
+          if (ev.t === 'titan_gate') {
+            vfx.spawnLevelUp({ x: e.x, y: e.y });
+            if (this.lightPools) this.lightPools.addPulse(e.x, this.groundAt(e.x, e.y) + 0.06, e.y, 7.2, ELEMENT_POOL_COLORS.arcane, 1.05, 1.15);
+            if (e.o === vs.myIndex) this.showFloatingText(e.x, e.y, 'Titan Gate Raised!', '#d8baff', (bdef.size || 3) + 0.9, 1.15);
+          } else if (ev.t === 'manor' || ev.t === 'temple' || ev.t === 'town_center' || ev.t === 'barracks' || ev.t === 'fortress') {
             vfx.spawnRankUp({ x: e.x, y: e.y });
+            if (this.lightPools && (ev.t === 'temple' || ev.t === 'manor' || ev.t === 'town_center')) {
+              this.lightPools.addPulse(e.x, this.groundAt(e.x, e.y) + 0.06, e.y, 4.8, ELEMENT_POOL_COLORS.holy, 0.78, 0.85);
+            }
           }
           if (ev.t === 'manor' && e.o === vs.myIndex) {
             this.showFloatingText(e.x, e.y, 'Manor!', '#ffe27a', (bdef.size || 2) + 0.6, 1.05);

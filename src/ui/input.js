@@ -1686,6 +1686,10 @@ export class InputController {
     if (key === 'Escape') {
       e.preventDefault();
       if (rep) return;
+      if (hud.boonsOpen && typeof hud.toggleBoonsLedger === 'function') {
+        hud.toggleBoonsLedger(false);
+        return;
+      }
       if (this.pendingDelete()) {
         this.deleteArmed = null; // Esc takes back the question and nothing else
         return;

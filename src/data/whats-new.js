@@ -8,6 +8,18 @@ import { safeStorage as store } from '../storage.js';
 /** The updates, newest first: { id, date, title, items: string[] }. */
 export const NEWS = [
   {
+    id: '2026-12-24-war-of-ten-heavens',
+    date: '24 December 2026',
+    title: 'The War of the Ten Heavens Expansion',
+    items: [
+      'War Council & Divine Forge: earn Divine Favor, Commander Levels (1–50), and Pantheon Mastery to forge 24 upgrades and equip 10 Chapter Relics.',
+      'Campaign War Room: replay all 50 missions across four difficulties for 150 stars, Star Milestone Chests, 20 Codex chronicles, and chapter epilogues.',
+      'Oracle Blessings & Mythic Bounties: draft mid-battle blessings (Alt+1–3), inspect buffs in the top-bar ledger, and complete repeatable contracts.',
+      'Solo Ascension Mutators: bring your War Council into solo Skirmishes and Trials with Oracle\'s Crucible, Blood Moon, and Wrath of Titans.',
+      'Living World Visuals: soaring wildlife, hearth and hero light pools on all tiers, rain sheen, water ripples, hearth wisps, and Titan footsteps.',
+    ],
+  },
+  {
     id: '2026-12-06-polish-and-fixes',
     date: '6 December 2026',
     title: 'Polish, sharper battles and smoother frames',

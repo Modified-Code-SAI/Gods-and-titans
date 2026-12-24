@@ -1978,6 +1978,23 @@ kbd {
 }
 .mw-codex-pos { font: 700 max(0.82em, var(--mw-min-text))/1 var(--mw-font-ui); color: var(--mw-ink-mute); font-variant-numeric: tabular-nums; }
 
+/* 10-Chapter Saga Completion Bar (src/ui/menu-campaign.js) */
+.mw-saga-progress {
+  display: flex;
+  flex-direction: column;
+  gap: 0.34em;
+  margin-bottom: 0.72em;
+  padding: 0.52em 0.75em;
+  border-radius: 6px;
+  border: 1px solid rgba(227, 184, 79, 0.36);
+  background: linear-gradient(90deg, rgba(84, 62, 24, 0.25), rgba(14, 17, 28, 0.8));
+}
+.mw-saga-prog-head { display: flex; align-items: baseline; justify-content: space-between; gap: 0.8em; flex-wrap: wrap; }
+.mw-saga-prog-title { font: 700 0.88em/1.2 var(--mw-font-display); letter-spacing: 0.08em; text-transform: uppercase; color: var(--mw-gold-hi); }
+.mw-saga-prog-meta { font: 600 max(0.8em, var(--mw-min-text))/1.2 var(--mw-font-ui); color: var(--mw-ink-dim); font-variant-numeric: tabular-nums; }
+.mw-saga-prog-bar { height: 0.42em; border-radius: 999px; background: rgba(0, 0, 0, 0.62); border: 1px solid rgba(227, 184, 79, 0.3); overflow: hidden; }
+.mw-saga-prog-fill { display: block; height: 100%; background: linear-gradient(90deg, #c9922c, #ffe89e); }
+
 @media (max-width: 900px) {
   .mw-wc-milestones { grid-template-columns: repeat(4, minmax(0, 1fr)); }
   .mw-wc-relics, .mw-wc-branches, .mw-codex-grid, .mw-bounty-grid, .mw-mastery-grid { grid-template-columns: 1fr; }

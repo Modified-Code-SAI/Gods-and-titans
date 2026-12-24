@@ -3512,6 +3512,35 @@
 .hud-bl-txt b { font: 700 max(0.84em, var(--mw-min-text))/1.2 var(--mw-font-display); color: var(--mw-gold-hi); }
 .hud-bl-txt small { font-size: max(0.76em, var(--mw-min-text)); line-height: 1.32; color: var(--mw-ink-dim); }
 
+/* Active Mythic Contracts strip inside F10 Pause Menu left column (src/ui/hud-overlays.js) */
+.hud-menu-left { display: flex; flex-direction: column; gap: 0.75em; min-width: 0; }
+.hud-pause-bounties {
+  padding-top: 0.65em;
+  border-top: 1px solid rgba(196, 146, 72, 0.28);
+  display: flex;
+  flex-direction: column;
+  gap: 0.35em;
+}
+.hud-pb-head { margin: 0; }
+.hud-pb-list { display: flex; flex-direction: column; gap: 0.35em; }
+.hud-pb-item {
+  display: flex;
+  align-items: center;
+  gap: 0.45em;
+  padding: 0.42em 0.55em;
+  border-radius: 5px;
+  border: 1px solid rgba(196, 146, 72, 0.28);
+  background: rgba(10, 13, 22, 0.72);
+  text-align: left;
+}
+.hud-pb-item.is-done { border-color: rgba(124, 224, 146, 0.72); background: rgba(38, 86, 50, 0.28); }
+.hud-pb-ico { font-family: var(--mw-emoji); font-size: 1.1em; line-height: 1; flex: none; }
+.hud-pb-txt { display: flex; flex-direction: column; gap: 0.06em; min-width: 0; flex: 1; }
+.hud-pb-txt b { font: 700 max(0.78em, var(--mw-min-text))/1.15 var(--mw-font-display); color: var(--mw-gold-hi); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.hud-pb-txt small { font-size: max(0.7em, 11px); line-height: 1.25; color: var(--mw-ink-dim); }
+.hud-pb-prog { font: 700 max(0.76em, 11px)/1 var(--mw-font-ui); color: #ffe79a; font-variant-numeric: tabular-nums; flex: none; }
+.hud-pb-item.is-done .hud-pb-prog { color: #a8f4b6; }
+
 @media (max-width: 780px) {
   .hud-boon-cards { grid-template-columns: 1fr; }
   .hud-rw-criteria { grid-template-columns: 1fr; }

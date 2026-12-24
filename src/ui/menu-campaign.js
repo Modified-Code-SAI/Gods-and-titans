@@ -9,13 +9,13 @@
 //
 //   campaignScreen({ go, onBegin, mission, tab, makeVoice }) → { el, focus, onEscape, cleanup }
 import { h, setChildren } from './menu-dom.js';
-import { CHAPTERS, MISSION_BY_ID, chapterOf } from '../data/campaign.js';
+import { CHAPTERS, MISSIONS, MISSION_BY_ID, chapterOf } from '../data/campaign.js';
 import { PANTHEONS } from '../data/index.js';
 import {
   CAMPAIGN_DIFFICULTIES, WAR_COUNCIL_UPGRADES, commanderRank, evaluateMissionStars,
 } from '../data/progression.js';
 import { codexStats } from '../data/saga-lore.js';
-import { chapterUnlocked, getProgress, isUnlocked, nextToPlay, wonCount } from '../game/campaign-progress.js';
+import { chapterUnlocked, chaptersDone, getProgress, isUnlocked, nextToPlay, wonCount } from '../game/campaign-progress.js';
 import {
   getProgression, totalStars, chapterStars, canPurchaseUpgrade, setPreferredDifficulty, unlockedMasteryPerks,
 } from '../game/progression.js';
@@ -297,7 +297,18 @@ export function campaignScreen({ go, onBegin, mission = null, tab = 'map', makeV
     }
   }
 
+  const totalWonMissions = wonCount(progress);
+  const doneChaps = chaptersDone(progress).length;
+  const totalStarsNow = totalStars(prog);
+  const sagaPct = Math.round((totalWonMissions / Math.max(1, MISSIONS.length)) * 100);
+  const sagaBanner = h('div.mw-saga-progress',
+    h('div.mw-saga-prog-head',
+      h('span.mw-saga-prog-title', 'The War of the Ten Heavens'),
+      h('span.mw-saga-prog-meta', `${doneChaps} / ${CHAPTERS.length} Chapters Conquered · ${totalWonMissions} / ${MISSIONS.length} Missions · ${totalStarsNow} / ${MISSIONS.length * 3} ★`)),
+    h('div.mw-saga-prog-bar', h('i.mw-saga-prog-fill', { style: { width: `${sagaPct}%` } })));
+
   setChildren(mapView,
+    sagaBanner,
     h('div.mw-chapter-tabs', { role: 'group', 'aria-label': 'Chapters' }, ...tabs),
     h('div.mw-campaign-body',
       h('aside.mw-campaign-side', blurb, list, hint),

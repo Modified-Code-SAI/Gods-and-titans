@@ -9,7 +9,10 @@ import { careerSummary } from '../game/career.js';
 import { medalLabel } from '../data/medals.js';
 import { renown, RENOWN_PER } from '../game/renown.js';
 import { getProgression, totalStars } from '../game/progression.js';
-import { commanderRank, pantheonMastery } from '../data/progression.js';
+import { getBounties } from '../game/bounties.js';
+import { getProgress } from '../game/campaign-progress.js';
+import { codexStats } from '../data/saga-lore.js';
+import { commanderRank, pantheonMastery, WAR_COUNCIL_UPGRADES } from '../data/progression.js';
 
 const RESULT_TEXT = { victory: ['Won', '🏆'], defeat: ['Lost', '💀'], draw: ['Draw', '⚖️'], survival: ['Trial of the Titans', '🐉'] };
 
@@ -41,6 +44,9 @@ function profile(c) {
     c.best.medal ? stat('Guided first match', medalLabel(c.best.medal)) : null,
     stat('Campaign Stars', `${totalStars()} / 150 ★`),
     stat('Divine Favor', fmt(getProgression().favor)),
+    stat('War Council', `${Object.keys(getProgression().upgrades || {}).length} / ${WAR_COUNCIL_UPGRADES.length}`, 'forged upgrades'),
+    stat('Mythic Contracts', fmt(getBounties().completedTotal), 'fulfilled'),
+    stat('Mythic Codex', `${codexStats(getProgress()).unlocked} / ${codexStats(getProgress()).total}`, 'chronicles'),
     stat('Achievements', `${s.unlocked} / ${s.total}`),
   );
 }
