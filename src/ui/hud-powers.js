@@ -45,6 +45,36 @@ export function powerTitle(pw, st) {
   return `${head}\n${pw.description}${area}\n${st.reason || how}`;
 }
 
+/** Structured hover-card view model for a God Power medallion (pure). */
+export function powerCardModel(pw, st, left = 0, armed = false) {
+  const tierName = TIER_NAMES[pw.tier - 1] || `Tier ${pw.tier}`;
+  const numeral = TIER_NUMERALS[pw.tier - 1] || String(pw.tier);
+  const scope = pw.target === 'point'
+    ? `Area · ${Math.round(powerRadius(pw))} tiles`
+    : 'Global Blessing';
+  let statusKind = st.state;
+  let statusText = st.reason || (pw.target === 'none'
+    ? 'Ready — click, then click the map to invoke.'
+    : 'Ready — click, then cast on the map or minimap.');
+  if (armed) {
+    statusKind = 'armed';
+    statusText = 'Armed — click to unleash (Esc cancels).';
+  }
+  const runningText = left > 0
+    ? `${pw.effects.filter((e) => e.type === 'boon').map((e) => BOON_TEXT[e.stat]).filter(Boolean).join(', ')} · ${left}s left`
+    : '';
+  return {
+    icon: pw.icon,
+    name: pw.name,
+    tierLabel: `${numeral} · ${tierName}`,
+    scope,
+    description: pw.description,
+    statusKind,
+    statusText,
+    runningText,
+  };
+}
+
 export class PowerBar {
   /**
    * @param {object} o
@@ -52,10 +82,15 @@ export class PowerBar {
    */
   constructor({ onPick }) {
     this.root = el('div', 'hud-powerpad');
+    this.tip = el('div', 'hud-powertip hud-panel');
+    this.tip.hidden = true;
     this.onPick = onPick;
     this.pantheon = null;
     this.buttons = [];
     this.sig = '';
+    this.hoverIdx = -1;
+    this.tipSig = '';
+    this.lastState = null;
   }
 
   /** Build the three buttons for a pantheon. */
@@ -63,7 +98,9 @@ export class PowerBar {
     if (pantheonId === this.pantheon) return;
     this.pantheon = pantheonId;
     this.root.textContent = '';
-    this.buttons = powersFor(pantheonId).map((pw) => {
+    this.hoverIdx = -1;
+    this.renderTip();
+    this.buttons = powersFor(pantheonId).map((pw, idx) => {
       const time = el('b', 'hud-powerbtn-time');
       const tier = el('span', 'hud-powerbtn-tier', TIER_NUMERALS[pw.tier - 1] || String(pw.tier));
       const b = el('button', `hud-powerbtn is-tier${pw.tier}`, tier, el('span', 'hud-powerbtn-ico', pw.icon), time);
@@ -71,10 +108,52 @@ export class PowerBar {
       b.tabIndex = -1;
       b.addEventListener('mousedown', (e) => e.preventDefault());
       b.addEventListener('click', () => this.onPick(pw.id));
+      const show = () => { this.hoverIdx = idx; this.renderTip(); };
+      const hide = () => { if (this.hoverIdx === idx) { this.hoverIdx = -1; this.renderTip(); } };
+      b.addEventListener('mouseenter', show);
+      b.addEventListener('focus', show);
+      b.addEventListener('mouseleave', hide);
+      b.addEventListener('blur', hide);
       this.root.appendChild(b);
       return { pw, b, time };
     });
     this.sig = '';
+  }
+
+  renderTip() {
+    const idx = this.hoverIdx;
+    const entry = idx >= 0 ? this.buttons[idx] : null;
+    const snap = this.lastState;
+    if (!entry || !snap) {
+      if (this.tipSig) {
+        this.tipSig = '';
+        this.tip.hidden = true;
+      }
+      return;
+    }
+    const st = snap.states[idx];
+    const left = snap.lefts[idx] || 0;
+    const armed = snap.armedId === entry.pw.id;
+    const m = powerCardModel(entry.pw, st, left, armed);
+    const sig = `${m.name}|${m.statusKind}|${m.statusText}|${m.runningText}`;
+    if (sig === this.tipSig) return;
+    this.tipSig = sig;
+    this.tip.textContent = '';
+    const nodes = [
+      el('div', 'hpt-head',
+        el('span', 'hpt-ico', m.icon),
+        el('div', 'hpt-titles',
+          el('div', 'hpt-name', m.name),
+          el('div', 'hpt-meta',
+            el('span', `hpt-tier is-tier${entry.pw.tier}`, m.tierLabel),
+            el('span', 'hpt-scope', m.scope),
+            el('span', 'hpt-once', 'Once per game')))),
+      el('div', 'hpt-desc', m.description),
+    ];
+    if (m.runningText) nodes.push(el('div', 'hpt-running', m.runningText));
+    nodes.push(el('div', `hpt-status is-${m.statusKind}`, m.statusText));
+    this.tip.append(...nodes);
+    this.tip.hidden = false;
   }
 
   /** Refresh the buttons from the view (cheap when nothing changed). */
@@ -84,17 +163,21 @@ export class PowerBar {
     this.setPantheon(me.pantheon);
     const states = this.buttons.map(({ pw }, i) => powerState(vs, pw, i));
     const lefts = this.buttons.map(({ pw }) => boonLeft(me, pw));
+    this.lastState = { states, lefts, armedId };
     const sig = `${armedId}|${states.map((s) => s.reason).join('|')}|${lefts.join(',')}`;
-    if (sig === this.sig) return;
-    this.sig = sig;
-    this.buttons.forEach(({ pw, b, time }, i) => {
-      const st = states[i];
-      for (const k of ['ready', 'locked', 'used', 'peace']) setClass(b, `is-${k}`, st.state === k);
-      setClass(b, 'is-armed', armedId === pw.id);
-      const left = lefts[i];
-      setText(time, left > 0 ? `${left}s` : '');
-      const running = left > 0 ? `\n${pw.effects.filter((e) => e.type === 'boon').map((e) => BOON_TEXT[e.stat]).join(', ')} blessing: ${left} s left.` : '';
-      b.title = powerTitle(pw, st) + running;
-    });
+    if (sig !== this.sig) {
+      this.sig = sig;
+      this.buttons.forEach(({ pw, b, time }, i) => {
+        const st = states[i];
+        for (const k of ['ready', 'locked', 'used', 'peace']) setClass(b, `is-${k}`, st.state === k);
+        setClass(b, 'is-armed', armedId === pw.id);
+        const left = lefts[i];
+        setText(time, left > 0 ? `${left}s` : '');
+        const running = left > 0 ? `\n${pw.effects.filter((e) => e.type === 'boon').map((e) => BOON_TEXT[e.stat]).join(', ')} blessing: ${left} s left.` : '';
+        b.setAttribute('aria-label', `${pw.name} (${TIER_NAMES[pw.tier - 1] || `Tier ${pw.tier}`} god power)`);
+        b.setAttribute('aria-description', (powerTitle(pw, st) + running).replace(/\n/g, ' '));
+      });
+    }
+    if (this.hoverIdx >= 0) this.renderTip();
   }
 }

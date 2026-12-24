@@ -484,7 +484,7 @@ export class Hud {
       if (game.input) game.input.centerOnSelection();
     });
     this.overlayRoot = el('div', 'hud-overlays');
-    root.append(this.dangerEdge, this.top, this.boonsLedger, this.rotateNudge, this.gods, ...(this.roster ? [this.roster.root] : []), this.market.root, this.mismatch, this.stall, this.pauseBar, this.banner, this.arrival.el, this.momentum.el, this.taunt, this.msgs, this.errorEl, this.chatLog, this.chatBox, this.dialogue.el, this.boonBar.root, this.workers, this.rites.root, this.bottom, this.tip, this.overlayRoot);
+    root.append(this.dangerEdge, this.top, this.boonsLedger, this.rotateNudge, this.gods, ...(this.roster ? [this.roster.root] : []), this.market.root, this.mismatch, this.stall, this.pauseBar, this.banner, this.arrival.el, this.momentum.el, this.taunt, this.msgs, this.errorEl, this.chatLog, this.chatBox, this.dialogue.el, this.boonBar.root, this.workers, this.rites.root, this.bottom, this.tip, this.powerbar.tip, this.overlayRoot);
 
     // Keep the canvas from seeing clicks on panels.
     for (const p of [this.top, this.boonsLedger, this.bottom, this.gods, ...(this.roster ? [this.roster.root] : []), this.idleBtn, this.tasks, this.rites.root, this.chatLog, this.chatBox, this.dialogue.el, this.boonBar.root, this.tip, this.market.root, this.pauseBar]) {

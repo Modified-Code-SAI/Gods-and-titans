@@ -2819,7 +2819,7 @@ export class GameRenderer {
     const light = Math.min(1, s.hemiIntensity * luminanceOf(s.hemiSky) * 0.9 + s.keyIntensity * 0.06);
     layer.update(this.weatherNow, _wc, this.camera.distance, this.time, light);
     if (this.ambientMotes) this.ambientMotes.update(this.atmo.hour, this.weatherNow, _wc, this.camera.distance, this.time, this.mutatorId);
-    if (this.wildlife) this.wildlife.update(this.atmo.hour, this.weatherNow, _wc, this.camera.distance, this.time);
+    if (this.wildlife) this.wildlife.update(this.atmo.hour, this.weatherNow, _wc, this.camera.distance, this.time, this.mutatorId);
   }
 
   /**

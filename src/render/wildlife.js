@@ -5,6 +5,7 @@
 import * as THREE from 'three';
 import { FOW_UNIFORMS } from './fog.js';
 import { WORLD_UNIFORMS } from './shading.js';
+import { WIND_UNIFORMS } from './models/foliage-shader.js';
 
 const COUNT = { low: 0, medium: 16, high: 28, ultra: 40 };
 
@@ -15,20 +16,22 @@ const smooth = (v) => {
 };
 
 /**
- * Pure activity state for wildlife flocks given hour (0..24) and weather.
- * Birds soar actively from dawn through dusk, thin out at night, and shelter in storms.
+ * Pure activity state for wildlife flocks given hour (0..24), weather, and optional Ascension Mutator.
+ * Birds soar actively from dawn through dusk, thin out at night (except Blood Moon ravens, which circle boldly),
+ * and shelter in heavy storms.
  */
-export function wildlifeState(hour, weather, out = { activity: 0, alpha: 0, night: 0 }) {
+export function wildlifeState(hour, weather, out = { activity: 0, alpha: 0, night: 0 }, mutatorId = null) {
   const h = Number.isFinite(hour) ? ((hour % 24) + 24) % 24 : 10;
   let night = 0;
   if (h >= 19.2) night = smooth((h - 19.2) / 1.6);
   else if (h <= 6.0) night = 1 - smooth((h - 4.8) / 1.2);
   const wet = weather ? Math.max(weather.rain || 0, weather.snow || 0) : 0;
   const calm = 1 - smooth((wet - 0.15) / 0.55);
-  // Subtle owls/nightjars linger at low density at night; full flocks soar by day
+  const bloodMoon = mutatorId === 'blood_moon';
+  // Subtle owls/nightjars linger at low density at night; Blood Moon awakens bold circling raven flocks
   out.night = night;
-  out.activity = clamp01((1 - 0.72 * night) * calm);
-  out.alpha = clamp01((0.92 - 0.35 * night) * calm);
+  out.activity = clamp01((bloodMoon ? Math.max(0.72, 1 - 0.28 * night) : 1 - 0.72 * night) * calm);
+  out.alpha = clamp01((bloodMoon ? Math.max(0.82, 0.92 - 0.1 * night) : 0.92 - 0.35 * night) * calm);
   return out;
 }
 
@@ -92,6 +95,7 @@ uniform float uSpan;
 uniform float uTime;
 uniform float uActivity;
 uniform float uScale;
+uniform vec4 uWind;
 varying float vShade;
 varying float vFade;
 varying vec2 vWorldXZ;
@@ -106,8 +110,8 @@ void main() {
   float angSpeed = ( 0.16 + 0.14 * aFlock.z ) * dirSign;
   float theta = uTime * angSpeed + phase;
   float orbitR = 5.5 + aFlock.z * 9.5;
-  // Slowly drifting flock anchor wrapped cleanly around the camera box
-  vec2 drift = vec2( 0.55, 0.24 ) * uTime;
+  // Slowly drifting flock anchor coupled to the unified world wind vector
+  vec2 drift = ( vec2( 0.42, 0.18 ) + uWind.xy * ( 0.24 * clamp( uWind.z, 0.4, 2.0 ) ) ) * uTime;
   vec2 anchor = aFlock.xy * uSpan + drift;
   vec2 homeXZ = uCenter.xz + ( fract( ( anchor - uCenter.xz ) / uSpan + 0.5 ) - 0.5 ) * uSpan;
   vec2 xz = homeXZ + vec2( cos( theta ), sin( theta ) ) * orbitR;
@@ -187,12 +191,15 @@ export class WildlifeLayer {
     const coastal = landscape === 'islands' || landscape === 'rivers';
     this.dayColor = new THREE.Color(coastal ? '#e8e4d8' : '#3a342e');
     this.nightColor = new THREE.Color('#8ea8cc');
+    this.ravenColor = new THREE.Color('#5a1e24');
+    this.emberColor = new THREE.Color('#8c4e2a');
     this.uniforms = {
       uCenter: { value: new THREE.Vector3() },
       uSpan: { value: 64 },
       uTime: { value: 0 },
       uActivity: { value: 0 },
       uScale: { value: 0.72 },
+      uWind: WIND_UNIFORMS.uWind,
       uColor: { value: this.dayColor.clone() },
       uSunColor: WORLD_UNIFORMS.uSunColor,
       uSkyAmbient: WORLD_UNIFORMS.uSkyAmbient,
@@ -226,7 +233,7 @@ export class WildlifeLayer {
     if (count === 0) this.mesh.visible = false;
   }
 
-  update(hour, weather, center, distance, time) {
+  update(hour, weather, center, distance, time, mutatorId = null) {
     if (this.disposed) return;
     const count = this.mesh.geometry.instanceCount;
     if (count <= 0) {
@@ -234,7 +241,7 @@ export class WildlifeLayer {
       return;
     }
     const far = 1 - smooth((distance - 50) / 36);
-    const st = wildlifeState(hour, weather, _wState);
+    const st = wildlifeState(hour, weather, _wState, mutatorId);
     const alpha = st.alpha * far;
     this.mesh.visible = alpha > 0.03 && st.activity > 0.02;
     if (!this.mesh.visible) return;
@@ -244,7 +251,9 @@ export class WildlifeLayer {
     U.uTime.value = time;
     U.uActivity.value = st.activity * (count / this.max);
     U.uAlpha.value = alpha;
-    U.uColor.value.copy(this.dayColor).lerp(this.nightColor, st.night);
+    if (mutatorId === 'blood_moon') U.uColor.value.copy(this.ravenColor);
+    else if (mutatorId === 'wrath_titans') U.uColor.value.copy(this.emberColor);
+    else U.uColor.value.copy(this.dayColor).lerp(this.nightColor, st.night);
   }
 
   dispose() {
