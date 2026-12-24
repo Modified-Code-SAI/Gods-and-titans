@@ -1651,13 +1651,15 @@ export class Game {
         const harm = isHarmfulPower(pw);
         if (ev.player === me) {
           hud.message(`${pw.name}!`, 'good', { icon: pw.icon });
+          if (pw.tier >= 2 && typeof hud.showPower === 'function') hud.showPower(pw);
           sfx.play('summon_god', { volume: 0.6 });
         } else if (vs.isAlly(ev.player)) {
           hud.message(`${this.playerName(ev.player)} calls on ${pw.name}.`, 'info', { icon: pw.icon });
           if (harm) hud.minimap.ping(ev.x, ev.y, '#ffd84a');
         } else if (harm) {
           // An enemy's strike or cataclysm: everyone hears of it, and sees where it fell.
-          if (pw.tier >= 3) hud.showBanner(`${this.playerName(ev.player)} unleashes ${pw.name}!`, 'danger');
+          if (pw.tier >= 3 && typeof hud.showPower === 'function') hud.showPower(pw, { foe: this.playerName(ev.player) });
+          else if (pw.tier >= 3) hud.showBanner(`${this.playerName(ev.player)} unleashes ${pw.name}!`, 'danger');
           else hud.message(`${this.playerName(ev.player)} unleashes ${pw.name}!`, 'alert', { icon: pw.icon, at: ev });
           hud.minimap.ping(ev.x, ev.y, '#ff3a2a');
           if (this.input) this.input.noteAlert(ev.x, ev.y);

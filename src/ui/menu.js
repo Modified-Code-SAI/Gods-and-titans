@@ -38,7 +38,7 @@ import { CHAPTERS, MISSIONS, MISSION_BY_ID, chapterOf } from '../data/campaign.j
 import { nextToPlay, wonCount, chaptersDone } from '../game/campaign-progress.js';
 import { getProgression, activeCampaignBoons, canPurchaseUpgrade, totalStars } from '../game/progression.js';
 import { readyBountyCount } from '../game/bounties.js';
-import { WAR_COUNCIL_UPGRADES, ASCENSION_MUTATORS, ASCENSION_MUTATOR_BY_ID, commanderRank, pantheonMastery } from '../data/progression.js';
+import { WAR_COUNCIL_UPGRADES, TRIAL_MILESTONES, ASCENSION_MUTATORS, ASCENSION_MUTATOR_BY_ID, commanderRank, pantheonMastery } from '../data/progression.js';
 import { medalLabel } from '../data/medals.js';
 import { ALERT_OPTIONS, TAB_ALERT_OPTIONS, alertNote, tabAlertNote } from './alert-options.js';
 import { chooseTabAlerts, notificationState } from './tab-attention.js';
@@ -1330,8 +1330,14 @@ export function createMenu({ root, onStart, onIntro = null, onLoad = null, onRep
       peaceBtns.forEach((b) => b.classList.toggle('is-active', Number(b.dataset.peace) === peace));
       peaceRow.hidden = peace === 0;
       survivalRow.hidden = !survival;
-      const best = survival ? getCareer().best.wave : 0;
-      survivalBest.textContent = best > 0 ? `Your best: wave ${best}.` : '';
+      const prog = survival ? getProgression() : null;
+      const best = survival ? Math.max(getCareer().best.wave || 0, (prog && prog.bestTrialWave) || 0) : 0;
+      const nextChest = survival ? TRIAL_MILESTONES.find((m) => best < m.wave && !(prog && prog.claimedTrialMilestones && prog.claimedTrialMilestones[m.id])) : null;
+      const bestParts = [];
+      if (best > 0) bestParts.push(`Your best: Wave ${best}.`);
+      if (nextChest) bestParts.push(`Next chest: Wave ${nextChest.wave} — ${nextChest.name} (${nextChest.reward}).`);
+      else if (survival && best >= TRIAL_MILESTONES[TRIAL_MILESTONES.length - 1].wave) bestParts.push('All Endless Trial Chests claimed!');
+      survivalBest.textContent = bestParts.join(' ');
       modeStatic.textContent = M.gameModeLabel(st());
       sacredInput.checked = M.sacredOn(st());
       victoryStatic.textContent = M.victoryLabel(st());

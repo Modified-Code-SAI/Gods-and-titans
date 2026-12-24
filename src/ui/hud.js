@@ -12,7 +12,7 @@
 //   overlays     waiting, in-game menu (F10), game over, host left
 // Only the panels take pointer events; everything else falls through to the canvas.
 import { SkyDial } from './hud-sky.js';
-import { ArrivalCard, ageSpec } from './hud-arrival.js';
+import { ArrivalCard, ageSpec, powerSpec } from './hud-arrival.js';
 import { MomentumBanner } from './hud-momentum.js';
 import { BoonBar } from './hud-boon.js';
 import { DialogueBanner } from './hud-dialogue.js';
@@ -1432,6 +1432,13 @@ export class Hud {
   showAge(tier) {
     const me = this.vs && this.vs.me;
     const ok = this.arrival.showSpec(ageSpec(tier, me && me.pantheon));
+    if (ok && this.momentum) this.momentum.hide();
+    return this.takeBanner(ok);
+  }
+
+  /** A major God Power (Town Strike or City Cataclysm) has been unleashed. */
+  showPower(pw, opts) {
+    const ok = this.arrival.showSpec(powerSpec(pw, opts));
     if (ok && this.momentum) this.momentum.hide();
     return this.takeBanner(ok);
   }

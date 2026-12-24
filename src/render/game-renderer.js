@@ -10,7 +10,8 @@
 // Screen coordinates are CSS pixels relative to the canvas' top-left corner.
 import * as THREE from 'three';
 import { NEUTRAL_COLOR, PLAYER_COLORS, GOLD_MINE_AMOUNT, EXPANSION_MINE_AMOUNT, TERRAIN } from '../config.js';
-import { UNITS, BUILDINGS, PANTHEONS } from '../data/index.js';
+import { UNITS, BUILDINGS, PANTHEONS, POWERS } from '../data/index.js';
+import { isHarmfulPower } from '../data/powers.js';
 import { getRelic } from '../data/relics.js';
 import { rankName, RANK_COLORS } from '../data/ranks.js';
 import { wallConnections } from '../data/walls.js';
@@ -1424,9 +1425,14 @@ export class GameRenderer {
       }
       case 'godPower': {
         if (Number.isFinite(ev.x) && Number.isFinite(ev.y) && this.visibleAt(ev.x, ev.y)) {
+          const pw = ev.power && Object.hasOwn(POWERS, ev.power) ? POWERS[ev.power] : null;
+          const cataclysm = !!(pw && pw.tier >= 3);
           const pc = ELEMENT_POOL_COLORS[ev.el] || ELEMENT_POOL_COLORS.holy;
-          if (this.lightPools) this.lightPools.addPulse(ev.x, this.groundAt(ev.x, ev.y) + 0.06, ev.y, 9.5, pc, 1.25, 1.35);
-          if ((this.shakeScale ?? 1) > 0) vfx.addShake(0.32, ev.x, ev.y);
+          if (this.lightPools) this.lightPools.addPulse(ev.x, this.groundAt(ev.x, ev.y) + 0.06, ev.y, cataclysm ? 11.5 : 9.5, pc, cataclysm ? 1.45 : 1.25, cataclysm ? 1.6 : 1.35);
+          if (pw && isHarmfulPower(pw) && pw.target === 'point') {
+            vfx.spawnCrater({ x: ev.x, y: ev.y, r: cataclysm ? 3.5 : 2.3, life: cataclysm ? 15 : 10, crack: cataclysm });
+          }
+          if ((this.shakeScale ?? 1) > 0) vfx.addShake(cataclysm ? 0.45 : 0.32, ev.x, ev.y);
         }
         break;
       }

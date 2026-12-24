@@ -1,9 +1,8 @@
 import { test, before } from 'node:test';
 import assert from 'node:assert/strict';
 import { installFakeDom } from './fake-dom.js';
-import { arrivalSpec, ageSpec, ArrivalCard } from '../../src/ui/hud-arrival.js';
-import { PANTHEON_LIST } from '../../src/data/index.js';
-import { UNITS } from '../../src/data/index.js';
+import { arrivalSpec, ageSpec, powerSpec, ArrivalCard } from '../../src/ui/hud-arrival.js';
+import { PANTHEON_LIST, UNITS, POWERS } from '../../src/data/index.js';
 
 before(() => installFakeDom());
 
@@ -77,4 +76,18 @@ test("an enemy's Titan and a wave's boss get the red card, with the powers to wa
   assert.equal(boss.name, monster.name);
   assert.equal(arrivalSpec(monster, { wave: 9, count: 7 }).kicker, 'Wave 9 · It leads 6 monsters');
   assert.equal(arrivalSpec(monster), null, 'a monster outside a wave gets no card');
+});
+
+test('powerSpec formats Town Strikes, City Cataclysms, and enemy cataclysms across all 30 God Powers', () => {
+  const allPowers = Object.values(POWERS);
+  assert.ok(allPowers.length >= 30);
+  for (const pw of allPowers) {
+    const own = powerSpec(pw);
+    assert.ok(own && own.name === pw.name && own.pantheon && own.icon, pw.id);
+    assert.equal(own.kind, pw.tier >= 3 ? 'titan' : 'god');
+    const enemy = powerSpec(pw, { foe: 'Loki' });
+    assert.equal(enemy.kind, 'foe');
+    assert.match(enemy.kicker, /^Loki unleashes/);
+  }
+  assert.equal(powerSpec(null), null);
 });

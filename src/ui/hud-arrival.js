@@ -10,6 +10,7 @@ import { PANTHEONS, UNITS, BUILDINGS, POWERS } from '../data/index.js';
 import { tierName } from './hud-data.js';
 
 const AGE_ICONS = ['🏘️', '🏘️', '🏰'];
+const POWER_TIERS = ['Village Blessing', 'Town Strike', 'City Cataclysm'];
 
 export const ARRIVAL_MS = 5200;
 
@@ -60,6 +61,28 @@ export function ageSpec(tier, pantheon) {
     pantheon: '',
     icon: AGE_ICONS[Math.min(t, 3) - 1],
     powers: opens,
+  };
+}
+
+/**
+ * The card for a dramatic God Power cast (Town Strike or City Cataclysm): own casts glow in gold/titan violet,
+ * enemy cataclysms flash in red warning framing.
+ */
+export function powerSpec(pw, { foe = null } = {}) {
+  if (!pw || !pw.name) return null;
+  const tier = Math.max(1, Math.min(3, Math.floor(Number(pw.tier) || 1)));
+  const pan = pw.pantheon && Object.hasOwn(PANTHEONS, pw.pantheon) ? PANTHEONS[pw.pantheon] : null;
+  const kicker = foe
+    ? `${foe} unleashes a God Power`
+    : tier >= 3 ? 'City Cataclysm Unleashed' : tier === 2 ? 'God Power Unleashed' : 'Divine Blessing Invoked';
+  return {
+    kind: foe ? 'foe' : tier >= 3 ? 'titan' : 'god',
+    kicker,
+    name: String(pw.name),
+    title: POWER_TIERS[tier - 1] || 'God Power',
+    pantheon: pan && pan.name ? pan.name : '',
+    icon: pw.icon || '⚡',
+    powers: [],
   };
 }
 
