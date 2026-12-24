@@ -17,6 +17,7 @@ const { WildlifeLayer, wildlifeState } = await import('../../src/render/wildlife
 const { WORLD_UNIFORMS } = await import('../../src/render/shading.js');
 const { stormFlashAt } = await import('../../src/render/weather.js');
 const { VFXSystem } = await import('../../src/render/vfx.js');
+const { AmbientMotesLayer, LANDSCAPE_MOTE_PROFILES, ambientPalette } = await import('../../src/render/ambient-motes.js');
 
 test('lightPoolFalloff is strictly monotone, smooth, and hits exact 0 at r = 1 with zero edge slope', () => {
   assert.equal(lightPoolFalloff(0), 1);
@@ -101,7 +102,25 @@ test('LightPoolLayer transient spell pulses decay cleanly and stormFlashAt stays
   assert.equal(vfx.add.count, 1, 'sacred incense emitted into additive layer');
   vfx.spawnFootstepDust({ x: 10, y: 10, size: 1.5 });
   assert.ok(vfx.alpha.count >= 4, 'Titan footstep dust emitted into alpha layer');
+  const prevAdd = vfx.add.count;
+  vfx.spawnSiteMote({ x: 12, y: 12, color: new THREE.Color(0.3, 0.7, 1.0), contested: true });
+  vfx.spawnMineGlint({ x: 14, y: 14 });
+  assert.equal(vfx.add.count, prevAdd + 2, 'sacred site mote and gold mine glint emitted into pooled additive layer');
   vfx.dispose();
+
+  for (const land of Object.keys(LANDSCAPE_MOTE_PROFILES)) {
+    const dayPal = ambientPalette(land, 0);
+    const nightPal = ambientPalette(land, 1);
+    assert.ok(dayPal.drift > 0 && dayPal.density > 0, `landscape ${land} has positive drift & density`);
+    assert.ok(nightPal.a[0] + nightPal.a[1] + nightPal.a[2] > 0.5, `landscape ${land} night palette is luminous`);
+  }
+  const moteParent = new THREE.Group();
+  const motes = new AmbientMotesLayer(moteParent, { quality: 'high', landscape: 'forest' });
+  motes.update(22.5, { rain: 0, snow: 0 }, { x: 10, y: 0, z: 10 }, 22, 3.0);
+  assert.equal(motes.mesh.visible, true);
+  assert.equal(motes.uniforms.uDrift.value, LANDSCAPE_MOTE_PROFILES.forest.drift);
+  motes.dispose();
+  assert.equal(moteParent.children.length, 0);
 
   assert.equal(stormFlashAt(100, 42, 0.3), 0, 'light rain has no lightning flashes');
   let maxFlash = 0;

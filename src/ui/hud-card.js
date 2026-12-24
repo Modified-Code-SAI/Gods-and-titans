@@ -197,7 +197,7 @@ export class CardView {
   renderTip() {
     const b = this.hoverSlot >= 0 ? this.card[this.hoverSlot] : null;
     const short = b ? shortCosts(b.cost, this.me) : null;
-    const sig = b ? `${shape(b)}|${b.title}|${b.reason}|${b.description}|${JSON.stringify(b.cost)}|${short.join()}` : '';
+    const sig = b ? `${shape(b)}|${b.title}|${b.reason}|${b.description}|${JSON.stringify(b.cost)}|${b.fastTime || ''}|${short.join()}` : '';
     if (sig === this.tipSig) return;
     this.tipSig = sig;
     const tip = this.tip;
@@ -219,7 +219,11 @@ export class CardView {
       add('wood', '🌲', c.wood);
       add('faith', '✨', c.faith);
       add('pop', '👥', c.pop);
-      if (c.time) row.appendChild(el('span', 'ht-res is-time', el('i', 'ht-res-i', '⏳'), `${Math.round(c.time)}s`));
+      if (c.time) {
+        const faster = b.fastTime > 0 && b.fastTime < c.time - 0.1;
+        const shown = Math.round(faster ? b.fastTime : c.time);
+        row.appendChild(el('span', `ht-res is-time${faster ? ' is-buffed' : ''}`, el('i', 'ht-res-i', '⏳'), `${shown}s`));
+      }
       tip.appendChild(row);
     } else if (c && c.cooldown) {
       const row = el('div', 'ht-cost');

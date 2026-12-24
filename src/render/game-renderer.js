@@ -366,7 +366,7 @@ export class GameRenderer {
     this.lightPools = new LightPoolLayer(this.groundFxRoot);
     this.rubble = new RubbleLayer(this.groundFxRoot, this.heightFn, { quality: this.quality });
     this.weatherLayer = new WeatherLayer(this.scene, { quality: this.quality });
-    this.ambientMotes = new AmbientMotesLayer(this.scene, { quality: this.quality });
+    this.ambientMotes = new AmbientMotesLayer(this.scene, { quality: this.quality, landscape: this.weatherLand });
     this.wildlife = new WildlifeLayer(this.scene, { quality: this.quality, landscape: this.weatherLand });
     this.rings = new RingLayer(this.overlayRoot);
     this.stars = new StarLayer(this.groundFxRoot);
@@ -2374,21 +2374,46 @@ export class GameRenderer {
       if (this.lightPools && WORLD_UNIFORMS.uLamp.value > 0.12 && (m.amt || 0) > 0) {
         this.lightPools.add(m.x, by + 0.04, m.y, 2.8, POOL_MINE, 0.26 * WORLD_UNIFORMS.uLamp.value, 2.7 + (m.id % 7));
       }
+      if ((m.amt || 0) > 0 && this.quality !== 'low' && zd < 54 && this.vfx && this.vfx.budget > 0.65 && this.visibleAt(m.x, m.y)) {
+        if (m.glintCd === undefined) m.glintCd = ((m.id * 29) % 100) * 0.02;
+        m.glintCd -= dt;
+        if (m.glintCd <= 0) {
+          m.glintCd = 1.65 + ((m.id * 19) % 9) * 0.18;
+          this.vfx.spawnMineGlint({ x: m.x, y: m.y });
+        }
+      }
       if (!selected && !hovered) continue;
       const col = RELATION_COLORS.neutral;
       if (selected) rings.add(m.x, by + 0.06, m.y, null, 2.0, col, 0.95, 0.1 * ringLine);
       else rings.add(m.x, by + 0.06, m.y, null, 2.0, col, 0.55, 0.07 * ringLine, 0.6);
     }
 
-    // sacred site ethereal light pools (subtle by day, radiant at dusk/night)
-    if (this.lightPools && this.vs.sites && this.vs.sites.length) {
+    // sacred site ethereal light pools & ascending crystal energy motes
+    if (this.vs.sites && this.vs.sites.length) {
       const nightLift = 0.28 + 0.58 * WORLD_UNIFORMS.uLamp.value;
+      if (!this.siteMoteCd || this.siteMoteCd.length !== this.vs.sites.length) {
+        this.siteMoteCd = this.vs.sites.map((_, i) => 0.15 + i * 0.22);
+      }
       for (let i = 0; i < this.vs.sites.length; i++) {
         const s = this.vs.sites[i];
+        const owner = Number.isInteger(s.o) ? s.o : -1;
+        const capturer = Number.isInteger(s.c) ? s.c : -1;
         const sy = this.groundAt(s.x, s.y);
-        if (s.owner >= 0) _c.set(this.colorOf(s.owner)).lerp(POOL_SACRED, 0.45);
+        if (owner >= 0) _c.set(this.colorOf(owner)).lerp(POOL_SACRED, 0.45);
         else _c.copy(POOL_SACRED);
-        this.lightPools.add(s.x, sy + 0.04, s.y, 3.6, _c, nightLift, 4.1 + i * 1.1);
+        if (this.lightPools) {
+          const pulseBoost = s.p > 0 ? 1.25 : 1.0;
+          this.lightPools.add(s.x, sy + 0.04, s.y, 3.6, _c, nightLift * pulseBoost, 4.1 + i * 1.1);
+        }
+        if (this.quality !== 'low' && zd < 65 && this.vfx && this.vfx.budget > 0.6 && this.visibleAt(s.x, s.y)) {
+          this.siteMoteCd[i] -= dt;
+          if (this.siteMoteCd[i] <= 0) {
+            const active = !!(s.cn || s.p > 0);
+            this.siteMoteCd[i] = active ? 0.24 : (owner >= 0 ? 0.52 : 0.85);
+            if (capturer >= 0 && s.p > 0) _c.set(this.colorOf(capturer)).lerp(POOL_SACRED, 0.25);
+            this.vfx.spawnSiteMote({ x: s.x, y: s.y, color: _c, contested: !!s.cn });
+          }
+        }
       }
     }
 

@@ -55,6 +55,7 @@ export const HOTKEYS = [
     [keys('Q', 'W', 'E', 'R'), 'God and creature abilities (they also cast themselves by default)'],
     [kbd('Right-click'), 'On an ability button: autocast on or off (manual) for that ability'],
     [kbd('`'), 'Every ability of the selected units to manual, or back to autocast'],
+    [kbd('Alt', '1–3'), 'Claim one of the three Oracle\'s Blessings when a draft appears'],
     [kbd('Hotkey'), 'While aiming or placing, another command hotkey replaces the pending order'],
   ]],
   ['Worshippers', [
@@ -209,18 +210,22 @@ export function howToPages() {
       step(3, '🌩️', 'Call on your god powers', POWERS_1, POWERS_2),
       step(4, '🧱', 'Raise walls', WALLS),
       step(5, '🏺', 'Claim relics', RELICS),
-      step(6, '🗿', 'Hold the sacred sites', SITES)),
+      step(6, '🗿', 'Hold the sacred sites', SITES),
+      step(7, '🔮', 'Oracle\'s Blessings & Momentum', 'Reaching Town, reaching City, summoning your first god, and major battle streaks draw three Oracle\'s Blessings: press Alt+1, Alt+2, or Alt+3 (or click a card) to claim a lasting boon for the match. Click the Blessings badge beside the top clock at any time to inspect all active upgrades, relics, and perks.')),
   ];
   const modes = [
     h('p.mw-lead', 'The host picks the rules in the lobby. Any of them can be played against the computer, with friends online, or both.'),
     steps(
       step(1, '🕊️', PEACE_NAME, PEACE),
       step(2, '🐉', SURVIVAL_NAME, SURVIVAL),
-      step(3, '✨', SACRED_NAME, SACRED)),
+      step(3, '✨', SACRED_NAME, SACRED),
+      step(4, '🔥', 'Solo Ascension Mutators', 'In solo Skirmish and Trial of the Titans lobbies, pick an Ascension Mutator — from Classic and War Council to Oracle\'s Crucible (+25%), Blood Moon (+35% eternal night), and Wrath of Titans (+45%) — to bring your forged War Council upgrades into battle for multiplied Favor and XP.')),
   ];
   const beyond = [
     h('p.mw-tip', h('strong', 'New here? '), 'Learn to Play on the title screen walks you through a whole first match, one objective at a time, against a sleeping camp of raiders, and gives a medal for the time you win in.'),
     h('p.mw-tip', h('strong', 'A story to play: '), campaignLine()),
+    h('p.mw-tip', h('strong', 'The War Council & Divine Forge: '), 'every completed battle earns Commander XP and Divine Favor. Spend Favor in the War Council to forge 24 persistent upgrades across Warfare, Economy, Divinity, and Fortification, and equip up to three unlocked Chapter Relics.'),
+    h('p.mw-tip', h('strong', 'Mastery Stars, Bounties & Pantheon Perks: '), 'each campaign mission awards up to three Mastery Stars toward Milestone Chests, Mythic Contracts pay bonus Favor each match, and leveling any pantheon up to Mastery 10 unlocks five permanent perks.'),
     h('p.mw-tip', h('strong', 'Every day: '), 'the Daily Challenge on the title screen is one game against the computer, the same for everyone today, with a twist such as a Golden Age or a Worthy Foe. Your best score of the day is kept, and playing on the next day builds a streak.'),
     h('p.mw-tip', h('strong', 'Save and carry on: '), 'in a game against the computer, Save Game in the menu (F10) keeps the battle in one of three slots, and it is autosaved every three minutes. Continue and Load Game on the title screen, or Load Game in the F10 menu, bring it back.'),
     h('p.mw-tip', h('strong', 'Watch it again: '), 'the newest twelve games you played against the computer or hosted are kept as replays. Watch Replay on the game-over screen, or Replays on the Career screen, plays it from any player\'s eyes at up to eight times the speed.'),

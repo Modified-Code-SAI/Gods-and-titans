@@ -79,3 +79,17 @@ test('a repeat toggle says how right-click repeats a unit, an ability toggle kee
   assert.match(toggleNote({ toggle: { kind: 'repeat' }, autocast: true }), /Right-click to stop/);
   assert.match(toggleNote({ toggle: { kind: 'autocast' }, autocast: true }), /Casts automatically/);
 });
+
+test('boosted train or research time renders in emerald buffed style in the tooltip', () => {
+  const tip = document.createElement('div');
+  const view = new CardView(document.createElement('div'), tip, {});
+  view.card = [{
+    id: 'train:warrior', icon: '⚔️', keyLabel: 'W', state: 'ready', title: 'Train Warrior',
+    cost: { gold: 100, wood: 0, pop: 2, time: 20 }, fastTime: 14.5,
+  }];
+  view.hoverSlot = 0;
+  view.renderTip();
+  const timeEl = tip.find('is-time');
+  assert.ok(timeEl && timeEl.className.includes('is-buffed'), 'fastTime gets emerald buffed highlight');
+  assert.match(timeEl.textContent, /15s/);
+});

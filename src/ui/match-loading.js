@@ -16,6 +16,7 @@ import { PANTHEON_EMBLEMS } from './menu-model.js';
 import { displayColor } from '../team-colors.js';
 import { sanitizeName } from '../net/protocol.js';
 import { safeColor } from './hud-dom.js';
+import { ASCENSION_MUTATOR_BY_ID, DIFFICULTY_BY_ID, CHAPTER_RELIC_BY_ID } from '../data/progression.js';
 
 const LEVELS = { easy: 'Easy', normal: 'Normal', hard: 'Hard', brutal: 'Brutal' };
 const SIZES = { small: 'Small map', medium: 'Medium map' };
@@ -100,6 +101,11 @@ export function buildMatchup(setup, myIndex = -1) {
   wrap.append(row);
   const terms = matchTerms(setup);
   if (terms) wrap.append(el('div', 'mw-ld-terms', terms));
+  const mut = setup && setup.mutator && setup.mutator !== 'none' ? ASCENSION_MUTATOR_BY_ID[setup.mutator] : null;
+  if (mut) {
+    const bonus = mut.mult > 1 ? `+${Math.round((mut.mult - 1) * 100)}% Favor & XP` : 'War Council Active';
+    wrap.append(el('div', 'mw-ld-badge', `${mut.icon} ${mut.name} · ${bonus}`));
+  }
   return wrap;
 }
 
@@ -135,6 +141,18 @@ export function buildMissionCard(setup) {
   if (!spec) return null;
   const wrap = el('div', `mw-ld-mission is-${spec.chapter.id}`);
   wrap.append(el('div', 'mw-ld-kicker', spec.kicker), el('div', 'mw-ld-title', spec.title), el('div', 'mw-ld-place', spec.place));
+  const diff = setup && setup.campaignDifficulty ? DIFFICULTY_BY_ID[setup.campaignDifficulty] : null;
+  const hero = setup && Array.isArray(setup.players) ? setup.players[0] : null;
+  const relics = (hero && Array.isArray(hero.boons) ? hero.boons : []).map((id) => CHAPTER_RELIC_BY_ID[id]).filter(Boolean);
+  if (diff || relics.length) {
+    const strip = el('div', 'mw-ld-loadout');
+    if (diff) {
+      const mText = diff.mult === 1 ? '1.0× Favor & XP' : `${diff.mult.toFixed(1)}× Favor & XP`;
+      strip.append(el('span', 'mw-ld-badge', `${diff.icon} ${diff.name} · ${mText}`));
+    }
+    for (const r of relics) strip.append(el('span', 'mw-ld-badge is-relic', `${r.icon} ${r.name}`));
+    wrap.append(strip);
+  }
   let progress = null;
   try {
     progress = getProgress();
@@ -185,6 +203,18 @@ export function buildTutorialCard(setup) {
   if (!spec) return null;
   const wrap = el('div', 'mw-ld-mission is-tutorial');
   wrap.append(el('div', 'mw-ld-kicker', spec.kicker), el('div', 'mw-ld-title', spec.title), el('div', 'mw-ld-place', spec.place));
+  const diff = setup && setup.campaignDifficulty ? DIFFICULTY_BY_ID[setup.campaignDifficulty] : null;
+  const hero = setup && Array.isArray(setup.players) ? setup.players[0] : null;
+  const relics = (hero && Array.isArray(hero.boons) ? hero.boons : []).map((id) => CHAPTER_RELIC_BY_ID[id]).filter(Boolean);
+  if (diff || relics.length) {
+    const strip = el('div', 'mw-ld-loadout');
+    if (diff) {
+      const mText = diff.mult === 1 ? '1.0× Favor & XP' : `${diff.mult.toFixed(1)}× Favor & XP`;
+      strip.append(el('span', 'mw-ld-badge', `${diff.icon} ${diff.name} · ${mText}`));
+    }
+    for (const r of relics) strip.append(el('span', 'mw-ld-badge is-relic', `${r.icon} ${r.name}`));
+    wrap.append(strip);
+  }
   const list = el('ol', 'mw-ld-steps');
   list.style.setProperty('--rows', String(Math.ceil(spec.steps.length / 2))); // two columns, read down each
   spec.steps.forEach((st, i) => {

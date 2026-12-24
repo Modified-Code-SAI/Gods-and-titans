@@ -6,6 +6,49 @@ import { FOW_UNIFORMS } from './fog.js';
 
 const COUNT = { low: 0, medium: 90, high: 160, ultra: 240 };
 
+/** Per-landscape biome mood profiles for day pollen/dust/mist and night fireflies/wisps. */
+export const LANDSCAPE_MOTE_PROFILES = Object.freeze({
+  classic: {
+    dayA: [1.0, 0.93, 0.74], dayB: [1.0, 0.86, 0.56],
+    nightA: [0.98, 0.82, 0.32], nightB: [0.78, 0.96, 0.40],
+    drift: 1.0, density: 1.0,
+  },
+  forest: {
+    dayA: [0.96, 0.98, 0.68], dayB: [0.74, 0.96, 0.62],
+    nightA: [0.68, 1.0, 0.50], nightB: [1.0, 0.90, 0.42],
+    drift: 0.78, density: 1.18,
+  },
+  highlands: {
+    dayA: [0.96, 0.94, 0.86], dayB: [0.78, 0.90, 1.0],
+    nightA: [0.64, 0.90, 1.0], nightB: [1.0, 0.88, 0.58],
+    drift: 1.42, density: 0.95,
+  },
+  rivers: {
+    dayA: [0.94, 0.98, 0.86], dayB: [0.70, 0.96, 0.94],
+    nightA: [0.58, 0.98, 0.86], nightB: [0.98, 0.88, 0.46],
+    drift: 0.92, density: 1.08,
+  },
+  islands: {
+    dayA: [1.0, 0.95, 0.80], dayB: [1.0, 0.84, 0.66],
+    nightA: [0.52, 0.96, 1.0], nightB: [1.0, 0.86, 0.44],
+    drift: 1.22, density: 1.04,
+  },
+});
+
+/** Resolve linear RGB colors (colorA, colorB) and drift/density scales for a landscape and night factor (0..1). */
+export function ambientPalette(landscape, night, out = { a: [1, 1, 1], b: [1, 1, 1], drift: 1, density: 1 }) {
+  const p = LANDSCAPE_MOTE_PROFILES[landscape] || LANDSCAPE_MOTE_PROFILES.classic;
+  const n = clamp01(night);
+  const boost = 1 + 0.55 * n;
+  for (let i = 0; i < 3; i++) {
+    out.a[i] = (p.dayA[i] + (p.nightA[i] - p.dayA[i]) * n) * boost;
+    out.b[i] = (p.dayB[i] + (p.nightB[i] - p.dayB[i]) * n) * boost;
+  }
+  out.drift = p.drift;
+  out.density = p.density;
+  return out;
+}
+
 const clamp01 = (v) => (v < 0 ? 0 : v > 1 ? 1 : v);
 const smooth = (v) => {
   const t = clamp01(v);
@@ -45,6 +88,7 @@ uniform float uTime;
 uniform float uDensity;
 uniform float uNight;
 uniform float uSize;
+uniform float uDrift;
 varying vec2 vUv;
 varying float vFade;
 varying float vTwinkle;
@@ -58,8 +102,8 @@ void main() {
     return;
   }
   float t = uTime;
-  // gentle wind drift by day; wandering lazy orbit at night
-  vec2 drift = mix( vec2( 0.38, 0.14 ), vec2( 0.08, -0.06 ), uNight );
+  // gentle wind drift by day (scaled per biome); wandering lazy orbit at night
+  vec2 drift = mix( vec2( 0.38, 0.14 ) * uDrift, vec2( 0.08, -0.06 ) * ( 0.6 + 0.4 * uDrift ), uNight );
   vec2 home = aSeed.xy * uBox + drift * t;
   vec2 xz = uCenter.xz + ( fract( ( home - uCenter.xz ) / uBox + 0.5 ) - 0.5 ) * uBox;
   float phase = aSeed.z * 6.283185 + aSeed.x * 13.7;
@@ -113,12 +157,14 @@ void main() {
 }`;
 
 const _state = { density: 0, night: 0, alpha: 0 };
+const _pal = { a: [1, 1, 1], b: [1, 1, 1], drift: 1, density: 1 };
 
 /** Drifting sunlit dust/pollen motes by day and twinkling fireflies at dusk/night. One draw call, zero CPU allocation. */
 export class AmbientMotesLayer {
-  constructor(parent, { quality = 'medium' } = {}) {
+  constructor(parent, { quality = 'medium', landscape = 'classic' } = {}) {
     this.max = COUNT.ultra;
     this.quality = quality;
+    this.landscape = LANDSCAPE_MOTE_PROFILES[landscape] ? landscape : 'classic';
     const quad = new THREE.InstancedBufferGeometry();
     quad.setAttribute('position', new THREE.Float32BufferAttribute([0, 0, 0, 1, 0, 0, 1, 1, 0, 0, 1, 0], 3));
     quad.setIndex([0, 1, 2, 0, 2, 3]);
@@ -141,6 +187,7 @@ export class AmbientMotesLayer {
       uDensity: { value: 0 },
       uNight: { value: 0 },
       uSize: { value: 0.11 },
+      uDrift: { value: 1 },
       uColorA: { value: new THREE.Color(1.0, 0.91, 0.68) },
       uColorB: { value: new THREE.Color(1.0, 0.82, 0.45) },
       uAlpha: { value: 0.4 },
@@ -193,20 +240,20 @@ export class AmbientMotesLayer {
     if (!this.mesh.visible) return;
 
     const U = this.uniforms;
+    const pal = ambientPalette(this.landscape, st.night, _pal);
     U.uCenter.value.set(center.x, center.y, center.z);
     U.uBox.value = Math.min(54, Math.max(24, distance * 1.25));
     U.uHeight.value = Math.min(10, Math.max(5.5, distance * 0.25));
     U.uTime.value = time;
-    U.uDensity.value = st.density * (count / this.max);
+    U.uDensity.value = Math.min(1, st.density * pal.density) * (count / this.max);
     U.uNight.value = st.night;
     U.uSize.value = 0.044 + Math.min(0.028, distance * 0.00072);
+    U.uDrift.value = pal.drift;
     U.uAlpha.value = visAlpha;
 
-    // Day: delicate warm ivory-gold sun pollen; Night: crisp amber-gold & meadow-jade fireflies (controlled HDR bloom)
-    const n = st.night;
-    const boost = 1 + 0.55 * n;
-    U.uColorA.value.setRGB((1.0 - 0.02 * n) * boost, (0.93 - 0.11 * n) * boost, (0.74 - 0.42 * n) * boost);
-    U.uColorB.value.setRGB((1.0 - 0.22 * n) * boost, (0.86 + 0.1 * n) * boost, (0.56 - 0.16 * n) * boost);
+    // Biome-tuned day motes (pollen, mist, alpine shimmer) and night fireflies / willow-wisps
+    U.uColorA.value.setRGB(pal.a[0], pal.a[1], pal.a[2]);
+    U.uColorB.value.setRGB(pal.b[0], pal.b[1], pal.b[2]);
   }
 
   dispose() {

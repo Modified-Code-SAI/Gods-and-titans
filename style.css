@@ -1380,6 +1380,7 @@ kbd {
   margin: 0; padding: 0.9em 1em 0.6em; border: 1px solid rgba(196, 146, 72, 0.2); border-radius: 8px;
   background: linear-gradient(180deg, rgba(255, 215, 140, 0.05), rgba(0, 0, 0, 0.18));
 }
+.mw-howto-steps > .mw-howto-step:last-child:nth-child(odd) { grid-column: 1 / -1; }
 .mw-howto-steps .mw-howto-step .mw-h3 { margin-top: 0.35em; }
 .mw-howto .mw-howto-controls { columns: 2 22em; column-gap: 2.4em; }
 .mw-howto .mw-howto-controls > * { break-inside: avoid; }
@@ -2333,6 +2334,14 @@ kbd {
   animation: mw-ld-vs 0.6s 0.35s cubic-bezier(0.2, 0.8, 0.25, 1.2) both;
 }
 .mw-ld-terms { font: 600 0.72em/1.4 var(--mw-font-body); letter-spacing: 0.22em; color: var(--mw-ink-dim); text-align: center; animation: mw-ld-fade 0.6s 0.6s both; }
+.mw-ld-loadout { display: flex; flex-wrap: wrap; justify-content: center; gap: 0.45em; margin-top: 0.25em; animation: mw-ld-fade 0.6s 0.52s both; }
+.mw-ld-badge {
+  display: inline-flex; align-items: center; gap: 0.35em; padding: 0.3em 0.78em; border-radius: 999px;
+  font: 700 0.74em/1.25 var(--mw-font-body); letter-spacing: 0.08em; text-transform: uppercase;
+  color: #fff2cc; background: linear-gradient(180deg, rgba(64, 42, 16, 0.9), rgba(28, 18, 8, 0.95));
+  border: 1px solid rgba(227, 184, 79, 0.55); box-shadow: 0 2px 10px rgba(0, 0, 0, 0.45);
+}
+.mw-ld-badge.is-relic { color: #e2d4ff; background: linear-gradient(180deg, rgba(42, 26, 72, 0.9), rgba(20, 14, 38, 0.95)); border-color: rgba(186, 146, 255, 0.5); }
 @keyframes mw-ld-in-left { from { opacity: 0; transform: translateX(-2.5em); } }
 @keyframes mw-ld-in-right { from { opacity: 0; transform: translateX(2.5em); } }
 @keyframes mw-ld-vs { from { opacity: 0; transform: scale(1.8); } }

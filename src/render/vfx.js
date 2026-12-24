@@ -426,6 +426,35 @@ export class VFXSystem {
     }
   }
 
+  /** Rising ethereal mote around a Sacred Site altar crystal (reuses pooled additive layer, zero extra draw calls). */
+  spawnSiteMote({ x, y, color = null, contested = false } = {}) {
+    if (this.disposed || this.budget < 0.55 || !Number.isFinite(x) || !Number.isFinite(y)) return;
+    const a = Math.random() * TAU;
+    const rad = rnd(0.35, contested ? 1.85 : 1.35);
+    const wy = this.ground(x, y) + rnd(0.55, 1.65);
+    const col = color || COLORS.gold;
+    const p = this.add.add(
+      x + Math.cos(a) * rad, wy, y + Math.sin(a) * rad,
+      -Math.sin(a) * 0.28, rnd(contested ? 0.85 : 0.48, contested ? 1.45 : 0.92), Math.cos(a) * 0.28,
+      rnd(1.1, 2.0), rnd(0.13, contested ? 0.24 : 0.2), 0.04, col, contested ? 0.72 : 0.52, CELL.STAR, -0.08, 0.35,
+    );
+    this.add.setFadeIn(p, 0.22);
+  }
+
+  /** Subtle shimmering gold glint rising from a visible Gold Mine. Zero extra draw calls. */
+  spawnMineGlint({ x, y } = {}) {
+    if (this.disposed || this.budget < 0.6 || !Number.isFinite(x) || !Number.isFinite(y)) return;
+    const a = Math.random() * TAU;
+    const rad = rnd(0.25, 1.05);
+    const wy = this.ground(x, y) + rnd(0.45, 1.15);
+    const p = this.add.add(
+      x + Math.cos(a) * rad, wy, y + Math.sin(a) * rad,
+      rnd(-0.08, 0.08), rnd(0.22, 0.48), rnd(-0.08, 0.08),
+      rnd(0.75, 1.35), rnd(0.11, 0.18), 0.03, COLORS.goldCore, 0.58, CELL.STAR, -0.04, 0.5,
+    );
+    this.add.setFadeIn(p, 0.18);
+  }
+
   /** spawnDust without the argument object (used inside update). */
   dustAt(x, y, s) {
     const gz = this.ground(x, y);
