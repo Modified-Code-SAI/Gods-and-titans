@@ -43,7 +43,7 @@ import { FireLayer } from './fires.js';
 import { SacredSiteLayer, clearSacredSiteCache } from './sacred-sites.js';
 import { FadeMaterials, UnitFader, FADE_SECONDS, FADE_LEVELS } from './unit-fade.js';
 import { StatusLayer } from './status-markers.js';
-import { clearFoliageDepthCache } from './models/foliage-shader.js';
+import { clearFoliageDepthCache, WIND_UNIFORMS } from './models/foliage-shader.js';
 import { clearLeafTextureCache } from './models/leaf-texture.js';
 import { RelicLayer, clearRelicCache } from './relics.js';
 import { PostFX, RESIZE_SETTLE_MS, DEFAULT_LOOK } from './post.js';
@@ -2670,7 +2670,13 @@ export class GameRenderer {
       s.ambientSky.copy(s.hemiSky).multiplyScalar(s.hemiIntensity);
     }
     applyAtmosphere(s);
-    WORLD_UNIFORMS.uWetness.value = this.weatherNow ? Math.max(0, Math.min(1, this.weatherNow.rain || 0)) : 0;
+    const rain = this.weatherNow ? Math.max(0, Math.min(1, this.weatherNow.rain || 0)) : 0;
+    const snow = this.weatherNow ? Math.max(0, Math.min(1, this.weatherNow.snow || 0)) : 0;
+    WORLD_UNIFORMS.uWetness.value = rain;
+    const landWind = this.weatherLand === 'highlands' ? 1.22 : this.weatherLand === 'islands' ? 1.12 : this.weatherLand === 'forest' ? 0.78 : 0.94;
+    const windStr = Math.min(2.35, landWind + rain * 1.32 + snow * 0.76);
+    const windAng = 0.37 + Math.sin(clock * 0.025) * 0.28;
+    WIND_UNIFORMS.uWind.value.set(Math.cos(windAng), Math.sin(windAng), windStr, 0);
     // low draws without the post pipeline, so the grade (warm highlights, cool shadows) goes into the lights
     const graded = !!(this.post && this.post.enabled);
     const hi = graded ? NO_TINT : s.highlightTint;

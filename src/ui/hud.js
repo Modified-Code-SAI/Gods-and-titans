@@ -921,41 +921,74 @@ export class Hud {
     this.cardView.flash(slot);
   }
 
-  /** Own living gods, oldest first. */
+  /** Own living gods (up to 3, oldest first), plus living Titan if summoned. */
   ownGods() {
     const vs = this.vs;
-    const out = [];
+    const gods = [];
+    let titan = null;
     for (const e of vs.entities.values()) {
       if (e.k !== 'u' || e.o !== vs.myIndex) continue;
       const d = UNITS[e.t];
-      if (d && d.class === 'god') out.push(e);
+      if (!d) continue;
+      if (d.class === 'god') gods.push(e);
+      else if (d.class === 'titan' && !titan) titan = e;
     }
-    out.sort((a, b) => a.id - b.id);
-    return out.slice(0, 3);
+    gods.sort((a, b) => a.id - b.id);
+    const out = gods.slice(0, 3);
+    if (titan) out.push(titan);
+    return out;
   }
 
   updateGods() {
-    const gods = this.ownGods();
-    const sig = gods.map((g) => g.id).join(',');
+    const heroes = this.ownGods();
+    const sig = heroes.map((g) => g.id).join(',');
     if (sig !== this.godSig) {
       this.godSig = sig;
       this.gods.textContent = '';
-      this.godEls = gods.map((g, i) => {
-        const b = el('button', 'hud-god hud-panel');
+      this.godEls = heroes.map((g, i) => {
+        const def = UNITS[g.t];
+        const isTitan = !!(def && def.class === 'titan');
+        const b = el('button', `hud-god hud-panel${isTitan ? ' is-titan' : ''}`);
         b.type = 'button';
         b.tabIndex = -1;
-        b.title = `${UNITS[g.t].name} — click to select, double-click to center (F${i + 1})`;
+        b.title = isTitan
+          ? `${def.name} (Titan) — click to select, double-click to center`
+          : `${def.name} — click to select, double-click to center (F${i + 1})`;
         const lv = el('span', 'hud-god-lv');
+        const ult = el('span', 'hud-god-ult', 'R');
+        ult.title = 'Ultimate ready (R)';
+        ult.hidden = true;
         const ghost = el('i', 'hi-bar-ghost');
         const fill = el('i', 'hi-bar-fill');
         const bar = el('div', 'hud-god-bar', ghost, fill);
         const xpFill = el('i', 'hud-god-xp-fill');
         const xpBar = el('div', 'hud-god-xp', xpFill);
-        b.append(el('span', 'hud-god-key', `F${i + 1}`), el('span', 'hud-god-icon', UNITS[g.t].icon || '⭐'), lv, bar, xpBar);
+        if (isTitan) {
+          lv.hidden = true;
+          xpBar.hidden = true;
+        }
+        b.append(
+          el('span', 'hud-god-key', isTitan ? 'T' : `F${i + 1}`),
+          ult,
+          el('span', 'hud-god-icon', (def && def.icon) || '⭐'),
+          lv,
+          bar,
+          xpBar,
+        );
         b.addEventListener('mousedown', (e) => e.preventDefault());
-        b.addEventListener('click', (e) => this.game.input && this.game.input.selectGod(i, e.detail >= 2, e.shiftKey));
+        b.addEventListener('click', (e) => {
+          if (isTitan) {
+            if (!this.game.selection) return;
+            if (e.shiftKey) this.game.selection.add([g.id]);
+            else this.game.selection.set([g.id]);
+            if (e.detail >= 2 && this.game.input) this.game.input.centerOnSelection();
+            else if (this.game.input) this.game.input.afterSelect();
+          } else if (this.game.input) {
+            this.game.input.selectGod(i, e.detail >= 2, e.shiftKey);
+          }
+        });
         this.gods.appendChild(b);
-        return { id: g.id, b, lv, ghost, fill, xpFill, prevF: -1 };
+        return { id: g.id, def, isTitan, b, lv, ult, ghost, fill, xpFill, prevF: -1 };
       });
     }
     const sel = this.game.selection;
@@ -975,14 +1008,21 @@ export class Hud {
       }
       ge.prevF = f;
       const glv = g.lv || 1;
-      let xpFrac = 1;
-      if (glv < GOD_MAX_LEVEL) {
-        const curFloor = GOD_XP_LEVELS[glv - 1] || 0;
-        const nextFloor = GOD_XP_LEVELS[glv] || (curFloor + 1);
-        xpFrac = Math.max(0, Math.min(1, ((g.xp || 0) - curFloor) / Math.max(1, nextFloor - curFloor)));
+      if (!ge.isTitan) {
+        let xpFrac = 1;
+        if (glv < GOD_MAX_LEVEL) {
+          const curFloor = GOD_XP_LEVELS[glv - 1] || 0;
+          const nextFloor = GOD_XP_LEVELS[glv] || (curFloor + 1);
+          xpFrac = Math.max(0, Math.min(1, ((g.xp || 0) - curFloor) / Math.max(1, nextFloor - curFloor)));
+        }
+        setStyle(ge.xpFill, 'width', pct(xpFrac));
+        setText(ge.lv, String(glv));
       }
-      setStyle(ge.xpFill, 'width', pct(xpFrac));
-      setText(ge.lv, String(glv));
+      const rAb = ge.def && Array.isArray(ge.def.abilities) ? ge.def.abilities.find((a) => a.key === 'R') : null;
+      const ultUnlocked = !!rAb && (ge.isTitan || glv >= (rAb.unlockLevel || 4));
+      const ultReady = ultUnlocked && !((g.cd && g.cd[rAb.id]) > 0);
+      setHidden(ge.ult, !ultReady);
+      setClass(ge.b, 'is-ult-ready', ultReady);
       setClass(ge.b, 'is-selected', sel.has(ge.id));
       setClass(ge.b, 'is-hurt', f < 0.35);
     }

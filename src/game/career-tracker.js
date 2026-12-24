@@ -30,7 +30,8 @@ export class CareerTracker {
       result: null, pantheon: null, time: 0,
       godsSummoned: 0, maxGodsAtOnce: 0, maxGodLevel: 0, titanSummoned: false, enemyTitansFallen: 0,
       maxRank: 0, kills: 0, losses: 0, gathered: 0, buildingsLost: 0, maxTier: 1,
-      manor: false, stoneWall: false, powersCast: 0, relicsHoused: 0,
+      manor: false, stoneWall: false, powersCast: 0, relicsHoused: 0, boonsChosen: 0,
+      mutator: (setup && typeof setup.mutator === 'string' && setup.mutator !== 'none') ? setup.mutator : null,
       enemies: [], teamSize: 1, peace: !!(setup && setup.peaceMinutes > 0),
     };
   }
@@ -125,6 +126,12 @@ export class CareerTracker {
       case 'relic':
         if (ev.ev === 'house' && ev.player === me) {
           m.relicsHoused++;
+          this.dirty = true;
+        }
+        break;
+      case 'boonChosen':
+        if (ev.player === me) {
+          m.boonsChosen++;
           this.dirty = true;
         }
         break;

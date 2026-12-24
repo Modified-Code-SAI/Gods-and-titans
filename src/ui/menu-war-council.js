@@ -12,6 +12,7 @@ import {
   getProgression, totalStars, canPurchaseUpgrade, purchaseUpgrade,
   unlockedRelicIds, toggleEquipRelic,
 } from '../game/progression.js';
+import { recordProgression } from '../game/career.js';
 import { sfx } from '../audio/sfx.js';
 
 const fmt = (n) => Math.round(n || 0).toLocaleString('en-US');
@@ -150,6 +151,8 @@ export function renderWarCouncil({ onChanged = null } = {}) {
             onclick: () => {
               const res = purchaseUpgrade(u.id);
               if (res.ok) {
+                const stNow = getProgression();
+                recordProgression({ upgrades: Object.keys(stNow.upgrades || {}).length, stars: totalStars(stNow) });
                 sfx.play('forge');
                 rebuild();
                 if (onChanged) onChanged();
@@ -180,6 +183,8 @@ export function renderWarCouncil({ onChanged = null } = {}) {
         onclick: () => {
           const res = purchaseUpgrade(rec.id);
           if (res.ok) {
+            const stNow = getProgression();
+            recordProgression({ upgrades: Object.keys(stNow.upgrades || {}).length, stars: totalStars(stNow) });
             sfx.play('forge');
             rebuild();
             if (onChanged) onChanged();

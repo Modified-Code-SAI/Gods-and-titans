@@ -27,7 +27,7 @@ import { NEWS, hasUnreadNews, unreadNews, markNewsSeen } from '../data/whats-new
 import { MapPreview } from './map-preview.js';
 import { renderCareerContent } from './menu-career.js';
 import { renderReplays } from './menu-replays.js';
-import { getCareer, markSeen, hasBeatenComputer, recordCampaign } from '../game/career.js';
+import { getCareer, markSeen, hasBeatenComputer, recordCampaign, recordProgression } from '../game/career.js';
 import { loadSkirmish, launchFrom, skirmishLabel } from '../game/rematch.js';
 import { AUTO_SLOT, listSaves, deleteSave, saveTitle, saveLine } from '../game/save-store.js';
 import { dailyStatus, dailyLabel, dailyLaunch } from '../game/daily.js';
@@ -38,7 +38,7 @@ import { CHAPTERS, MISSIONS, MISSION_BY_ID, chapterOf } from '../data/campaign.j
 import { nextToPlay, wonCount, chaptersDone } from '../game/campaign-progress.js';
 import { getProgression, activeCampaignBoons, canPurchaseUpgrade, totalStars } from '../game/progression.js';
 import { readyBountyCount } from '../game/bounties.js';
-import { WAR_COUNCIL_UPGRADES, ASCENSION_MUTATORS, ASCENSION_MUTATOR_BY_ID, commanderRank } from '../data/progression.js';
+import { WAR_COUNCIL_UPGRADES, ASCENSION_MUTATORS, ASCENSION_MUTATOR_BY_ID, commanderRank, pantheonMastery } from '../data/progression.js';
 import { medalLabel } from '../data/medals.js';
 import { ALERT_OPTIONS, TAB_ALERT_OPTIONS, alertNote, tabAlertNote } from './alert-options.js';
 import { chooseTabAlerts, notificationState } from './tab-attention.js';
@@ -1740,6 +1740,13 @@ export function createMenu({ root, onStart, onIntro = null, onLoad = null, onRep
   function careerScreen() {
     const backBtn = h('button.mw-btn.mw-btn--ghost', { type: 'button', onclick: () => go('title') }, '‹ Back');
     recordCampaign(chaptersDone()); // chapters finished before their achievements existed
+    const progNow = getProgression();
+    const maxMastery = Math.max(1, ...Object.entries(progNow.pantheonXp || {}).map(([pid, xp]) => pantheonMastery(pid, xp).level));
+    recordProgression({
+      upgrades: Object.keys(progNow.upgrades || {}).length,
+      stars: totalStars(progNow),
+      mastery: maxMastery,
+    });
     const c = getCareer();
     const unseen = new Set(c.unseen);
     markSeen(); // the "New" badges show this time only

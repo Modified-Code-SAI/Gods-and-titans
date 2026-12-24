@@ -5,7 +5,7 @@ import { test, beforeEach } from 'node:test';
 import assert from 'node:assert/strict';
 import { ACHIEVEMENTS, ACHIEVEMENT_BY_ID, EARNED_WIN_SECONDS, earnedWin } from '../../src/data/achievements.js';
 import { PANTHEON_LIST } from '../../src/data/pantheon-list.js';
-import { getCareer, recordMatch, checkLive, resetCareer, sanitizeCareer, careerSummary, markSeen, recordCampaign } from '../../src/game/career.js';
+import { getCareer, recordMatch, checkLive, resetCareer, sanitizeCareer, careerSummary, markSeen, recordCampaign, recordProgression } from '../../src/game/career.js';
 import { CHAPTERS } from '../../src/data/campaign.js';
 import { CareerTracker } from '../../src/game/career-tracker.js';
 
@@ -294,4 +294,18 @@ test('the tracker counts my god powers and relics housed, not anyone else\'s', (
   assert.equal(t.m.powersCast, 1);
   assert.equal(t.m.relicsHoused, 1);
   t.dispose();
+});
+
+test('expansion achievements unlock for Oracle blessings, Blood Moon victories, War Council, Stars & Pantheon Mastery', () => {
+  const gotLive = checkLive(match({ result: null, boonsChosen: 3 })).map((a) => a.id);
+  assert.ok(gotLive.includes('oracle_favored'), 'claiming 3 Oracle blessings unlocks Oracle\'s Chosen');
+
+  const gotWin = recordMatch(match({ mutator: 'blood_moon' })).map((a) => a.id);
+  assert.ok(gotWin.includes('blood_moon_victor'), 'winning under Blood Moon unlocks Blood Moon Conqueror');
+
+  const gotProg = recordProgression({ upgrades: 6, stars: 15, mastery: 5 }).map((a) => a.id);
+  for (const id of ['master_smith', 'star_archon', 'pantheon_paragon']) {
+    assert.ok(gotProg.includes(id), `recordProgression unlocks ${id}`);
+  }
+  assert.deepEqual(recordProgression({ upgrades: 6, stars: 15, mastery: 5 }), [], 'unlocks once only');
 });

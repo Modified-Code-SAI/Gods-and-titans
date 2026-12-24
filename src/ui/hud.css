@@ -212,8 +212,29 @@
   display: block;
 }
 .hud-god:hover { border-color: var(--mw-gold); box-shadow: 0 0 0.9em rgba(227, 184, 79, 0.45); }
+.hud-god.is-titan { border-color: rgba(196, 134, 255, 0.78); }
+.hud-god.is-titan .hud-god-icon { background: radial-gradient(circle at 50% 38%, rgba(200, 140, 255, 0.38), rgba(24, 16, 40, 0.94) 72%); }
+.hud-god.is-ult-ready { box-shadow: 0 0 0 1px rgba(255, 224, 118, 0.6), 0 0 0.95em rgba(242, 198, 86, 0.45); }
 .hud-god.is-selected { border-color: var(--mw-gold-hi); box-shadow: 0 0 0 1px var(--mw-gold), 0 0 1em rgba(255, 210, 110, 0.55); }
 .hud-god.is-hurt .hud-god-icon { animation: hud-pulse 0.9s ease-in-out infinite; }
+.hud-god-ult {
+  position: absolute;
+  top: -0.25em;
+  right: -0.3em;
+  z-index: 2;
+  min-width: 1.25em;
+  height: 1.25em;
+  padding: 0 0.16em;
+  border-radius: 999px;
+  display: grid;
+  place-items: center;
+  font: 800 max(0.62em, 10px)/1 var(--mw-font-ui);
+  color: #1f1103;
+  background: linear-gradient(180deg, #fff6bf, #f2b738);
+  border: 1px solid #4a2a04;
+  box-shadow: 0 0 8px rgba(255, 214, 96, 0.85);
+}
+.hud-god-ult[hidden] { display: none; }
 .hud-god-icon {
   /* em units at 2.1em: a 3.3em-tall plate inset 0.2em in the button */
   position: absolute;

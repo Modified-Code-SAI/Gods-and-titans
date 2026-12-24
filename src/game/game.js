@@ -33,7 +33,8 @@ import { AlertEngine } from './alerts.js';
 import { MomentumTracker } from './momentum.js';
 import { getBoon, ASCENSION_MUTATOR_BY_ID } from '../data/progression.js';
 import { dialogueSpeaker } from '../data/saga-lore.js';
-import { claimMatchRewards } from './progression.js';
+import { claimMatchRewards, getProgression, totalStars } from './progression.js';
+import { pantheonMastery } from '../data/progression.js';
 import { recordBountyProgress } from './bounties.js';
 import { Chronicle } from './chronicle.js';
 import { MusicDirector } from './music-director.js';
@@ -43,7 +44,7 @@ import { TeamMarks } from './team-marks.js';
 import { readTicket, saveTicket, clearTicket, saveTally, saveView, readView, saveNext } from '../net/rejoin-ticket.js';
 import { CareerTracker } from './career-tracker.js';
 import { getCareer } from './career.js';
-import { recordTutorial, recordCampaign } from './career.js';
+import { recordTutorial, recordCampaign, recordProgression } from './career.js';
 import { TutorialDirector } from './tutorial.js';
 import { SlowFrameWatch } from './slow-hint.js';
 import { isSoftwareGl, afterDraw } from '../render/software-gl.js';
@@ -1219,6 +1220,14 @@ export class Game {
           rewards.bountiesCompleted = bRes.completedNow;
           rewards.bountiesReady = bRes.readyCount;
         }
+        const progNow = getProgression();
+        const maxMastery = Math.max(1, ...Object.entries(progNow.pantheonXp || {}).map(([pid, xp]) => pantheonMastery(pid, xp).level));
+        const pAch = recordProgression({
+          upgrades: Object.keys(progNow.upgrades || {}).length,
+          stars: totalStars(progNow),
+          mastery: maxMastery,
+        });
+        if (pAch.length) unlocked = [...(unlocked || []), ...pAch];
       }
       // (A defeat already heard when the local player fell is not played again.)
       if (result === 'victory') sfx.play(rewards && rewards.chapterCleared ? 'chapter' : 'victory');

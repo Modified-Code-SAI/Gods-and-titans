@@ -141,7 +141,8 @@ export function buildMissionCard(setup) {
   if (!spec) return null;
   const wrap = el('div', `mw-ld-mission is-${spec.chapter.id}`);
   wrap.append(el('div', 'mw-ld-kicker', spec.kicker), el('div', 'mw-ld-title', spec.title), el('div', 'mw-ld-place', spec.place));
-  const diff = setup && setup.campaignDifficulty ? DIFFICULTY_BY_ID[setup.campaignDifficulty] : null;
+  const diffId = setup && (setup.campaignDiff || setup.campaignDifficulty);
+  const diff = diffId ? DIFFICULTY_BY_ID[diffId] : null;
   const hero = setup && Array.isArray(setup.players) ? setup.players[0] : null;
   const relics = (hero && Array.isArray(hero.boons) ? hero.boons : []).map((id) => CHAPTER_RELIC_BY_ID[id]).filter(Boolean);
   if (diff || relics.length) {
@@ -203,18 +204,6 @@ export function buildTutorialCard(setup) {
   if (!spec) return null;
   const wrap = el('div', 'mw-ld-mission is-tutorial');
   wrap.append(el('div', 'mw-ld-kicker', spec.kicker), el('div', 'mw-ld-title', spec.title), el('div', 'mw-ld-place', spec.place));
-  const diff = setup && setup.campaignDifficulty ? DIFFICULTY_BY_ID[setup.campaignDifficulty] : null;
-  const hero = setup && Array.isArray(setup.players) ? setup.players[0] : null;
-  const relics = (hero && Array.isArray(hero.boons) ? hero.boons : []).map((id) => CHAPTER_RELIC_BY_ID[id]).filter(Boolean);
-  if (diff || relics.length) {
-    const strip = el('div', 'mw-ld-loadout');
-    if (diff) {
-      const mText = diff.mult === 1 ? '1.0× Favor & XP' : `${diff.mult.toFixed(1)}× Favor & XP`;
-      strip.append(el('span', 'mw-ld-badge', `${diff.icon} ${diff.name} · ${mText}`));
-    }
-    for (const r of relics) strip.append(el('span', 'mw-ld-badge is-relic', `${r.icon} ${r.name}`));
-    wrap.append(strip);
-  }
   const list = el('ol', 'mw-ld-steps');
   list.style.setProperty('--rows', String(Math.ceil(spec.steps.length / 2))); // two columns, read down each
   spec.steps.forEach((st, i) => {
