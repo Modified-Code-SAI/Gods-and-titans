@@ -178,6 +178,13 @@ export class ReplayBar {
     this.note = el('div', 'hud-rp-note');
     this.note.hidden = true;
     this.title = el('div', 'hud-rp-title', el('b', null, 'Replay'), ` · ${s.record.mode}`);
+    const legend = this.keyframes.length
+      ? el('div', 'hud-rp-legend',
+        el('span', 'hud-rp-leg is-age', 'Age'),
+        el('span', 'hud-rp-leg is-power', 'Power'),
+        el('span', 'hud-rp-leg is-god', 'God'),
+        el('span', 'hud-rp-leg is-titan', 'Titan'))
+      : null;
 
     this.root = el('div', 'hud-replay hud-panel',
       el('div', 'hud-rp-row',
@@ -187,7 +194,7 @@ export class ReplayBar {
         el('div', 'hud-rp-group', this.vision),
         el('div', 'hud-rp-group', this.turnL, this.turnR, this.tiltUp, this.tiltDown, this.resetCam, this.photoBtn),
         this.exitBtn),
-      el('div', 'hud-rp-row hud-rp-timeline', this.time, this.track),
+      el('div', 'hud-rp-row hud-rp-timeline', this.time, this.track, ...(legend ? [legend] : [])),
       this.note);
     this.root.addEventListener('mousedown', (e) => {
       if (e.target !== this.vision) e.preventDefault();

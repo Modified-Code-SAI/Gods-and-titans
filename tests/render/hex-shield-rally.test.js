@@ -13,7 +13,7 @@ export async function resolve(spec, ctx, next) {
 const THREE = await import('three');
 const { StatusLayer } = await import('../../src/render/status-markers.js');
 const { RangeRing } = await import('../../src/render/range-ring.js');
-const { RallyFlags } = await import('../../src/render/overlays.js');
+const { RallyFlags, OrderPaths } = await import('../../src/render/overlays.js');
 const { WIND_UNIFORMS } = await import('../../src/render/models/foliage-shader.js');
 
 test('StatusLayer renders spherical hex-faceted iridescent shield bubbles and RangeRing renders compass ticks', () => {
@@ -55,4 +55,33 @@ test('RallyFlags align pennants downwind along WIND_UNIFORMS.uWind', () => {
     WIND_UNIFORMS.uWind.value.copy(prev);
     flags.dispose();
   }
+});
+
+test('OrderPaths and RallyFlags render oriented directional chevrons and diamond waypoint pips', () => {
+  const grp = new THREE.Group();
+  const paths = new OrderPaths(grp, () => 0, 128);
+  assert.match(paths.mat.fragmentShader, /if \( vKind < 0\.5 \)/, 'chevron + diamond waypoint shader active');
+  paths.begin();
+  paths.add(0, 0, 0.4, [[8, 0, 0]], null, 0);
+  paths.end();
+  assert.ok(paths.mesh.count >= 10);
+  // First segment marker is an oriented chevron (aKind === 0) pointing east (+X -> col2.x > 0.5)
+  assert.equal(paths.aKind.array[0], 0);
+  const mChev = new THREE.Matrix4();
+  paths.mesh.getMatrixAt(0, mChev);
+  assert.ok(mChev.elements[8] > 0.5 && Math.abs(mChev.elements[10]) < 1e-5, 'chevron +Z axis aligns east along path');
+  // Final marker is a diamond waypoint pip (aKind === 1)
+  assert.equal(paths.aKind.array[paths.mesh.count - 1], 1);
+  paths.dispose();
+
+  const flags = new RallyFlags(grp, 4, () => 0);
+  assert.match(flags.dotMat.fragmentShader, /if \( vKind < 0\.5 \)/, 'rally line uses directional chevron shader');
+  flags.begin();
+  flags.addLine(0, 0, 0, 8, 1, '#f0c860', 0);
+  flags.end();
+  assert.ok(flags.dots.count > 5);
+  const mRally = new THREE.Matrix4();
+  flags.dots.getMatrixAt(0, mRally);
+  assert.ok(Math.abs(mRally.elements[8]) < 1e-5 && mRally.elements[10] > 0.5, 'rally chevron +Z axis aligns south along rally line');
+  flags.dispose();
 });

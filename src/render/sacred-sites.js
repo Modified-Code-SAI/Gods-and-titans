@@ -39,14 +39,16 @@ void main() {
   float r = length( vPos );
   float edge = 1.0 - abs( ( r - ${(SITE_RADIUS - 0.1).toFixed(2)} ) / 0.16 );
   edge = smoothstep( 0.0, 1.0, clamp( edge, 0.0, 1.0 ) );
+  // 8-segment sculpted astrolabe compass ticks along the capture ring
+  float ticks = smoothstep( 0.92, 0.995, abs( cos( a * 12.5663706 ) ) );
   float filled = 1.0 - smoothstep( uProg - 0.012, uProg + 0.008, a );
   // glowing leading spark riding the capture tip as the ring fills
   float tipDist = min( abs( a - uProg ), 1.0 - abs( a - uProg ) );
   float tip = exp( -pow( tipDist / 0.028, 2.0 ) ) * smoothstep( 0.02, 0.08, uProg ) * ( 1.0 - smoothstep( 0.96, 1.0, uProg ) );
   float flick = mix( 1.0, 0.54 + 0.46 * sin( uTime * 11.0 ), uPulse );
-  float alpha = edge * clamp( mix( 0.22, 0.92, filled ) + tip * 0.45, 0.0, 1.0 ) * flick;
-  vec3 fillCol = mix( uColor * 1.55, vec3( 1.0, 0.97, 0.86 ) * 1.95, tip );
-  vec3 col = mix( vec3( 0.95, 0.92, 0.85 ), fillCol, clamp( filled + tip, 0.0, 1.0 ) );
+  float alpha = edge * clamp( mix( 0.24 + ticks * 0.18, 0.92, filled ) + tip * 0.48, 0.0, 1.0 ) * flick;
+  vec3 fillCol = mix( uColor * ( 1.5 + ticks * 0.32 ), vec3( 1.0, 0.97, 0.86 ) * 1.95, tip );
+  vec3 col = mix( vec3( 0.95, 0.92, 0.85 ) * ( 0.92 + ticks * 0.25 ), fillCol, clamp( filled + tip, 0.0, 1.0 ) );
   gl_FragColor = vec4( col, alpha );
   #include <colorspace_fragment>
 }`;
@@ -244,6 +246,11 @@ class SiteView {
     this.halo.name = 'site-halo';
     this.halo.position.y = CRYSTAL_Y;
     this.halo.rotation.x = Math.PI * 0.36;
+    this.innerHalo = new THREE.Mesh(S.geo.halo, this.glowMat);
+    this.innerHalo.name = 'site-halo-inner';
+    this.innerHalo.position.y = CRYSTAL_Y;
+    this.innerHalo.rotation.x = -Math.PI * 0.42;
+    this.innerHalo.scale.setScalar(0.72);
     this.beam = new THREE.Mesh(S.geo.beam, this.beamMat);
     this.beam.name = 'site-beam';
     this.beam.visible = false;
@@ -252,7 +259,7 @@ class SiteView {
     this.arc.rotation.x = -Math.PI / 2;
     this.arc.position.y = 0.16;
     this.arc.visible = false;
-    root.add(stone, runes, glow, this.crystal, this.halo, this.beam, this.arc);
+    root.add(stone, runes, glow, this.crystal, this.halo, this.innerHalo, this.beam, this.arc);
     patchFowObject(root);
     parent.add(root);
     this.phase = (x * 0.37 + y * 0.61) % (Math.PI * 2);
@@ -309,6 +316,10 @@ class SiteView {
     this.halo.rotation.x = Math.PI * 0.36 + Math.sin(p * 0.7) * 0.18;
     const hScale = this.held ? 1.04 + 0.06 * Math.sin(p * 2.2) : 1 + this.captureProg * 0.08;
     this.halo.scale.setScalar(hScale);
+    this.innerHalo.position.y = CRYSTAL_Y + bob;
+    this.innerHalo.rotation.y = p * (this.held ? 1.65 : 1.05);
+    this.innerHalo.rotation.x = -Math.PI * 0.42 + Math.cos(p * 0.9) * 0.22;
+    this.innerHalo.scale.setScalar(0.72 * hScale);
     this.crystalMat.emissiveIntensity = this.contested
       ? 1.7 + 0.65 * Math.sin(p * 6.5)
       : (this.held ? 1.65 : 1.35 + this.captureProg * 0.35) + 0.35 * Math.sin(p * 2.1);

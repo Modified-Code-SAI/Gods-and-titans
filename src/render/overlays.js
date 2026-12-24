@@ -796,8 +796,84 @@ export class FloatingTextLayer {
 }
 
 // ---------------------------------------------------------------------------
-// rally flags
+// rally flags & directional ground chevrons (shared by RallyFlags & OrderPaths)
 // ---------------------------------------------------------------------------
+
+const CHEVRON_VS = `
+attribute float aKind; // 0 = directional chevron pointing +Z, 1 = diamond waypoint pip
+varying vec2 vUv;
+varying vec3 vCol;
+varying float vKind;
+void main() {
+  vUv = uv * 2.0 - 1.0;
+  vCol = instanceColor;
+  vKind = aKind;
+  gl_Position = projectionMatrix * modelViewMatrix * instanceMatrix * vec4( position, 1.0 );
+}`;
+
+const CHEVRON_FS = `
+uniform float uOpacity;
+varying vec2 vUv;
+varying vec3 vCol;
+varying float vKind;
+void main() {
+  // PlaneGeometry rotated -PI/2 around X maps local +Z to vUv.y = -1; flip so p.y = +1 faces +Z
+  vec2 p = vec2( vUv.x, -vUv.y );
+  float aa = max( fwidth( p.x ), fwidth( p.y ) ) * 1.2 + 0.018;
+  float fillA = 0.0;
+  float outA = 0.0;
+  float core = 0.0;
+  if ( vKind < 0.5 ) {
+    // Bold forward-pointing tactical chevron with crisp dark grounding rim
+    float spine = abs( ( p.y + abs( p.x ) * 0.88 ) - 0.36 );
+    float wing = 1.0 - smoothstep( 0.72 - aa, 0.72 + aa, abs( p.x ) );
+    float back = smoothstep( -0.64 - aa, -0.64 + aa, p.y );
+    float wingOut = 1.0 - smoothstep( 0.84 - aa, 0.84 + aa, abs( p.x ) );
+    float backOut = smoothstep( -0.76 - aa, -0.76 + aa, p.y );
+    fillA = ( 1.0 - smoothstep( 0.19 - aa, 0.19 + aa, spine ) ) * wing * back;
+    outA = ( 1.0 - smoothstep( 0.31 - aa, 0.31 + aa, spine ) ) * wingOut * backOut;
+    core = ( 1.0 - smoothstep( 0.06, 0.15, spine ) ) * wing * back;
+  } else {
+    // Glowing 4-point diamond waypoint pin with dark rim & concentric halo
+    float d = abs( p.x ) + abs( p.y );
+    float inner = 1.0 - smoothstep( 0.44 - aa, 0.44 + aa, d );
+    float ring = ( 1.0 - smoothstep( 0.80 - aa, 0.80 + aa, d ) ) * smoothstep( 0.62 - aa, 0.62 + aa, d );
+    fillA = max( inner, ring * 0.9 );
+    outA = max( 1.0 - smoothstep( 0.54 - aa, 0.54 + aa, d ), ( 1.0 - smoothstep( 0.90 - aa, 0.90 + aa, d ) ) * smoothstep( 0.54 - aa, 0.54 + aa, d ) * 0.85 );
+    core = 1.0 - smoothstep( 0.12, 0.36, d );
+  }
+  float alpha = max( fillA, outA * 0.72 ) * uOpacity;
+  if ( alpha < 0.01 ) discard;
+  vec3 litCol = mix( vCol * 1.12, mix( vCol, vec3( 1.0, 0.98, 0.9 ), 0.62 ), core );
+  vec3 col = mix( vec3( 0.02, 0.02, 0.025 ), litCol, clamp( fillA / max( alpha / uOpacity, 0.01 ), 0.0, 1.0 ) );
+  gl_FragColor = vec4( col, alpha );
+  #include <colorspace_fragment>
+}`;
+
+function makeChevronMaterial(opacity, name) {
+  const mat = new THREE.ShaderMaterial({
+    uniforms: { uOpacity: { value: opacity } },
+    vertexShader: CHEVRON_VS,
+    fragmentShader: CHEVRON_FS,
+    transparent: true,
+    depthWrite: false,
+    polygonOffset: true,
+    polygonOffsetFactor: -2,
+    polygonOffsetUnits: -2,
+  });
+  mat.name = name;
+  return mat;
+}
+
+/** Write a flat Y-rotated scaled translation matrix directly into _m (zero allocations). */
+function writeOriented(_mat, x, y, z, scale, ux, uz) {
+  const e = _mat.elements;
+  // +Z maps to (ux, 0, uz) when column 2 is (ux, 0, uz) and column 0 is (uz, 0, -ux)
+  e[0] = uz * scale; e[1] = 0; e[2] = -ux * scale; e[3] = 0;
+  e[4] = 0; e[5] = scale; e[6] = 0; e[7] = 0;
+  e[8] = ux * scale; e[9] = 0; e[10] = uz * scale; e[11] = 0;
+  e[12] = x; e[13] = y; e[14] = z; e[15] = 1;
+}
 
 /** Team-colored rally flags for selected own buildings (pooled). */
 export class RallyFlags {
@@ -810,11 +886,13 @@ export class RallyFlags {
     this.parent = parent;
     this.max = max;
     this.groundFn = groundFn;
-    // dotted line from the building to its flag (instanced, one draw call)
+    // directional chevron line from the building to its flag (instanced, one draw call)
     this.maxDots = 480;
-    const dot = new THREE.CircleGeometry(0.09, 8);
+    const dot = new THREE.PlaneGeometry(0.42, 0.42);
     dot.rotateX(-Math.PI / 2);
-    this.dotMat = new THREE.MeshBasicMaterial({ color: 0xffffff, transparent: true, opacity: 0.85, depthWrite: false, fog: false });
+    this.dotKind = new THREE.InstancedBufferAttribute(new Float32Array(this.maxDots), 1);
+    dot.setAttribute('aKind', this.dotKind);
+    this.dotMat = makeChevronMaterial(0.92, 'overlay-rally-chevrons');
     this.dots = new THREE.InstancedMesh(dot, this.dotMat, this.maxDots);
     this.dots.name = 'rally-line';
     this.dots.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
@@ -890,10 +968,9 @@ export class RallyFlags {
       const x = x0 + ux * d;
       const z = z0 + uz * d;
       const y = (g ? Math.max(g(x, z), -0.2) : 0) + 0.05;
-      _m.makeTranslation(x, y, z);
       // fade in at the building and out at the flag
       const k = Math.min(1, (d - skip) / 0.8, (end - d) / 0.6 + 0.35);
-      _m.elements[0] = _m.elements[10] = 0.55 + 0.45 * k;
+      writeOriented(_m, x, y, z, 0.62 + 0.48 * k, ux, uz);
       const i = this.nDots++;
       this.dots.setMatrixAt(i, _m);
       this.dots.setColorAt(i, _c);
@@ -997,9 +1074,12 @@ export class OrderPaths {
   constructor(parent, groundFn = null, maxDots = 2400) {
     this.groundFn = groundFn;
     this.maxDots = maxDots;
-    const dot = new THREE.CircleGeometry(0.07, 8);
+    const dot = new THREE.PlaneGeometry(0.34, 0.34);
     dot.rotateX(-Math.PI / 2);
-    this.mat = new THREE.MeshBasicMaterial({ color: 0xffffff, transparent: true, opacity: 0.5, depthWrite: false, fog: false });
+    this.aKind = new THREE.InstancedBufferAttribute(new Float32Array(maxDots), 1);
+    this.aKind.setUsage(THREE.DynamicDrawUsage);
+    dot.setAttribute('aKind', this.aKind);
+    this.mat = makeChevronMaterial(0.82, 'overlay-order-chevrons');
     this.mesh = new THREE.InstancedMesh(dot, this.mat, maxDots);
     this.mesh.name = 'order-paths';
     this.mesh.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
@@ -1032,9 +1112,10 @@ export class OrderPaths {
     const i = this.n++;
     this.mesh.setMatrixAt(i, _m);
     this.mesh.setColorAt(i, color);
+    this.aKind.array[i] = 1;
   }
 
-  /** Dots from (x0, z0) to (x1, z1), leaving `skip` at the start and a gap at the end for the pip. */
+  /** Directional chevrons from (x0, z0) to (x1, z1), leaving `skip` at the start and a gap at the end for the diamond pip. */
   segment(x0, z0, x1, z1, skip, color, time) {
     const dx = x1 - x0;
     const dz = z1 - z0;
@@ -1043,9 +1124,17 @@ export class OrderPaths {
     if (end <= skip) return;
     const ux = dx / len;
     const uz = dz / len;
+    const g = this.groundFn;
     for (let d = skip + ((time * 0.9) % PATH_STEP); d < end && this.n < this.maxDots; d += PATH_STEP) {
       const k = Math.min(1, (d - skip) / 0.8, (end - d) / 0.6 + 0.35);
-      this.dot(x0 + ux * d, z0 + uz * d, 0.62 + 0.38 * k, color);
+      const x = x0 + ux * d;
+      const z = z0 + uz * d;
+      const y = (g ? Math.max(g(x, z), -0.2) : 0) + 0.05;
+      writeOriented(_m, x, y, z, 0.68 + 0.42 * k, ux, uz);
+      const i = this.n++;
+      this.mesh.setMatrixAt(i, _m);
+      this.mesh.setColorAt(i, color);
+      this.aKind.array[i] = 0;
     }
   }
 
@@ -1096,6 +1185,9 @@ export class OrderPaths {
       this.mesh.instanceColor.clearUpdateRanges();
       this.mesh.instanceColor.addUpdateRange(0, this.n * 3);
       this.mesh.instanceColor.needsUpdate = true;
+      this.aKind.clearUpdateRanges();
+      this.aKind.addUpdateRange(0, this.n);
+      this.aKind.needsUpdate = true;
     }
   }
 

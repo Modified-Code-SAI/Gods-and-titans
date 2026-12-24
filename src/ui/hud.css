@@ -2892,7 +2892,50 @@
   cursor: pointer;
   overflow: visible;
 }
-.hud-rp-fill { height: 100%; width: 0; border-radius: 0.35em; background: linear-gradient(90deg, var(--mw-gold-lo), var(--mw-gold)); }
+.hud-rp-fill {
+  position: relative;
+  height: 100%;
+  width: 0;
+  border-radius: 0.35em;
+  background: linear-gradient(90deg, var(--mw-gold-lo), var(--mw-gold-hi));
+}
+.hud-rp-fill::after {
+  content: '';
+  position: absolute;
+  right: -0.32em;
+  top: 50%;
+  width: 0.72em;
+  height: 0.72em;
+  border-radius: 50%;
+  background: radial-gradient(circle at 38% 35%, #ffffff, #ffe39a 58%, #b88424 100%);
+  border: 1px solid #000;
+  box-shadow: 0 0 8px rgba(255, 224, 128, 0.9);
+  transform: translateY(-50%);
+  pointer-events: none;
+}
+.hud-rp-legend {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.55em;
+  font: 700 max(0.72em, var(--mw-min-text))/1 var(--mw-font-ui);
+  letter-spacing: 0.04em;
+  color: var(--mw-ink-dim);
+  white-space: nowrap;
+}
+.hud-rp-leg { display: inline-flex; align-items: center; gap: 0.28em; }
+.hud-rp-leg::before {
+  content: '';
+  width: 0.48em;
+  height: 0.48em;
+  border-radius: 0.1em;
+  border: 1px solid rgba(10, 12, 18, 0.85);
+  transform: rotate(45deg);
+  display: inline-block;
+}
+.hud-rp-leg.is-age::before { background: #7ad0ff; }
+.hud-rp-leg.is-power::before { background: #ff9c54; }
+.hud-rp-leg.is-god::before { background: #ffe484; }
+.hud-rp-leg.is-titan::before { background: #e88cff; }
 .hud-rp-drift { position: absolute; top: 0; bottom: 0; width: 2px; background: var(--mw-danger); }
 .hud-rp-mark {
   position: absolute;
