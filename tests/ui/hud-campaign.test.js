@@ -268,3 +268,15 @@ test('Begin Mission right away cancels the briefing that was about to be read', 
   assert.deepEqual(said, [], 'no briefing over the mission');
   saveSettings({ narration: false });
 });
+
+test('CampaignView shows live 3-Star Mastery pace countdown and active difficulty badge', () => {
+  const { hud, root, session } = missionHud('shore');
+  hud.missionView.update(10000, true);
+  assert.match(root.textContent, /★★★/, 'starts on track for 3-Star Mastery');
+  assert.match(root.textContent, /Par 12:5\d/, 'shows live countdown toward the 13:00 par time');
+  // Switching to Heroic difficulty marks Star 3 auto-earned
+  session.viewState.setup.campaignDiff = 'hard';
+  hud.missionView.update(20000, true);
+  assert.match(root.textContent, /Heroic 1\.5×/);
+  assert.match(root.textContent, /Heroic ✓/);
+});

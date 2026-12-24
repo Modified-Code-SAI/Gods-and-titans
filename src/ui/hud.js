@@ -514,7 +514,9 @@ export class Hud {
     // The guided first match shows its objectives where the checklist would be (and no gameplay tips).
     this.tutorial = game.tutorial ? new TutorialView(root, { director: game.tutorial }) : null;
     // A campaign mission shows its objectives there too (and no checklist or gameplay tips).
-    this.missionView = !game.tutorial && game.mission ? new CampaignView(root, { viewState: this.vs }) : null;
+    this.missionView = !game.tutorial && game.mission
+      ? new CampaignView(root, { viewState: this.vs, getBuildingsLost: () => this.game.myBuildingsLost || 0 })
+      : null;
     const guided = () => !!(this.tutorial || this.missionView);
     // New players get the "getting started" checklist until they close or finish it.
     this.tips = null;

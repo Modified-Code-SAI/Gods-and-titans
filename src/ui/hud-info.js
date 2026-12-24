@@ -427,6 +427,7 @@ export class InfoView {
     const def = s.def;
     if (s.pcanvas) setClass(s.portrait, 'is-live', !!(this.o.portraitLive && this.o.portraitLive()));
     // hp
+    const now = typeof performance !== 'undefined' && performance.now ? performance.now() : Date.now();
     if (e.k !== 'm') {
       const f = e.mhp > 0 ? e.hp / e.mhp : 0;
       const w = pct(f);
@@ -437,6 +438,7 @@ export class InfoView {
         setClass(s.hpGhost, 'is-instant', s.prevHpF === null || f >= s.prevHpF);
         setStyle(s.hpGhost, 'width', w);
       }
+      if (s.prevHpF !== null && f < s.prevHpF - 0.002) s.hurtUntil = now + 420;
       s.prevHpF = f;
       const sh = e.sh > 0 && e.mhp > 0 ? Math.min(1, e.sh / e.mhp) : 0;
       setStyle(s.shFill, 'width', pct(sh));
@@ -444,6 +446,10 @@ export class InfoView {
     } else {
       setHidden(s.hpBar, true);
       setText(s.hpText, '');
+    }
+    if (s.portrait) {
+      setClass(s.portrait, 'is-casting', e.k === 'u' && (e.st === 'cast' || e.st === 'ability'));
+      setClass(s.portrait, 'is-hurt-flash', now < (s.hurtUntil || 0));
     }
     const lv = e.lv || 1;
     const rk = e.rk || 0;
