@@ -73,3 +73,39 @@ test('Minimap frames Town Centers in gold and renders Gods & Titans as gold-rimm
   mm.update(1050);
   assert.ok(beaconRadii.length >= 1 && beaconRadii.every((r) => r > 0), 'Titan beacon draws positive pulsing radius');
 });
+
+test('Minimap retains explored gold mines under fog and registers live pulsing contested Sacred Site beacons', () => {
+  const world = makeWorld();
+  world.tick();
+  const vs = new ViewState({ setup: world.setup, mapData: world.mapData, myIndex: 0 });
+  vs.pushSnapshot(world.getSnapshot(), 50);
+  vs.update(50);
+
+  // Place one explored-but-unseen gold mine and one capturing sacred site
+  const mine = [...vs.entities.values()].find((e) => e.k === 'm');
+  assert.ok(mine);
+  const mx = Math.floor(mine.x);
+  const my = Math.floor(mine.y);
+  vs.visible.fill(0);
+  vs.explored.fill(0);
+  vs.explored[my * vs.width + mx] = 1;
+  vs.sites = [{ x: 30, y: 30, o: -1, p: 0.45, c: true }];
+
+  const canvas = document.createElement('canvas');
+  canvas.width = 160;
+  canvas.height = 160;
+  canvas.isConnected = true;
+  canvas.getBoundingClientRect = () => ({ left: 0, top: 0, width: 160, height: 160 });
+  globalThis.window.addEventListener = () => {};
+
+  const mm = new Minimap({ canvas, viewState: vs, getCamera: () => null, onPointer: () => {} });
+  const lctx = mm.layer.getContext('2d');
+  const fills = [];
+  const origFillRect = lctx.fillRect.bind(lctx);
+  lctx.fillRect = (...a) => { fills.push(lctx.fillStyle); return origFillRect(...a); };
+
+  mm.update(1000);
+  assert.ok(fills.includes('#ffd34a'), 'explored gold mine stays visible under fog on minimap');
+  assert.equal(mm.siteBeacons.length, 1, 'capturing/contested sacred site registers a live pulsing beacon');
+  assert.equal(mm.siteBeacons[0].contested, true);
+});

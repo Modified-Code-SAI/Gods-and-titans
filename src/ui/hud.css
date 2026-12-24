@@ -3877,6 +3877,36 @@
   background: rgba(114, 72, 184, 0.46);
   box-shadow: 0 0 10px rgba(186, 138, 255, 0.35);
 }
+/* Active Solo Ascension Mutator top-bar pill (hud.js) */
+.hud-time.hud-mutator {
+  cursor: pointer;
+  border: 1px solid rgba(227, 184, 79, 0.48);
+  border-radius: 999px;
+  padding: 0.08em 0.6em;
+  background: rgba(52, 38, 18, 0.42);
+  color: #ffe8a8;
+  font: inherit;
+  transition: border-color 140ms ease, background 140ms ease, box-shadow 140ms ease;
+}
+.hud-time.hud-mutator:hover {
+  border-color: rgba(255, 224, 132, 0.9);
+  box-shadow: 0 0 10px rgba(235, 186, 78, 0.35);
+}
+.hud-time.hud-mutator.is-blood_moon {
+  border-color: rgba(242, 92, 84, 0.72);
+  background: rgba(110, 20, 26, 0.48);
+  color: #ffc8c0;
+}
+.hud-time.hud-mutator.is-wrath_titans {
+  border-color: rgba(255, 152, 66, 0.72);
+  background: rgba(112, 46, 14, 0.48);
+  color: #ffd8a8;
+}
+.hud-time.hud-mutator.is-oracle_storm {
+  border-color: rgba(186, 136, 255, 0.7);
+  background: rgba(68, 36, 118, 0.48);
+  color: #e6d4ff;
+}
 .hud-boons-ledger {
   position: absolute;
   top: 3.2em;

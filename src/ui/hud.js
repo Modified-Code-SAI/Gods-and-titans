@@ -228,6 +228,18 @@ export class Hud {
     this.twistText = el('span', 'hud-clock');
     this.twistChip = el('div', 'hud-time hud-twist', this.twistIcon, this.twistText);
     this.twistChip.hidden = true;
+    // Active Solo Ascension Mutator badge (Blood Moon, Wrath of Titans, Oracle's Crucible, War Council).
+    this.mutIcon = el('i', 'hud-res-i', '🌙');
+    this.mutText = el('span', 'hud-clock');
+    this.mutChip = el('button', 'hud-time hud-mutator', this.mutIcon, this.mutText);
+    this.mutChip.type = 'button';
+    this.mutChip.tabIndex = -1;
+    this.mutChip.hidden = true;
+    this.mutChip.addEventListener('click', () => {
+      sfx.play('click');
+      this.toggleBoonsLedger();
+    });
+    this.mutChipSig = '';
     this.ping = el('span', 'hud-ping');
     const res = (cls, icon, title) => {
       const v = el('b', 'hud-res-v');
@@ -275,7 +287,7 @@ export class Hud {
       this.toggleBoonsLedger();
     });
     this.top = el('div', 'hud-top hud-panel',
-      el('div', 'hud-top-left', this.menuBtn, this.fsBtn, this.marketBtn, this.chatBtn, el('div', 'hud-time', el('i', 'hud-res-i', '⏳'), this.clock), this.peaceChip, this.siteChip, this.waveChip, this.twistChip, this.ping, this.rPantheon.n, this.rRelics.n, this.rBoons.n),
+      el('div', 'hud-top-left', this.menuBtn, this.fsBtn, this.marketBtn, this.chatBtn, el('div', 'hud-time', el('i', 'hud-res-i', '⏳'), this.clock), this.peaceChip, this.siteChip, this.waveChip, this.twistChip, this.mutChip, this.ping, this.rPantheon.n, this.rRelics.n, this.rBoons.n),
       this.topRight = el('div', 'hud-top-right', this.rGold.n, this.rWood.n, this.rFaith.n, this.rPop.n, this.rTier.n));
     // The sky dial in the banner at the centre of the bar: the hour of the day/night cycle (hud-sky.js).
     this.sky = new SkyDial();
@@ -649,6 +661,18 @@ export class Hud {
     const atmo = game.renderer && game.renderer.atmo;
     const mutId = (game.renderer && game.renderer.mutatorId) || (vs.setup && vs.setup.mutator && vs.setup.mutator !== 'none' ? vs.setup.mutator : null);
     this.sky.update(atmo ? atmo.hour : hourAt(vs.renderTime || vs.time || 0), game.renderer && game.renderer.weather, game.renderer && game.renderer.weatherLand, mutId);
+    if (mutId !== this.mutChipSig) {
+      this.mutChipSig = mutId || '';
+      const mut = mutId ? ASCENSION_MUTATOR_BY_ID[mutId] : null;
+      setHidden(this.mutChip, !mut || mut.id === 'none');
+      if (mut && mut.id !== 'none') {
+        setText(this.mutIcon, mut.icon || '🌙');
+        const bonusPct = Math.round(((mut.mult || 1) - 1) * 100);
+        setText(this.mutText, bonusPct > 0 ? `${mut.name} +${bonusPct}%` : mut.name);
+        for (const k of ['blood_moon', 'wrath_titans', 'oracle_storm', 'war_council']) setClass(this.mutChip, `is-${k}`, mut.id === k);
+        this.mutChip.title = `${mut.name} — ${mut.desc}\nClick to inspect Active Blessings & Mutator rules.`;
+      }
+    }
     if (!this.taunt.hidden && this.endScreenUp()) this.hideTaunt();
     this.updatePeace();
     this.updateRelics();

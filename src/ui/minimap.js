@@ -68,6 +68,7 @@ export class Minimap {
     this.pings = [];
     this.titanBeacons = [];
     this.relicBeacons = [];
+    this.siteBeacons = [];
     this.beaconsShown = false;
     this.lastDraw = -Infinity;
     this.lastTerrain = -Infinity;
@@ -203,9 +204,24 @@ export class Minimap {
           shade = t === TERRAIN.WATER ? 0.85 + Math.max(-0.6, h0) * 0.35 : 0.9 + h0 * 0.25 + (h0 - h1) * 0.6;
         }
         shade *= 0.94 + hash2(tx, ty) * 0.12;
-        d[i * 4] = Math.min(255, base[0] * shade);
-        d[i * 4 + 1] = Math.min(255, base[1] * shade);
-        d[i * 4 + 2] = Math.min(255, base[2] * shade);
+        let r = base[0] * shade;
+        let g = base[1] * shade;
+        let b = base[2] * shade;
+        // Subtle coastal shallows tint where water meets land so islands & rivers read crisply on the chart.
+        if (t === TERRAIN.WATER) {
+          const shore = (tx > 0 && terrain[i - 1] !== TERRAIN.WATER)
+            || (tx + 1 < W && terrain[i + 1] !== TERRAIN.WATER)
+            || (ty > 0 && terrain[i - W] !== TERRAIN.WATER)
+            || (ty + 1 < H && terrain[i + W] !== TERRAIN.WATER);
+          if (shore) {
+            r += 20;
+            g += 34;
+            b += 30;
+          }
+        }
+        d[i * 4] = Math.min(255, r);
+        d[i * 4 + 1] = Math.min(255, g);
+        d[i * 4 + 2] = Math.min(255, b);
         d[i * 4 + 3] = 255;
       }
     }
@@ -301,7 +317,8 @@ export class Minimap {
     };
     for (const e of vs.entities.values()) {
       if (e.k === 'm') {
-        if (vs.isEntityVisible(e)) drawRect(e.tx, e.ty, 3, '#ffd34a', '#3a2a00');
+        const seen = vs.isEntityVisible(e) || vs.revealAll || (typeof vs.isExplored === 'function' && vs.isExplored(Math.floor(e.x), Math.floor(e.y)));
+        if (seen) drawRect(e.tx, e.ty, 3, '#ffd34a', '#3a2a00');
         continue;
       }
       if (e.k !== 'b') continue;
@@ -319,10 +336,12 @@ export class Minimap {
     // Fog over terrain and remembered things, under live units.
     ctx.drawImage(this.fog, 0, 0, w, h);
     // Sacred sites (DESIGN 5.11): public knowledge, so drawn over the fog: a diamond in the holder's colour, pale gold when nobody holds it.
+    this.siteBeacons.length = 0;
     const r = Math.max(3.2, k * 1.9);
     for (const site of vs.sites || []) {
       const x = site.x * k;
       const y = site.y * k;
+      if ((site.p > 0 && site.p < 1) || site.c) this.siteBeacons.push({ x: site.x, y: site.y, contested: !!site.c });
       ctx.beginPath();
       ctx.moveTo(x, y - r);
       ctx.lineTo(x + r, y);
@@ -426,7 +445,7 @@ export class Minimap {
     // Nothing moved: keep the last frame (pings, marks and live hero/relic beacons animate).
     const marks = this.marks ? this.marks.active(now) : null;
     const marked = !!marks && marks.length > 0;
-    const hasBeacons = this.titanBeacons.length > 0 || this.relicBeacons.length > 0;
+    const hasBeacons = this.titanBeacons.length > 0 || this.relicBeacons.length > 0 || this.siteBeacons.length > 0;
     if (!dirty && !this.pings.length && !this.pingsShown && !marked && !this.marksShown && !hasBeacons && !this.beaconsShown) return;
     this.pingsShown = this.pings.length > 0;
     this.marksShown = marked;
@@ -461,6 +480,16 @@ export class Minimap {
         ctx.lineWidth = Math.max(1.1, 1.4 * unit);
         ctx.strokeStyle = '#ffe998';
         ctx.globalAlpha = 0.3 + 0.48 * (1 - pulse);
+        ctx.stroke();
+      }
+      for (const sb of this.siteBeacons) {
+        const pulse = 0.5 + 0.5 * Math.sin(tSafe * (sb.contested ? 0.009 : 0.0055));
+        const rad = Math.max(1, (4.8 + pulse * 3.6) * unit);
+        ctx.beginPath();
+        ctx.arc(sb.x * k, sb.y * k, rad, 0, Math.PI * 2);
+        ctx.lineWidth = Math.max(1.2, 1.6 * unit);
+        ctx.strokeStyle = sb.contested ? '#ff8a6a' : '#fff6cf';
+        ctx.globalAlpha = 0.36 + 0.52 * (1 - pulse);
         ctx.stroke();
       }
       ctx.restore();
