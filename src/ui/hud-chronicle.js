@@ -210,7 +210,9 @@ export function chartSvg(vs, chronicle, metric) {
     const mx = x(ms.t).toFixed(1);
     const tip = `${formatClock(ms.t)} · ${mp ? nameOf(mp) : 'Player'}: ${ms.label}`;
     const line = svg('line', { x1: mx, x2: mx, y1: T, y2: H - B, class: `hud-ch-ms-line is-${ms.kind || 'ev'}`, stroke: col });
+    line.dataset.player = String(ms.player);
     const dot = svg('circle', { cx: mx, cy: T + 3, r: ms.kind === 'titan' || ms.kind === 'city' ? 3.8 : 2.8, class: `hud-ch-ms-dot is-${ms.kind || 'ev'}`, fill: col });
+    dot.dataset.player = String(ms.player);
     const title = svg('title', {});
     title.textContent = tip;
     dot.appendChild(title);
@@ -271,10 +273,63 @@ export function chartSvg(vs, chronicle, metric) {
   root._readout = readout;
   return root;
 }
+function setSvgFocus(node, focus, dim) {
+  const base = node._baseClass ?? (node.getAttribute('class') || '');
+  node._baseClass = base;
+  node.setAttribute('class', [base, focus ? 'is-focus' : '', dim ? 'is-dim' : ''].filter(Boolean).join(' '));
+}
+
+const MS_PRIORITY = { titan: 5, city: 4, god: 4, power: 3, town: 2, boon: 2 };
+
+/** Up to 6 standout match turning points for the timeline highlight strip (pure). */
+export function keyTurningPoints(chronicle, limit = 6) {
+  const list = (chronicle && Array.isArray(chronicle.milestones)) ? chronicle.milestones : [];
+  if (list.length <= limit) return list;
+  return [...list]
+    .map((m, idx) => ({ m, idx, prio: MS_PRIORITY[m.kind] || 1 }))
+    .sort((a, b) => (b.prio - a.prio) || (a.idx - b.idx))
+    .slice(0, limit)
+    .sort((a, b) => a.idx - b.idx)
+    .map((x) => x.m);
+}
+
 function timelineTab(vs, winningTeam, chronicle) {
   let metric = METRICS[0].key;
+  let pinned = null;
+  let hovered = null;
+  let activeChart = null;
+  const players = vs.players || [];
+  const legBtns = [];
+  const msChips = [];
+
+  const applyFocus = () => {
+    const target = hovered !== null ? hovered : pinned;
+    const has = target !== null;
+    if (activeChart) {
+      for (const node of activeChart.children || []) {
+        const pid = node.dataset && node.dataset.player;
+        if (pid === undefined || pid === '') continue;
+        const match = String(target) === String(pid);
+        setSvgFocus(node, has && match, has && !match);
+      }
+    }
+    for (const b of legBtns) {
+      const match = String(target) === b.dataset.player;
+      b.classList.toggle('is-focus', has && match);
+      b.classList.toggle('is-pinned', pinned !== null && String(pinned) === b.dataset.player);
+      b.classList.toggle('is-dim', has && !match);
+    }
+    for (const c of msChips) {
+      const match = String(target) === c.dataset.player;
+      c.classList.toggle('is-focus', has && match);
+      c.classList.toggle('is-dim', has && !match);
+    }
+  };
+
   const renderChart = () => {
     const chart = chartSvg(vs, chronicle, metric);
+    activeChart = chart;
+    applyFocus();
     return chart._readout ? [chart, chart._readout] : [chart];
   };
   const holder = el('div', 'hud-ch-chartbox', ...renderChart());
@@ -283,16 +338,53 @@ function timelineTab(vs, winningTeam, chronicle) {
     buttons.forEach((x) => x.classList.toggle('is-active', x === b));
     holder.replaceChildren(...renderChart());
   }));
-  const legend = el('div', 'hud-ch-legend', ...(vs.players || []).map((p) => {
+  const legend = el('div', 'hud-ch-legend', ...players.map((p) => {
     const dot = el('i', 'hud-st-dot');
     dot.style.background = displayColor(safeColor(p.color));
-    return el('span', null, dot, nameOf(p));
+    const btn = el('button', 'hud-ch-leg-btn', dot, nameOf(p));
+    btn.type = 'button';
+    btn.dataset.player = String(p.i);
+    btn.title = 'Hover to spotlight · Click to pin curve';
+    btn.addEventListener('mouseenter', () => { hovered = p.i; applyFocus(); });
+    btn.addEventListener('mouseleave', () => { if (hovered === p.i) { hovered = null; applyFocus(); } });
+    btn.addEventListener('click', (e) => {
+      e.stopPropagation();
+      sfx.play('click');
+      pinned = pinned === p.i ? null : p.i;
+      applyFocus();
+    });
+    legBtns.push(btn);
+    return btn;
   }));
+  const points = keyTurningPoints(chronicle, 6);
+  const msStrip = points.length ? el('div', 'hud-ch-milestones', ...points.map((ms) => {
+    const mp = players.find((p) => p.i === ms.player) || players[ms.player];
+    const dot = el('i', 'hud-st-dot');
+    dot.style.background = mp ? displayColor(safeColor(mp.color)) : '#f2c95c';
+    const chip = el('button', `hud-ch-ms-chip is-${ms.kind || 'ev'}`,
+      dot,
+      el('b', 'hud-ch-ms-t', formatClock(ms.t)),
+      el('span', 'hud-ch-ms-l', ms.label));
+    chip.type = 'button';
+    chip.dataset.player = String(ms.player);
+    chip.title = `${formatClock(ms.t)} · ${mp ? nameOf(mp) : 'Player'}: ${ms.label}`;
+    chip.addEventListener('mouseenter', () => { hovered = ms.player; applyFocus(); });
+    chip.addEventListener('mouseleave', () => { if (hovered === ms.player) { hovered = null; applyFocus(); } });
+    chip.addEventListener('click', (e) => {
+      e.stopPropagation();
+      sfx.play('click');
+      pinned = pinned === ms.player ? null : ms.player;
+      applyFocus();
+    });
+    msChips.push(chip);
+    return chip;
+  })) : null;
   const few = !chronicle || chronicle.samples.length < 2;
   return el('div', 'hud-ch-pane',
     el('div', 'mw-segmented hud-ch-metrics', ...buttons),
     holder,
     legend,
+    msStrip,
     few ? el('p', 'hud-ohint', 'The chronicle writes every 30 seconds of play: a longer match draws a fuller picture.') : null);
 }
 

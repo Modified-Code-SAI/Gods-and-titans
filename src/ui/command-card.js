@@ -70,6 +70,7 @@ function button(slot, o) {
     toggle: o.toggle || null,
     level: o.level || 0,
     passive: !!o.passive,
+    ultimate: !!o.ultimate,
     stats: o.stats || null,
     action: o.action || null,
   };
@@ -519,6 +520,7 @@ function unitCard(card, vs, group, ownIds, mode) {
         autocast,
         toggle: mine.length ? { kind: 'autocast', ability: ab.id, unitType: group.type, on: !autocast } : null,
         level: ab.unlockLevel || 1,
+        ultimate: ab.key === 'R' && (def.class === 'god' || def.class === 'titan'),
         action: { kind: ab.target === 'none' ? 'cast' : 'target', order: 'cast', ability: ab.id, target: ab.target, unitType: group.type },
       });
     }

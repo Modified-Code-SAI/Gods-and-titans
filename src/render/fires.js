@@ -33,17 +33,22 @@ float noise( vec2 p ) {
 const FLAME_VS = /* glsl */ `
 attribute vec3 aFire; // seed, size, alpha
 uniform float uTime;
+uniform vec4 uWind;
 varying vec2 vUv;
 varying float vSeed;
 varying float vAlpha;
 varying float vFlick;
 void main() {
   float s = aFire.y;
-  float flick = 1.0 + 0.12 * sin( uTime * 13.0 + aFire.x * 17.0 ) + 0.08 * sin( uTime * 23.0 + aFire.x * 5.0 );
+  float gust = max( 0.6, uWind.z );
+  float flick = 1.0 + ( 0.12 * sin( uTime * 13.0 + aFire.x * 17.0 ) + 0.08 * sin( uTime * 23.0 + aFire.x * 5.0 ) ) * ( 0.85 + 0.35 * gust );
   vec4 c = modelViewMatrix * vec4( instanceMatrix[ 3 ].xyz, 1.0 );
+  vec3 wView = ( viewMatrix * vec4( uWind.x, 0.0, uWind.y, 0.0 ) ).xyz;
+  float tip = position.y + 0.5;
+  float lean = clamp( wView.x * gust * 0.28, -0.55, 0.55 ) * tip * tip * s;
   // anchored at the bottom center, a bit taller than wide; pulled a little toward
   // the camera so the roof it burns on does not swallow its base
-  c.xy += vec2( position.x * s * 0.95, ( position.y + 0.5 ) * s * 1.3 * flick );
+  c.xy += vec2( position.x * s * 0.95 + lean, tip * s * 1.3 * flick );
   c.z += 0.3 * s;
   gl_Position = projectionMatrix * c;
   vUv = uv;
@@ -270,7 +275,9 @@ export class FireLayer {
    * @param {import('./vfx-layers.js').LightPool|null} [lights] pool the burning buildings offer their light to
    */
   constructor(parent, maxFires = 160, lights = null) {
-    this.flames = layer(parent, maxFires * 2, FLAME_VS, FLAME_FS, FLAME_OCCLUSION, 'building-flames', 9);
+    this.flames = layer(parent, maxFires * 2, FLAME_VS, FLAME_FS, FLAME_OCCLUSION, 'building-flames', 9, {
+      uWind: WIND_UNIFORMS.uWind,
+    });
     this.embers = layer(parent, maxFires * EMBERS_PER_FIRE, EMBER_VS, EMBER_FS, 0, 'building-embers', 9, {
       uWind: WIND_UNIFORMS.uWind,
     });

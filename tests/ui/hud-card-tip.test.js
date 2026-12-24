@@ -93,3 +93,17 @@ test('boosted train or research time renders in emerald buffed style in the tool
   assert.ok(timeEl && timeEl.className.includes('is-buffed'), 'fastTime gets emerald buffed highlight');
   assert.match(timeEl.textContent, /15s/);
 });
+
+test('god/titan R ultimate buttons get is-ultimate class and clear it when slot empties', () => {
+  const tip = document.createElement('div');
+  const grid = document.createElement('div');
+  const view = new CardView(grid, tip, {});
+  const card = new Array(12).fill(null);
+  card[11] = { id: 'ability:wrath', icon: '⚡', keyLabel: 'R', state: 'ready', title: 'Wrath of Olympus', ultimate: true };
+  view.render(card);
+  assert.ok(view.slots[11].btn.classList.contains('is-ultimate'), 'ready R ultimate marked is-ultimate');
+  assert.ok(view.slots[11].btn.classList.contains('is-ready'));
+  card[11] = null;
+  view.render(card);
+  assert.ok(!view.slots[11].btn.classList.contains('is-ultimate'), 'empty slot clears is-ultimate');
+});

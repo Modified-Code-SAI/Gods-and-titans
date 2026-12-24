@@ -502,7 +502,11 @@ export class InfoView {
         const dmg = baseDmg * (1 + um.damage) * (1 + rb.damage) * (e.wd > 0 ? e.wd : 1); // wd: a Trial of the Titans monster's damage boost
         setText(p.dmg, `${Math.round(dmg)}${def.attack.splash ? ' (splash)' : ''}`);
         setClass(p.dmg, 'is-buffed', um.damage > 0.001 || rb.damage > 0.001);
-        p.dmg.title = um.damage > 0.001 || rb.damage > 0.001 ? `Base ${Math.round(baseDmg)} → ${Math.round(dmg)} (empowered by upgrades, ranks & blessings)` : '';
+        const cd = def.attack.cooldown || 0;
+        const dpsText = cd > 0 ? `${(dmg / cd).toFixed(1)} DPS · ${cd}s cycle` : '';
+        p.dmg.title = um.damage > 0.001 || rb.damage > 0.001
+          ? `Base ${Math.round(baseDmg)} → ${Math.round(dmg)} (upgrades, ranks & blessings)${dpsText ? ` · ${dpsText}` : ''}`
+          : dpsText;
         setText(p.range, rangeText(def.attack));
       }
       const baseArmor = def.armor + (isGod ? GOD_LEVEL_ARMOR * (lv - 1) : 0);
@@ -558,8 +562,11 @@ export class InfoView {
       setText(p.armor, String(def.armor + bm.armor));
       setClass(p.armor, 'is-buffed', bm.armor > 0);
       if (p.dmg) {
-        setText(p.dmg, String(Math.round(def.attack.damage * (1 + bm.damage))));
+        const bdmg = def.attack.damage * (1 + bm.damage);
+        setText(p.dmg, String(Math.round(bdmg)));
         setClass(p.dmg, 'is-buffed', bm.damage > 0.001);
+        const bcd = def.attack.cooldown || 0;
+        p.dmg.title = bcd > 0 ? `${(bdmg / bcd).toFixed(1)} DPS · ${bcd}s cycle` : '';
         setText(p.range, String(def.attack.range + bm.range));
         setClass(p.range, 'is-buffed', bm.range > 0);
       }

@@ -147,4 +147,18 @@ test('timeline chart renders milestone event pins without altering player curve 
   node.button('Timeline').click();
   assert.equal(node.all('path').length, 2, 'still one curve path per player');
   assert.equal(node.all('circle').length, 3, 'three milestone pins rendered on the timeline');
+  const chips = node.findAll('hud-ch-ms-chip');
+  assert.equal(chips.length, 3, 'turning points strip shows each milestone');
+  const legBtns = node.findAll('hud-ch-leg-btn');
+  assert.equal(legBtns.length, 2, 'interactive legend button per player');
+  legBtns[1].click();
+  const pathsAfter = node.all('path');
+  assert.ok(pathsAfter[1].getAttribute('class').includes('is-focus'), 'clicked player curve spotlighted');
+  assert.ok(pathsAfter[0].getAttribute('class').includes('is-dim'), 'rival curve dimmed when pinned');
+  assert.ok(legBtns[1].className.includes('is-pinned'), 'legend pill reflects pinned state');
+  // switching metric preserves pinned spotlight
+  node.button('Army').click();
+  assert.ok(node.all('path')[1].getAttribute('class').includes('is-focus'), 'pinned spotlight persists across metric switch');
+  legBtns[1].click();
+  assert.ok(!node.all('path')[0].getAttribute('class').includes('is-dim'), 'clicking again clears pin');
 });

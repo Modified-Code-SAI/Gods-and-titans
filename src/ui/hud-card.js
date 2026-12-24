@@ -18,7 +18,7 @@ export function toggleNote(b) {
 /** Signature of the parts of a button that need a DOM rebuild. */
 function shape(b) {
   if (!b) return '';
-  return `${b.id}|${b.title}|${b.icon}|${b.keyLabel}|${b.state}|${b.queued}|${b.autocast ? 1 : 0}|${b.toggle ? b.toggle.kind : ''}`;
+  return `${b.id}|${b.title}|${b.icon}|${b.keyLabel}|${b.state}|${b.queued}|${b.autocast ? 1 : 0}|${b.ultimate ? 1 : 0}|${b.toggle ? b.toggle.kind : ''}`;
 }
 
 /** ms a finger rests on a command button before its tooltip shows instead of the button being pressed. */
@@ -148,6 +148,7 @@ export class CardView {
         for (const c of STATE_CLASSES) btn.classList.remove(c);
         if (!b) {
           btn.classList.add('is-empty');
+          btn.classList.remove('is-ultimate');
           setText(s.icon, '');
           setText(s.key, '');
           setHidden(s.queue, true);
@@ -159,6 +160,7 @@ export class CardView {
         } else {
           btn.classList.remove('is-empty');
           btn.classList.add(`is-${b.state}`);
+          btn.classList.toggle('is-ultimate', !!b.ultimate);
           btn.dataset.id = b.id;
           btn.setAttribute('aria-label', b.title);
           setText(s.icon, b.icon);
