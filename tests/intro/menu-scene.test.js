@@ -110,6 +110,25 @@ test('showcase peaceful stage supports all 10 pantheons with patron god and myth
   for (const pan of PANTHEON_LIST) assert.ok(PANTHEON_TITLE_MOODS[pan.id] && PANTHEON_TITLE_MOODS[pan.id].label, `mood exists for ${pan.id}`);
 });
 
+test('MenuScene supports damped cursor parallax and interactive orbit dragging with inertia', () => {
+  const scene = new MenuScene({ canvas: {}, Renderer: FakeRenderer, pantheon: 'celtic' });
+  const baseYaw = scene.pose.yaw;
+  const basePitch = scene.pose.pitch;
+  scene.setPointer(1, -1);
+  scene.advance(0.1);
+  scene.advance(0.1);
+  assert.ok(scene.pose.yaw > baseYaw + 1.5, 'positive X pointer leans yaw right');
+  assert.ok(scene.pose.pitch > basePitch + 0.5, 'negative Y pointer lifts pitch gently');
+  const beforeDrag = scene.pose.yaw;
+  scene.nudgeOrbit(18, 30);
+  scene.advance(0.1);
+  assert.ok(scene.pose.yaw > beforeDrag + 19, 'drag nudge + inertia advances orbit yaw');
+  const vel1 = scene.userYawVel;
+  scene.advance(0.1);
+  assert.ok(scene.userYawVel < vel1, 'orbit inertia decays smoothly');
+  scene.dispose();
+});
+
 test('liveWanted: an automated browser keeps the painted sky unless the address asks', () => {
   assert.equal(liveWanted({}), true);
   assert.equal(liveWanted({ webdriver: true }), false);

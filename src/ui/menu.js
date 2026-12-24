@@ -216,9 +216,10 @@ export function createMenu({ root, onStart, onIntro = null, onLoad = null, onRep
       if (on) backdrop.stop();
       else if (!root.hidden) backdrop.start();
     } });
-  const cycleShowcaseRealm = () => {
+  const cycleShowcaseRealm = (step = 1) => {
     const idx = PANTHEON_LIST.findIndex((p) => p.id === showcaseRealm);
-    showcaseRealm = PANTHEON_LIST[(idx + 1) % PANTHEON_LIST.length].id;
+    const n = PANTHEON_LIST.length;
+    showcaseRealm = PANTHEON_LIST[((idx < 0 ? 0 : idx) + step + n) % n].id;
     try { if (typeof localStorage !== 'undefined') localStorage.setItem(REALM_KEY, showcaseRealm); } catch { /* ignore */ }
     sfx.play('select');
     if (realmMusicOn) previewMusic(showcaseRealm, 0.28);
@@ -664,21 +665,31 @@ export function createMenu({ root, onStart, onIntro = null, onLoad = null, onRep
         else playTitleMusic();
       },
     }, '🔊');
+    const realmPrevBtn = h('button.mw-live-step', {
+      type: 'button',
+      title: 'Previous pantheon diorama',
+      'aria-label': 'Previous pantheon diorama',
+      onclick: () => {
+        cycleShowcaseRealm(-1);
+        syncRealmPill();
+      },
+    }, '❮');
     const realmPill = h('div.mw-live-dock',
       realmAudioBtn,
+      realmPrevBtn,
       h('button.mw-live-realm', {
         type: 'button',
-        title: 'Cycle the live 3D title capital across all 10 pantheons',
+        title: 'Next pantheon diorama (drag open backdrop to orbit camera)',
         onclick: () => {
-          cycleShowcaseRealm();
+          cycleShowcaseRealm(1);
           syncRealmPill();
         },
       },
       realmIco,
       h('span.mw-realm-meta',
-        h('small.mw-realm-kicker', 'Live Realm'),
+        h('small.mw-realm-kicker', 'Live Realm · Drag to Orbit'),
         h('span.mw-realm-line', realmName, h('span.mw-realm-sep', '·'), realmGod)),
-      h('span.mw-realm-next', { 'aria-hidden': 'true' }, '↻')));
+      h('span.mw-realm-next', { 'aria-hidden': 'true' }, '❯')));
     const el = h('div.mw-title-screen',
       h('header.mw-hero',
         h('div.mw-crest', { 'aria-hidden': 'true' },

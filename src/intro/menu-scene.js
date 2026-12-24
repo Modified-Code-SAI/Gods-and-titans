@@ -48,6 +48,12 @@ export class MenuScene {
     // a few seconds of the village at work before the renderer builds, so workers are already busy on frame 1
     for (let i = 0; i < 40; i++) this.stage.advance(0.1);
     this.t = 0;
+    this.userYaw = 0;
+    this.userYawVel = 0;
+    this.lookGoalX = 0;
+    this.lookGoalY = 0;
+    this.lookX = 0;
+    this.lookY = 0;
     this.pose = menuPose(this.stage.anchors.village, 0);
     this.renderer = new Renderer(canvas, { viewState: this.stage.vs, setup: this.stage.setup, quality, webgl, timeOfDay: this.mood.hour });
     this.renderer.camera.setFree(this.pose);
@@ -66,12 +72,34 @@ export class MenuScene {
     this.paintSky();
   }
 
+  /** Subtle cursor parallax target on the title screen (normalized -1..1). */
+  setPointer(nx = 0, ny = 0) {
+    this.lookGoalX = Number.isFinite(nx) ? Math.max(-1, Math.min(1, nx)) : 0;
+    this.lookGoalY = Number.isFinite(ny) ? Math.max(-1, Math.min(1, ny)) : 0;
+  }
+
+  /** Interactive drag orbit around the live 3D pantheon capital (degrees, with smooth glide inertia). */
+  nudgeOrbit(deltaYaw = 0, velocity = 0) {
+    if (Number.isFinite(deltaYaw)) this.userYaw += deltaYaw;
+    if (Number.isFinite(velocity)) this.userYawVel = Math.max(-65, Math.min(65, velocity));
+  }
+
   /** Move the backdrop on by dt seconds: the village, the camera, the sky. */
   advance(dt) {
     dt = Math.max(0, Math.min(MAX_DT, dt || 0));
     this.t += dt;
     this.stage.advance(dt);
+    if (this.userYawVel) {
+      this.userYaw += this.userYawVel * dt;
+      this.userYawVel *= Math.exp(-4.5 * dt);
+      if (Math.abs(this.userYawVel) < 0.05) this.userYawVel = 0;
+    }
+    const damp = 1 - Math.exp(-5.0 * dt);
+    this.lookX += (this.lookGoalX - this.lookX) * damp;
+    this.lookY += (this.lookGoalY - this.lookY) * damp;
     menuPose(this.stage.anchors.village, this.t, this.pose);
+    this.pose.yaw += this.userYaw + this.lookX * 4.8;
+    this.pose.pitch = Math.max(12, Math.min(34, this.pose.pitch - this.lookY * 2.0));
     this.renderer.update(dt);
     this.paintSky();
   }

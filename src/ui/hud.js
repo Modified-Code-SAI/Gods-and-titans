@@ -566,7 +566,20 @@ export class Hud {
     this.tutorial = game.tutorial ? new TutorialView(root, { director: game.tutorial }) : null;
     // A campaign mission shows its objectives there too (and no checklist or gameplay tips).
     this.missionView = !game.tutorial && game.mission
-      ? new CampaignView(root, { viewState: this.vs, getBuildingsLost: () => this.game.myBuildingsLost || 0 })
+      ? new CampaignView(root, {
+        viewState: this.vs,
+        getBuildingsLost: () => this.game.myBuildingsLost || 0,
+        onFocus: (target) => {
+          const cam = game.renderer && game.renderer.camera;
+          if (!cam) return;
+          if (target && target.at && Number.isFinite(target.at.x) && Number.isFinite(target.at.y)) {
+            sfx.play('click');
+            cam.centerOn(target.at.x, target.at.y);
+          } else {
+            this.focusTownCenter();
+          }
+        },
+      })
       : null;
     const guided = () => !!(this.tutorial || this.missionView);
     // New players get the "getting started" checklist until they close or finish it.

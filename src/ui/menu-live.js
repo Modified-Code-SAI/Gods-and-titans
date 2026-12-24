@@ -90,6 +90,59 @@ export function createLiveBackdrop(container, { quality = () => 'medium', enable
   let drawn = 0;
   let clock = 0;
   const frames = [];
+  let dragging = false;
+  let dragPointerId = null;
+  let lastDragX = 0;
+  let lastDragAt = 0;
+  let orbitHost = null;
+
+  const reducedMotion = () => typeof window !== 'undefined' && typeof window.matchMedia === 'function'
+    && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+  const isInteractiveTarget = (t) => !!(t && typeof t.closest === 'function'
+    && t.closest('button, a, input, select, textarea, label, .mw-panel, .mw-modal, .mw-live-dock, .mw-overlay, .mw-popover, .mw-main-nav, .mw-hero'));
+
+  const stopDrag = () => {
+    dragging = false;
+    dragPointerId = null;
+    if (orbitHost && orbitHost.classList) orbitHost.classList.remove('is-orbiting');
+  };
+
+  const onPointerDown = (e) => {
+    if (!scene || mode !== 'full' || e.button !== 0 || e.pointerType === 'touch' || isInteractiveTarget(e.target)) return;
+    dragging = true;
+    dragPointerId = e.pointerId ?? null;
+    lastDragX = e.clientX || 0;
+    lastDragAt = performance.now();
+    orbitHost = container.parentNode || container;
+    if (orbitHost && orbitHost.classList) orbitHost.classList.add('is-orbiting');
+  };
+
+  const onPointerMove = (e) => {
+    if (!scene || mode !== 'full' || e.pointerType === 'touch') return;
+    if (dragging && (dragPointerId === null || e.pointerId === dragPointerId)) {
+      const x = e.clientX || 0;
+      const nowMs = performance.now();
+      const dx = x - lastDragX;
+      const dtSec = Math.max(0.008, (nowMs - lastDragAt) / 1000);
+      lastDragX = x;
+      lastDragAt = nowMs;
+      if (typeof scene.nudgeOrbit === 'function') scene.nudgeOrbit(-dx * 0.24, (-dx / dtSec) * 0.14);
+      return;
+    }
+    if (reducedMotion() || typeof scene.setPointer !== 'function') return;
+    const w = window.innerWidth || 1;
+    const h = window.innerHeight || 1;
+    scene.setPointer(((e.clientX || 0) / w) * 2 - 1, ((e.clientY || 0) / h) * 2 - 1);
+  };
+
+  const onPointerUp = (e) => {
+    if (dragging && (dragPointerId === null || e.pointerId === dragPointerId)) stopDrag();
+  };
+
+  const onPointerLeave = () => {
+    stopDrag();
+    if (scene && typeof scene.setPointer === 'function') scene.setPointer(0, 0);
+  };
 
   const onResize = () => {
     if (scene && canvas) scene.resize(container.clientWidth || window.innerWidth, container.clientHeight || window.innerHeight);
@@ -136,7 +189,13 @@ export function createLiveBackdrop(container, { quality = () => 'medium', enable
   function teardown() {
     if (raf) cancelAnimationFrame(raf);
     raf = 0;
+    stopDrag();
     window.removeEventListener('resize', onResize);
+    window.removeEventListener('pointerdown', onPointerDown);
+    window.removeEventListener('pointermove', onPointerMove);
+    window.removeEventListener('pointerup', onPointerUp);
+    window.removeEventListener('pointercancel', onPointerUp);
+    window.removeEventListener('blur', onPointerLeave);
     if (scene) {
       try {
         scene.dispose();
@@ -166,6 +225,11 @@ export function createLiveBackdrop(container, { quality = () => 'medium', enable
       scene = new MenuScene({ canvas, Renderer, quality: quality() || 'medium', pantheon: pantheon() || 'greek' });
       onResize();
       window.addEventListener('resize', onResize);
+      window.addEventListener('pointerdown', onPointerDown);
+      window.addEventListener('pointermove', onPointerMove);
+      window.addEventListener('pointerup', onPointerUp);
+      window.addEventListener('pointercancel', onPointerUp);
+      window.addEventListener('blur', onPointerLeave);
       last = 0;
       lastDraw = 0;
       drawn = 0;
@@ -186,7 +250,16 @@ export function createLiveBackdrop(container, { quality = () => 'medium', enable
       teardown();
     },
     setMode(m) {
-      if (CAPS[m]) mode = m;
+      if (CAPS[m]) {
+        mode = m;
+        if (mode !== 'full') {
+          stopDrag();
+          if (scene && typeof scene.setPointer === 'function') scene.setPointer(0, 0);
+        }
+      }
+    },
+    nudgeOrbit(deltaYaw, velocity = 0) {
+      if (scene && typeof scene.nudgeOrbit === 'function') scene.nudgeOrbit(deltaYaw, velocity);
     },
     /** Settings changed: start or stop to match. */
     refresh() {

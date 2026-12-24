@@ -2416,6 +2416,40 @@ button.mw-mastery-ch:hover {
   gap: 0.45em;
   z-index: 4;
 }
+.mw-root.has-live[data-screen='title'] .mw-screens {
+  cursor: grab;
+}
+.mw-root.is-orbiting .mw-screens,
+.mw-root.is-orbiting {
+  cursor: grabbing !important;
+  user-select: none;
+}
+.mw-root.has-live[data-screen='title'] .mw-hero,
+.mw-root.has-live[data-screen='title'] .mw-main-nav,
+.mw-root.has-live[data-screen='title'] .mw-live-dock {
+  cursor: default;
+}
+.mw-live-step {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 2.2em;
+  height: 2.2em;
+  border: 1px solid rgba(212, 168, 78, 0.48);
+  border-radius: 50%;
+  background: linear-gradient(180deg, rgba(16, 18, 28, 0.84), rgba(10, 12, 19, 0.92));
+  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.48), inset 0 1px 0 rgba(255, 226, 146, 0.16);
+  color: var(--mw-gold-hi, #ffe49c);
+  font-size: 0.92em;
+  font-weight: 700;
+  cursor: pointer;
+  transition: border-color 0.18s ease, transform 0.18s ease, box-shadow 0.18s ease;
+}
+.mw-live-step:hover {
+  border-color: rgba(244, 203, 102, 0.9);
+  transform: translateY(-1px);
+  box-shadow: 0 10px 24px rgba(0, 0, 0, 0.56), 0 0 12px rgba(240, 196, 92, 0.24);
+}
 .mw-live-audio {
   display: inline-flex;
   align-items: center;

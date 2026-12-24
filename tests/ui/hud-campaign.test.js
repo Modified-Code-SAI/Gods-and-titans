@@ -280,3 +280,20 @@ test('CampaignView shows live 3-Star Mastery pace countdown and active difficult
   assert.match(root.textContent, /Heroic 1\.5×/);
   assert.match(root.textContent, /Heroic ✓/);
 });
+
+test('clicking a focusable campaign objective jumps the camera to its world spot or home base', () => {
+  const { hud, root, session } = missionHud('longhouses');
+  const pans = [];
+  hud.game.renderer = { camera: { centerOn: (x, y) => pans.push([x, y]) } };
+  hud.missionView.update(10000, true);
+  const c = session.viewState.campaign();
+  assert.ok(c && c.at && Number.isFinite(c.at.x) && Number.isFinite(c.at.y), 'longhouses exposes a target point');
+  const focusable = root.all('li').filter((li) => (li.className || '').includes('is-focusable'));
+  assert.ok(focusable.length >= 2, 'active target objective + protect home objective are both focusable');
+  focusable[0].click();
+  assert.equal(pans.length, 1);
+  assert.equal(pans[0][0], c.at.x);
+  assert.equal(pans[0][1], c.at.y);
+  focusable[1].click();
+  assert.equal(pans.length, 2, 'clicking protect objective jumps back to home Town Center');
+});

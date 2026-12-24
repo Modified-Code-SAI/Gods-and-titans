@@ -66,9 +66,10 @@ export class CampaignView {
    * @param {HTMLElement} root the HUD root (the panel is appended to it)
    * @param {{ viewState: object }} o
    */
-  constructor(root, { viewState, getBuildingsLost = null }) {
+  constructor(root, { viewState, getBuildingsLost = null, onFocus = null }) {
     this.vs = viewState;
     this.getBuildingsLost = typeof getBuildingsLost === 'function' ? getBuildingsLost : () => 0;
+    this.onFocus = typeof onFocus === 'function' ? onFocus : null;
     this.last = -Infinity;
     this.sig = '';
     this.masterySig = '';
@@ -117,13 +118,25 @@ export class CampaignView {
     setText(this.count, `${main.filter((o) => o.state === 1).length}/${main.length}`);
     this.updateMastery(c, vs);
     const waits = waitingRows(c, vs);
-    const sig = rows.map((o) => `${o.id}:${o.state}:${objectiveProgress(o, vs)}`).concat(waits.map((w) => `${w.id}:${w.progress}`)).join('|');
+    const curIdx = currentObjective(c.objectives, c.objectives.map((x) => x.state), c.objectives.map((x) => x.shown));
+    const curId = curIdx >= 0 ? c.objectives[curIdx].id : '';
+    const hasAt = !!(c.at && Number.isFinite(c.at.x) && Number.isFinite(c.at.y));
+    const sig = `${curId}:${hasAt ? 1 : 0}|` + rows.map((o) => `${o.id}:${o.state}:${objectiveProgress(o, vs)}`).concat(waits.map((w) => `${w.id}:${w.progress}`)).join('|');
     if (sig === this.sig) return;
     this.sig = sig;
     this.list.textContent = '';
+    const HOME_KINDS = new Set(['protect', 'build', 'gods', 'army']);
     for (const o of rows) {
       const mark = o.state === 1 ? '✓' : o.state === 2 ? '✕' : '';
       const progress = objectiveProgress(o, vs);
+      const isCurrent = o.state === 0 && o.id === curId;
+      const focusKind = !this.onFocus || o.state !== 0
+        ? null
+        : isCurrent && hasAt
+          ? 'point'
+          : HOME_KINDS.has(o.kind)
+            ? 'home'
+            : null;
       const li = el('li', 'hud-tips-step',
         el('span', 'hud-tips-check', mark),
         el('span', 'hud-tips-icon', o.icon || '•'),
@@ -132,6 +145,26 @@ export class CampaignView {
       setClass(li, 'is-failed', o.state === 2);
       setClass(li, 'is-optional', !!o.optional);
       setClass(li, 'is-protect', o.kind === 'protect');
+      setClass(li, 'is-active-obj', isCurrent);
+      if (focusKind) {
+        setClass(li, 'is-focusable', true);
+        li.setAttribute('role', 'button');
+        li.tabIndex = 0;
+        li.title = focusKind === 'point' ? 'Click to jump camera to this objective' : 'Click to jump camera to your base';
+        const trigger = (e) => {
+          if (e) e.stopPropagation();
+          const cur = this.vs.campaign();
+          const pt = focusKind === 'point' && cur && cur.at && Number.isFinite(cur.at.x) && Number.isFinite(cur.at.y) ? cur.at : null;
+          this.onFocus({ kind: pt ? 'point' : 'home', at: pt, id: o.id });
+        };
+        li.addEventListener('click', trigger);
+        li.addEventListener('keydown', (e) => {
+          if (e.key === 'Enter' || e.key === ' ') {
+            e.preventDefault();
+            trigger(e);
+          }
+        });
+      }
       this.list.appendChild(li);
     }
     // A story beat still to come (a waitFor objective not yet revealed): a row of words and its clock.
