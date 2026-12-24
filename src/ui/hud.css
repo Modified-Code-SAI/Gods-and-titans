@@ -3429,6 +3429,23 @@
   line-height: 1.35;
 }
 .hud-rw-banner.is-bounty { background: rgba(44, 110, 68, 0.24); border: 1px solid rgba(124, 224, 146, 0.72); color: #e2fce8; }
+.hud-rw-dispatch {
+  display: flex;
+  align-items: flex-start;
+  gap: 0.65em;
+  padding: 0.56em 0.78em;
+  border-radius: 6px;
+  border: 1px solid rgba(227, 184, 79, 0.36);
+  background: linear-gradient(90deg, rgba(64, 48, 22, 0.34), rgba(14, 16, 26, 0.76));
+  text-align: left;
+}
+.hud-rw-dispatch.is-triumph { border-color: rgba(255, 224, 128, 0.72); background: linear-gradient(90deg, rgba(112, 82, 24, 0.4), rgba(18, 17, 28, 0.82)); }
+.hud-rw-dispatch.is-defeat { border-color: rgba(226, 114, 96, 0.42); background: linear-gradient(90deg, rgba(78, 28, 28, 0.32), rgba(16, 15, 24, 0.78)); }
+.hud-rw-disp-ico { font-size: 1.55em; line-height: 1; flex: 0 0 auto; margin-top: 0.08em; }
+.hud-rw-disp-body { display: flex; flex-direction: column; gap: 0.16em; min-width: 0; }
+.hud-rw-disp-who { font: 700 max(0.76em, var(--mw-min-text))/1.2 var(--mw-font-display); letter-spacing: 0.06em; text-transform: uppercase; color: var(--mw-gold-hi); }
+.hud-rw-disp-who span { font-weight: 600; color: var(--mw-ink-mute); text-transform: none; letter-spacing: 0.02em; font-family: var(--mw-font-ui); }
+.hud-rw-disp-text { margin: 0; font: italic max(0.84em, var(--mw-min-text))/1.38 var(--mw-font-body); color: var(--mw-ink); }
 .hud-rw-epilogue {
   display: flex;
   flex-direction: column;

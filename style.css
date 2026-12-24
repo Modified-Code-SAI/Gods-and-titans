@@ -1078,6 +1078,9 @@ kbd {
 .mw-btn--danger:hover:not(:disabled) { filter: brightness(1.1); }
 .mw-pcard-small { list-style: none; margin: 0 0.9em; padding: 0; }
 .mw-pcard-creatures { list-style: none; margin: 0 0.9em 1em; padding: 0; display: flex; flex-wrap: wrap; gap: 0.35em; }
+.mw-pcard-powers { margin-bottom: 0.7em; }
+.mw-chip--power { border-color: rgba(227, 184, 79, 0.38); background: rgba(74, 54, 18, 0.28); }
+.mw-pw-tier { margin-left: 0.35em; padding: 0.04em 0.38em; border-radius: 999px; font: 700 0.72em/1.15 var(--mw-font-ui); letter-spacing: 0.05em; text-transform: uppercase; color: var(--mw-gold); background: rgba(0, 0, 0, 0.42); }
 .mw-pcard .mw-pcard-label { margin-top: 0.6em; }
 .mw-chip {
   display: inline-flex;

@@ -3,7 +3,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { CHAPTERS, MISSION_BY_ID } from '../../src/data/campaign.js';
-import { CHAPTER_SPEAKERS, CODEX_ENTRIES, dialogueSpeaker, isCodexUnlocked, codexStats } from '../../src/data/saga-lore.js';
+import { CHAPTER_SPEAKERS, CHAPTER_DISPATCHES, CODEX_ENTRIES, dialogueSpeaker, missionDispatch, isCodexUnlocked, codexStats } from '../../src/data/saga-lore.js';
 import { claimMatchRewards, resetProgression } from '../../src/game/progression.js';
 
 test('CHAPTER_SPEAKERS & CODEX_ENTRIES cover all 10 campaign chapters cleanly', () => {
@@ -61,5 +61,12 @@ test('claimMatchRewards produces complete staged reward ceremony payload', () =>
   assert.ok(rw.favorGained > 200, `expected > 200 Favor, got ${rw.favorGained}`);
   assert.ok(rw.newlyUnlockedRelics.some((r) => r.id === 'crelic_aegis_thera'), 'first win unlocks Aegis of Thera');
   assert.ok(rw.unlockedMilestones.some((m) => m.id === 'stars_3'), '3-star win claims First Light milestone chest');
+  assert.ok(rw.dispatch && rw.dispatch.tone === 'triumph' && rw.dispatch.name === 'Pythia of Delphi', '3-star win includes chapter triumph dispatch');
+  for (const ch of CHAPTERS) {
+    const d = CHAPTER_DISPATCHES[ch.id];
+    assert.ok(d && d.triumph && d.victory && d.defeat, `complete post-battle dispatches for ${ch.id}`);
+    const defD = missionDispatch(ch.missions[0], { won: false, stars: 0 });
+    assert.equal(defD.tone, 'defeat');
+  }
   resetProgression();
 });

@@ -110,6 +110,18 @@ export function buildRewardCeremony(rw, { onWarCouncil = null } = {}) {
     el('span', 'hud-rw-banner-ico', b.icon || '📜'),
     el('span', null, el('b', null, `Mythic Contract Complete: ${b.name}! `), `Claim +${fmt(b.favor)} Favor & +${fmt(b.xp)} XP in the War Room.`)));
 
+  let dispatchEl = null;
+  if (rw.dispatch && rw.dispatch.text) {
+    const d = rw.dispatch;
+    dispatchEl = el('div', `hud-rw-dispatch is-${d.tone || 'victory'}`,
+      el('span', 'hud-rw-disp-ico', d.icon || '📜'),
+      el('div', 'hud-rw-disp-body',
+        el('div', 'hud-rw-disp-who',
+          el('b', null, d.name),
+          d.title ? el('span', null, ` · ${d.title}`) : null),
+        el('p', 'hud-rw-disp-text', `“${d.text}”`)));
+  }
+
   let chapterEl = null;
   if (rw.chapterCleared && rw.chapterCleared.chapter) {
     const cc = rw.chapterCleared;
@@ -154,6 +166,7 @@ export function buildRewardCeremony(rw, { onWarCouncil = null } = {}) {
 
   const node = el('section', 'hud-rewards',
     el('div', 'hud-rw-head', 'Campaign & Commander Spoils'),
+    dispatchEl,
     chapterEl,
     starsEl,
     cmdBlock,

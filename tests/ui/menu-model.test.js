@@ -153,6 +153,8 @@ test('every pantheon summary carries its identity: tagline, playstyle, two bless
     taglines.add(s.tagline);
     assert.equal(s.blessings.length, 2, p.id);
     for (const b of s.blessings) assert.ok(b.id.startsWith(`${p.id}_`) && b.icon && b.name && b.description, `${p.id} ${b.id}`);
+    assert.equal(s.powers.length, 3, `${p.id} summarizes all 3 God Powers`);
+    for (const pw of s.powers) assert.ok(pw.icon && pw.name && pw.tier >= 1 && pw.tier <= 3 && pw.description, `${p.id} ${pw.id}`);
     assert.equal(s.elite.id, p.elite.id);
     assert.ok(s.elite.icon && s.elite.name && s.elite.line, p.id);
   }

@@ -113,6 +113,10 @@ function card(s, selected, onPick, browse = false) {
   styleLine(s),
   s.blessings.length ? h('div.mw-pcard-label', 'Blessings') : null,
   s.blessings.length ? h('ul.mw-pcard-gods', s.blessings.map(blessingRow)) : null,
+  s.powers && s.powers.length ? h('div.mw-pcard-label', 'God Powers') : null,
+  s.powers && s.powers.length ? h('ul.mw-pcard-creatures.mw-pcard-powers', s.powers.map((pw) => h('li.mw-chip.mw-chip--power', {
+    title: `${pw.name} (${tierLabel(pw.tier)} · ${pw.kind})\n${pw.description}`,
+  }, h('span', { 'aria-hidden': 'true' }, pw.icon), ` ${pw.name}`, h('span.mw-pw-tier', tierLabel(pw.tier))))) : null,
   h('div.mw-pcard-label', 'Gods'),
   h('ul.mw-pcard-gods', s.gods.map((g) => unitRow(g, 'god'))),
   h('div.mw-pcard-label', 'Titan'),

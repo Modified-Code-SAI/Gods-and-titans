@@ -68,6 +68,7 @@ uniform vec3 uSkyHorizon;
 uniform vec3 uSkyAmbient;
 uniform float uNight;
 uniform float uWetness;
+uniform float uSnow;
 uniform vec3 uShallow;
 uniform vec3 uMid;
 uniform vec3 uDeep;
@@ -149,8 +150,12 @@ void main() {
     float c2 = texture2D( uFx, p * 0.68 + vec2( - t * 0.038, t * 0.041 ) + 0.37 ).a;
     float caust = pow( saturate( 1.0 - abs( c1 - c2 ) * 2.6 ), 5.0 );
     float shallowBand = smoothstep( 0.01, 0.08, depth ) * ( 1.0 - smoothstep( 0.14, 0.36, depth ) );
-    body += uSunColor * caust * shallowBand * 0.18 * shade * ( 1.0 - uNight ) * ( 1.0 - uWetness * 0.7 );
+    body += uSunColor * caust * shallowBand * 0.18 * shade * ( 1.0 - uNight ) * ( 1.0 - max( uWetness, uSnow ) * 0.75 );
   #endif
+  if ( uSnow > 0.02 ) {
+    // cold winter tint on open water during alpine snowfall
+    body = mix( body, body * vec3( 0.78, 0.89, 1.08 ), uSnow * 0.48 );
+  }
   // lit by the sky and, a little, by the sun that gets in under the surface
   body *= lightK * ( 0.62 + 0.38 * shade );
   float alpha = mix( 0.3, 0.95, smoothstep( 0.0, 0.7, dd ) );
@@ -208,6 +213,15 @@ void main() {
   vec3 col = body * alpha + refl + sun + glow * alpha; // premultiplied
   vec3 foamLit = uFoam * ( 0.35 + 0.65 * lightK ) * ( 0.6 + 0.4 * shade ) + uGlow * uNight * 0.9;
   col = mix( col, foamLit, foam );
+  if ( uSnow > 0.02 ) {
+    // lacy frosted ice-rim clinging to shallow winter shorelines
+    float iceZone = 1.0 - smoothstep( 0.01, 0.16 + 0.07 * fn, depth );
+    float iceCrust = smoothstep( 0.24, 0.68, fn + 0.36 * edge + 0.16 * ( fn2 - 0.5 ) );
+    float iceMask = saturate( uSnow * iceZone * iceCrust * 0.88 );
+    vec3 iceCol = vec3( 0.82, 0.90, 0.98 ) * ( 0.42 + 0.58 * lightK ) * ( 0.65 + 0.35 * shade ) + uSkyHorizon * 0.12;
+    col = mix( col, iceCol, iceMask );
+    alpha = max( alpha, iceMask * 0.94 );
+  }
   alpha = mix( alpha, 1.0, foam );
   // thin out over the noisy margin (premultiplied: color and alpha together)
   float fade = smoothstep( -0.01, 0.004, depth );
@@ -296,6 +310,7 @@ export function buildWater(map, { fx, noise, time = { value: 0 }, hq = true, fie
   uniforms.uSkyAmbient = shared('uSkyAmbient', () => new THREE.Color(0xbccff2).multiplyScalar(0.68));
   uniforms.uNight = shared('uNight', () => 0);
   uniforms.uWetness = shared('uWetness', () => 0);
+  uniforms.uSnow = shared('uSnow', () => 0);
   uniforms.uFx = { value: fx };
   uniforms.uNoise = { value: noise };
   uniforms.uFowTex = FOW_UNIFORMS.uFowTex;

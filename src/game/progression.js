@@ -10,7 +10,7 @@ import {
   DIFFICULTY_BY_ID, WAR_COUNCIL_BY_ID, CHAPTER_RELICS, CHAPTER_RELIC_BY_ID,
   STAR_MILESTONES, TRIAL_MILESTONES, PANTHEON_MASTERY_PERKS, commanderRank, pantheonMastery, calculateMatchRewards,
 } from '../data/progression.js';
-import { CODEX_ENTRIES } from '../data/saga-lore.js';
+import { CODEX_ENTRIES, missionDispatch } from '../data/saga-lore.js';
 import { getProgress, wonCount, chaptersDone } from './campaign-progress.js';
 import { safeStorage as storage } from '../storage.js';
 
@@ -371,6 +371,10 @@ export function claimMatchRewards(match) {
     }
   }
 
+  const dispatch = match.campaign && match.mission
+    ? missionDispatch(match.mission, { won: match.result === 'victory', stars: calc.stars ? calc.stars.stars : 0 })
+    : null;
+
   persist();
   return {
     xpGained: calc.xp,
@@ -394,6 +398,7 @@ export function claimMatchRewards(match) {
     unlockedTrialMilestones,
     bestTrialWave: p.bestTrialWave || 0,
     chapterCleared,
+    dispatch,
     newlyUnlockedRelics,
   };
 }

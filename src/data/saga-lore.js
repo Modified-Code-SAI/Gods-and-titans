@@ -62,6 +62,75 @@ export function dialogueSpeaker(mission, eventObj) {
   return { ...spec, host: threat ? 'enemy' : 'ally', chapter: ch ? ch.chapter : 'Campaign' };
 }
 
+/** Per-chapter post-battle advisor dispatches (3★ triumph, standard victory, or defeat rallying cry). */
+export const CHAPTER_DISPATCHES = Object.freeze({
+  long_winter: {
+    triumph: 'The laurel burns bright atop Olympus! Not a shadow of the Long Winter survived your phalanx, Archon.',
+    victory: 'The northern sails retreat in smoke. Tend the temples of Thera — greater storms gather beyond the straits.',
+    defeat: 'Even bronze yields before frost when outnumbered. Consult the War Council, sharpen your blessings, and strike anew.',
+  },
+  wolf_age: {
+    triumph: 'Skalds will sing this slaughter in Valhalla until the stars burn out! Loki\'s oathbreakers broke like thin ice.',
+    victory: 'The fjord holds and the ravens feast. Ready your warband — the Wolf Age tests every shield-wall.',
+    defeat: 'The wolves tasted blood today, Jarl, yet Asgard watches still. Forge new strength in the War Council and return.',
+  },
+  chaos_sea: {
+    triumph: 'Ma\'at balances the scales in pure gold! Ra\'s chariot rides unchallenged across the Delta once more.',
+    victory: 'The salt tide recedes from the temple steps. Gather faith and incense — Tiamat\'s brood still lurks upriver.',
+    defeat: 'Chaos surged across the banks, Vizier. Empower your relics in the War Council and bring the sun\'s wrath back.',
+  },
+  balor_eye: {
+    triumph: 'Every harp from Tara to the sea rings your name! The Fomorian host shattered before the Tuatha Dé.',
+    victory: 'The oak groves stand unbroken through the western mist. Hold your spears ready for the next landing.',
+    defeat: 'The dark mist pressed hard today. Rekindle your strength at the War Council and cast Balor\'s shadow back into the surf.',
+  },
+  serpent: {
+    triumph: 'The taiko thunder shakes the High Plain of Heaven! Izumo\'s shrines gleam stainless beneath Amaterasu\'s light.',
+    victory: 'The cult\'s banners fall into the red river. Purify the blade — the eight heads are never far.',
+    defeat: 'Serpent scales dull hasty steel. Visit the War Council to hone your pantheon\'s blessings and reclaim the valley.',
+  },
+  new_fire: {
+    triumph: 'The Fifth Sun blazes triumphant over Tenochtitlan! Every brazier along the causeway sings with obsidian fire.',
+    victory: 'The dark acolytes have been driven back into the reeds. Guard the sacred flame until the ridge is won.',
+    defeat: 'Shadows crept close to the pyramid steps. Strengthen your War Council vows and kindle the New Fire once more.',
+  },
+  dragon_swamp: {
+    triumph: 'Shango\'s lightning crowns the sacred grove! The swamp dragon\'s cult fled before your unyielding drums.',
+    victory: 'The red earth breathes again and Oyo stands firm. Rally the warriors before the river mists thicken.',
+    defeat: 'The mangrove swallowed today\'s advance. Seek wisdom and upgrades in the War Council, then march again with thunder.',
+  },
+  tablet: {
+    triumph: 'By Enlil\'s seal and Marduk\'s mace, perfection! Babylon\'s lapis gates stand radiant over the Two Rivers.',
+    victory: 'Kingu\'s vanguard reels back into the dust. Keep the ziggurats lit — destiny itself hangs in the balance.',
+    defeat: 'Primordial terror tested our walls today. Reinforce your War Council edicts and restore Babylon\'s law.',
+  },
+  dragon_king: {
+    triumph: 'Heaven and tide bow to your discipline! Chentang\'s banners fly spotless above the calmed Eastern Sea.',
+    victory: 'The storm-wall yields and the sea gates hold. Rest briefly, Marshal — Ao Guang\'s courtiers still circle.',
+    defeat: 'The eastern surge crashed over our ramparts. Return to the War Council, fortify your host, and break the flood.',
+  },
+  poisoned_river: {
+    triumph: 'Lotus petals open across crystal waters! Your mastery shines as a beacon across all Ten Heavens.',
+    victory: 'Kaliya\'s venom recoils from the sacred bank. Press onward with clear dharma until the Yamuna is pure.',
+    defeat: 'Dark waters rose against us today. Draw deeper blessings from the War Council and return to cleanse the river.',
+  },
+});
+
+/**
+ * Resolve a post-battle story dispatch from the chapter's iconic advisor for any campaign mission.
+ * @param {object|null} mission
+ * @param {{ won?: boolean, stars?: number }} [outcome]
+ * @returns {{ name: string, title: string, icon: string, accent: string, text: string, tone: 'triumph'|'victory'|'defeat' }|null}
+ */
+export function missionDispatch(mission, { won = false, stars = 0 } = {}) {
+  if (!mission) return null;
+  const ch = chapterOf(mission);
+  const pair = (ch && CHAPTER_SPEAKERS[ch.id]) || DEFAULT_SPEAKER;
+  const lines = (ch && CHAPTER_DISPATCHES[ch.id]) || CHAPTER_DISPATCHES.long_winter;
+  const tone = !won ? 'defeat' : stars >= 3 ? 'triumph' : 'victory';
+  return { ...pair.ally, text: lines[tone], tone };
+}
+
 /**
  * 20 unlockable Mythic Codex chronicles (2 per chapter):
  * - kind: 'prologue' unlocks as soon as the chapter opens.
