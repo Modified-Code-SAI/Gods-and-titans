@@ -7,6 +7,7 @@ import {
 } from '../config.js';
 import { BUILDINGS, GOLD_MINE, PANTHEONS, PANTHEON_LIST, getUnitType, xpValue } from '../data/index.js';
 import { NO_MODS, computeMods, buildingMods, unitMods } from '../data/upgrades.js';
+import { boonStartBonus, getBoon, ORACLE_BOONS, ORACLE_BOON_BY_ID } from '../data/progression.js';
 import { canRank, rankForXp, rankBonus, killXp } from '../data/ranks.js';
 import { newStats, costValue } from '../data/score.js';
 import { RNG, hashSeed } from './rng.js';
@@ -54,6 +55,8 @@ export class World {
     this.mapData = mapData;
     this.map = new MapState(mapData);
     this.rng = new RNG(hashSeed(`${setup.seed}:sim`));
+    this.boonRng = new RNG(hashSeed(`${setup.seed}:boons`));
+    this.soloHuman = !isTutorial(setup) && setup.players.filter((sp) => (sp.kind || 'human') === 'human').length === 1;
     this.tickCount = 0;
     this.time = 0;
     this.entities = new Map();
@@ -110,6 +113,10 @@ export class World {
     this.players = setup.players.map((sp, i) => {
       let pantheon = sp.pantheon;
       if (typeof pantheon !== 'string' || !Object.hasOwn(PANTHEONS, pantheon)) pantheon = pickRng.pick(PANTHEON_LIST).id;
+      const boons = i === 0 && Array.isArray(setup.campaignBoons)
+        ? [...new Set(setup.campaignBoons.filter((id) => !!getBoon(id)))]
+        : [];
+      const sb = boons.length ? boonStartBonus(boons) : null;
       return {
         index: i,
         name: sp.name || `Player ${i + 1}`,
@@ -119,9 +126,9 @@ export class World {
         kind: sp.kind || 'human',
         difficulty: sp.difficulty ?? null,
         handicap: HANDICAPS.includes(sp.handicap) ? sp.handicap / 100 : 1, // share of gathered gold, wood and prayed faith
-        gold: this.start.gold,
-        wood: this.start.wood,
-        faith: this.start.faith,
+        gold: this.start.gold + (sb ? sb.gold : 0),
+        wood: this.start.wood + (sb ? sb.wood : 0),
+        faith: this.start.faith + (sb ? sb.faith : 0),
         faithRate: 0,
         tier: 1,
         popUsed: 0,
@@ -131,7 +138,10 @@ export class World {
         upgrades: {}, // researched upgrade id -> true
         upList: [], // the same ids in the order they finished (snapshot)
         relics: [], // relic types resting in their Temples (sim/relics.js), folded into mods
-        mods: computeMods([], pantheon), // their pantheon's blessings and upgrades combined (data/upgrades.js computeMods)
+        boons, // War Council upgrades, Chapter Relics & in-match Oracle Boons (solo/campaign, folded into mods)
+        boonOffer: null, // array of up to 3 ORACLE_BOONS ids awaiting player choice, or null
+        boonQueue: [], // queued tier numbers if another trigger arrives while an offer is open
+        mods: computeMods([], pantheon, null, boons), // blessings, upgrades, relics & boons combined
         autoRepair: false, // idle worshippers mend nearby damaged buildings
         powers: newPowerState(), // god powers spent and boons running (sim/powers.js)
         lastAlert: -Infinity,
@@ -342,11 +352,11 @@ export class World {
     this.emit({ type: 'researched', player: i, up: upId });
   }
 
-  /** Recombine player i's blessings, upgrades and relics and apply them to everything the player owns. */
+  /** Recombine player i's blessings, upgrades, relics and boons and apply them to everything the player owns. */
   refreshMods(i) {
     const p = this.players[i];
     if (!p) return;
-    p.mods = computeMods(p.upList, p.pantheon, p.relics);
+    p.mods = computeMods(p.upList, p.pantheon, p.relics, p.boons);
     for (const u of this.unitList) if (!u.dead && u.owner === i) this.applyUnitStats(u);
     for (const b of this.buildingList) if (!b.dead && b.owner === i) this.applyBuildingStats(b);
     this.recomputePopCap(i);
@@ -765,7 +775,60 @@ export class World {
     }
     const prev = p.tier;
     p.tier = tier;
-    if (tier > prev && !silent) this.emit({ type: 'tierUp', player: i, tier });
+    if (tier > prev && !silent) {
+      this.emit({ type: 'tierUp', player: i, tier });
+      if (this.soloHuman && p.kind === 'human') this.offerOracleBoon(i, tier >= 3 ? 2 : 1);
+    }
+  }
+
+  /** Offer up to 3 deterministic in-match Oracle Boons to player i (or queue if one is already open). */
+  offerOracleBoon(i, tier = 1) {
+    const p = this.players[i];
+    if (!p || p.defeated || this.gameOver) return false;
+    if (Array.isArray(p.boonOffer) && p.boonOffer.length) {
+      if (!Array.isArray(p.boonQueue)) p.boonQueue = [];
+      if (p.boonQueue.length < 4) p.boonQueue.push(tier >= 2 ? 2 : 1);
+      return true;
+    }
+    const owned = new Set(p.boons || []);
+    const prefer = ORACLE_BOONS.filter((b) => !owned.has(b.id) && (tier >= 2 ? true : b.tier <= 1));
+    const pool = prefer.length >= 3 ? prefer : ORACLE_BOONS.filter((b) => !owned.has(b.id));
+    if (!pool.length) return false;
+    // Prefer higher-tier boons first when tier >= 2 while keeping variety across tags.
+    const sorted = pool.slice();
+    if (tier >= 2) {
+      const high = this.boonRng.shuffle(sorted.filter((b) => b.tier >= 2));
+      const low = this.boonRng.shuffle(sorted.filter((b) => b.tier < 2));
+      p.boonOffer = [...high, ...low].slice(0, 3).map((b) => b.id);
+    } else {
+      p.boonOffer = this.boonRng.shuffle(sorted).slice(0, 3).map((b) => b.id);
+    }
+    this.emit({ type: 'boonOffer', player: i, choices: p.boonOffer.slice() });
+    return true;
+  }
+
+  /** Apply a player's chosen Oracle Boon from their active boonOffer. */
+  applyOracleBoon(i, boonId) {
+    const p = this.players[i];
+    if (!p || p.defeated || this.gameOver) return false;
+    if (!Array.isArray(p.boonOffer) || !p.boonOffer.includes(boonId)) return false;
+    const def = ORACLE_BOON_BY_ID[boonId];
+    if (!def) return false;
+    if (!Array.isArray(p.boons)) p.boons = [];
+    if (!p.boons.includes(boonId)) p.boons.push(boonId);
+    if (def.instant) {
+      if (def.instant.gold > 0) p.gold += def.instant.gold;
+      if (def.instant.wood > 0) p.wood += def.instant.wood;
+      if (def.instant.faith > 0) p.faith += def.instant.faith;
+    }
+    p.boonOffer = null;
+    this.refreshMods(i);
+    this.emit({ type: 'boonChosen', player: i, boon: boonId });
+    if (Array.isArray(p.boonQueue) && p.boonQueue.length) {
+      const nextTier = p.boonQueue.shift();
+      this.offerOracleBoon(i, nextTier);
+    }
+    return true;
   }
 
   recomputePop() {

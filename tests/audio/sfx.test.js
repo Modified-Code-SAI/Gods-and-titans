@@ -8,8 +8,8 @@ const DESIGN_NAMES = ['click', 'hover', 'select', 'move', 'attack_melee', 'attac
   'train', 'summon_god', 'summon_titan', 'lightning', 'fire', 'magic', 'heal', 'error', 'victory', 'defeat', 'tier_up',
   'chop', 'mine', 'pray', 'horn', 'ping', 'ping_urgent'];
 
-// src/audio/sfx-alerts.js: the alert, tip and milestone sounds.
-const ALERT_NAMES = ['nudge', 'drums', 'gong', 'research', 'tip', 'milestone', 'taunt', 'chat'];
+// src/audio/sfx-alerts.js: the alert, tip, milestone and reward sounds.
+const ALERT_NAMES = ['nudge', 'drums', 'gong', 'research', 'tip', 'milestone', 'taunt', 'chat', 'boon', 'streak', 'star', 'forge'];
 const IMPACT_NAMES = ['hit_armor', 'hit_pierce', 'hit_wood', 'hit_stone', 'hit_heavy', 'death_big', 'death_titan', 'collapse'];
 const VOICE_NAMES = ['worker', 'soldier', 'god', 'creature', 'titan'].flatMap((v) => ['select', 'ack', 'attack'].map((e) => `vo_${v}_${e}`));
 

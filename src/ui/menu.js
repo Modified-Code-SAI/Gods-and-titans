@@ -36,6 +36,8 @@ import { campaignSetup } from '../sim/campaign.js';
 import { campaignScreen as buildCampaignScreen } from './menu-campaign.js';
 import { CHAPTERS, MISSIONS, chapterOf } from '../data/campaign.js';
 import { nextToPlay, wonCount, chaptersDone } from '../game/campaign-progress.js';
+import { getProgression, activeCampaignBoons, canPurchaseUpgrade, totalStars } from '../game/progression.js';
+import { WAR_COUNCIL_UPGRADES, commanderRank } from '../data/progression.js';
 import { medalLabel } from '../data/medals.js';
 import { ALERT_OPTIONS, TAB_ALERT_OPTIONS, alertNote, tabAlertNote } from './alert-options.js';
 import { chooseTabAlerts, notificationState } from './tab-attention.js';
@@ -189,8 +191,12 @@ export function createMenu({ root, onStart, onIntro = null, onLoad = null, onRep
   const liveOk = liveWanted({ search, webdriver: typeof navigator !== 'undefined' && !!navigator.webdriver });
   const liveForced = new URLSearchParams(search).get('livemenu') === '1';
   const live = createLiveBackdrop(sky, { quality: () => getSettings().quality, enabled: () => liveOk && getSettings().liveMenu !== false, allowSoftware: liveForced,
-    // behind the live picture the painted sky need not animate; it comes back when the live one goes (too slow, turned off)
-    onLive: (on) => (on ? backdrop.stop() : !root.hidden && backdrop.start()) });
+    // behind the live picture the painted sky need not animate; toggle .has-live so the title transitions to an editorial rail
+    onLive: (on) => {
+      root.classList.toggle('has-live', !!on);
+      if (on) backdrop.stop();
+      else if (!root.hidden) backdrop.start();
+    } });
   onSettingsChange((st, changed) => {
     if (root.hidden) return;
     if (changed.includes('quality') && live.running) {
@@ -401,11 +407,14 @@ export function createMenu({ root, onStart, onIntro = null, onLoad = null, onRep
     }
   }
 
-  /** A campaign mission (DESIGN 5.16): a fixed solo setup from its data, no lobby. */
-  function startMission(id) {
+  /** A campaign mission (DESIGN 5.16): a fixed solo setup from its data, with War Council boons & selected difficulty. */
+  function startMission(id, opts = {}) {
     try {
+      const prog = getProgression();
+      const difficulty = (opts && opts.difficulty) || prog.preferredDiff || 'normal';
+      const boons = activeCampaignBoons(prog);
       sfx.play('horn');
-      onStart({ role: 'host', setup: campaignSetup(id, { name: getSettings().name, version: GAME_VERSION }), myIndex: 0, conns: new Map(), lobby: null });
+      onStart({ role: 'host', setup: campaignSetup(id, { name: getSettings().name, version: GAME_VERSION, difficulty, boons }), myIndex: 0, conns: new Map(), lobby: null });
     } catch (err) {
       toast(err?.message || 'Could not start the mission.');
     }
@@ -448,7 +457,8 @@ export function createMenu({ root, onStart, onIntro = null, onLoad = null, onRep
     howto: howToScreen,
     news: newsScreen,
     career: careerScreen,
-    campaign: (opts) => buildCampaignScreen({ go, onBegin: startMission, mission: opts.mission || null }),
+    campaign: (opts) => buildCampaignScreen({ go, onBegin: startMission, mission: opts.mission || null, tab: opts.tab || 'map' }),
+    warcouncil: (opts) => buildCampaignScreen({ go, onBegin: startMission, mission: opts.mission || null, tab: 'council' }),
     settings: settingsScreen,
     load: loadScreen,
     rejoin: rejoinScreen,
@@ -561,6 +571,22 @@ export function createMenu({ root, onStart, onIntro = null, onLoad = null, onRep
       ? `${chapter.chapter}: ${chapter.title} · ${won ? `${won} of ${total} won` : `${totalWon} of ${MISSIONS.length} missions won`}`
       : `${CHAPTERS.length} chapters · ${MISSIONS.length} narrated story missions`;
     const campaignBtn = mainBtn('Campaign', campaignSub, () => go('campaign'), 'mw-campaign-btn');
+    const prog = getProgression();
+    const cmdRank = commanderRank(prog.xp);
+    const starsTotal = totalStars(prog);
+    const readyUps = WAR_COUNCIL_UPGRADES.filter((u) => canPurchaseUpgrade(u.id, prog).ok).length;
+    const crestBar = h('button.mw-cmd-crest', {
+      type: 'button',
+      title: 'Open the War Council to view your Commander Rank, spend Divine Favor, and equip Chapter Relics',
+      onclick: () => go('warcouncil'),
+    },
+    h('span.mw-cmd-lv', `Lv. ${cmdRank.level}`),
+    h('span.mw-cmd-title', cmdRank.title),
+    h('span.mw-cmd-sep', '·'),
+    h('span.mw-cmd-stat', `⭐ ${starsTotal}/150`),
+    h('span.mw-cmd-sep', '·'),
+    h('span.mw-cmd-stat.is-favor', `✨ ${prog.favor.toLocaleString('en-US')} Favor`),
+    readyUps > 0 ? h('span.mw-cmd-ready', `${readyUps} ready`) : null);
     const nameEl = h('strong', getSettings().name);
     const off = onSettingsChange((s) => (nameEl.textContent = s.name));
     const isTouchNotice = titleNotice && titleNotice.startsWith('Touch controls:');
@@ -574,6 +600,7 @@ export function createMenu({ root, onStart, onIntro = null, onLoad = null, onRep
         h('h1.mw-logo', { 'data-text': GAME_TITLE.toUpperCase() }, GAME_TITLE.toUpperCase()),
         h('div.mw-subtitle', h('span.mw-rule'), h('span', GAME_SUBTITLE), h('span.mw-rule')),
         h('p.mw-tagline', 'Raise a city of the faithful. Pray. Summon the gods. Unleash the titans.'),
+        crestBar,
       ),
       nav = h('nav.mw-main-nav', { 'aria-label': 'Main menu', class: newcomer && !continueBtn ? 'is-newcomer' : '' },
         titleNotice ? h('p.mw-notice', { role: 'alert', class: isTouchNotice ? 'is-touch' : '' }, titleNotice) : null,
@@ -589,6 +616,8 @@ export function createMenu({ root, onStart, onIntro = null, onLoad = null, onRep
         onlineBtn('Join Online Game', 'Enter a friend\'s room code', () => go('join')),
         h('div.mw-nav-row',
           saves.length ? h('button.mw-btn.mw-btn--small', { type: 'button', onclick: () => go('load') }, 'Load Game') : null,
+          h('button.mw-btn.mw-btn--small.mw-warcouncil-btn', { type: 'button', title: `Commander Lv. ${cmdRank.level} (${cmdRank.title}) · ${starsTotal}/150 ★ · ${prog.favor} Divine Favor`, onclick: () => go('warcouncil') }, '⚒️ War Council',
+            readyUps > 0 ? h('span.mw-new-badge', { title: `${readyUps} War Council upgrade${readyUps === 1 ? '' : 's'} ready to forge` }, String(readyUps)) : null),
           h('button.mw-btn.mw-btn--small.mw-pantheons-btn', { type: 'button', onclick: () => openPantheonPicker({ host: root, title: 'Pantheons' }) }, 'Pantheons'),
           h('button.mw-btn.mw-btn--small', { type: 'button', onclick: () => go('howto') }, 'How to Play'),
           h('button.mw-btn.mw-btn--small.mw-news-btn', { type: 'button', onclick: () => go('news') }, 'What\'s New',

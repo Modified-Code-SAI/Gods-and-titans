@@ -595,6 +595,13 @@ tBump *= smoothstep( 0.0, 0.06, abs( gShore + 0.6 ) );
 tAlbedo *= 1.0 - 0.22 * gForest;
 tAlbedo *= vec3( 1.0 - 0.04 * gForest, 1.0, 1.0 + 0.03 * gForest );
 tAlbedo *= 1.0 - 0.3 * max( gCav, 0.0 ) + 0.12 * max( - gCav, 0.0 );
+// rain surface wetness: exposed dirt, rock, sand and stone plazas darken & glisten during showers
+if ( uWetness > 0.005 ) {
+  float rainW = uWetness * ( 1.0 - tUnder ) * ( 0.72 + 0.28 * tnB.w );
+  float porous = clamp( tDirtShow * 1.0 + tbR * 0.9 + tSandShow * 0.75 + tGrassW * 0.35, 0.0, 1.0 );
+  tAlbedo *= mix( 1.0, 0.76, rainW * porous );
+  tRough = mix( tRough, 0.24, rainW * ( 0.45 + 0.45 * porous ) );
+}
 diffuseColor.rgb *= tAlbedo;`;
 
 const TERRAIN_BUMP = /* glsl */ `

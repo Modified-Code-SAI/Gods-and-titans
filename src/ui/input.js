@@ -1633,6 +1633,15 @@ export class InputController {
       if (!rep) this.selectGod(Number(key[1]) - 1, false, e.shiftKey);
       return;
     }
+    // Alt+1 / Alt+2 / Alt+3: quick-pick an Oracle Boon while a draft is open.
+    if (e.altKey && !e.ctrlKey && !e.metaKey && hud.boonBar && hud.boonBar.showing) {
+      const bm = /^(Digit|Numpad)([1-3])$/.exec(e.code || '');
+      if (bm) {
+        e.preventDefault();
+        if (!rep) hud.boonBar.pickIndex(Number(bm[2]) - 1);
+        return;
+      }
+    }
     // Control groups: Digit1..9 (also with shift, whose key is a symbol).
     const m = /^(Digit|Numpad)([1-9])$/.exec(e.code || '');
     if (m) {

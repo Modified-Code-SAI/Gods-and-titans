@@ -1,0 +1,196 @@
+// War Council (24 persistent upgrades + 3-slot Legendary Chapter Relics + Star Milestone Chests)
+// and Mythic Codex (20 unlockable War of the Ten Heavens lore chronicles), embedded inside the
+// Campaign War Room (src/ui/menu-campaign.js).
+import { h, setChildren } from './menu-dom.js';
+import {
+  STAR_MILESTONES, WAR_COUNCIL_BRANCHES, WAR_COUNCIL_UPGRADES, WAR_COUNCIL_BY_ID,
+  CHAPTER_RELICS, MAX_EQUIPPED_RELICS,
+} from '../data/progression.js';
+import { CHAPTER_BY_ID } from '../data/campaign.js';
+import { CODEX_ENTRIES, isCodexUnlocked, codexStats } from '../data/saga-lore.js';
+import {
+  getProgression, totalStars, canPurchaseUpgrade, purchaseUpgrade,
+  unlockedRelicIds, toggleEquipRelic,
+} from '../game/progression.js';
+import { sfx } from '../audio/sfx.js';
+
+const fmt = (n) => Math.round(n || 0).toLocaleString('en-US');
+
+/**
+ * Render the War Council view (Star Milestones, 3-Slot Chapter Relics, and 4-Branch Skill Tree).
+ * @param {{ onChanged?: () => void }} [opts]
+ */
+export function renderWarCouncil({ onChanged = null } = {}) {
+  const root = h('div.mw-wc');
+
+  function rebuild() {
+    const state = getProgression();
+    const stars = totalStars(state);
+    const unlockedRelics = new Set(unlockedRelicIds(state));
+    const equipped = new Set(state.equippedRelics || []);
+    const ownedCount = Object.keys(state.upgrades || {}).length;
+
+    // 1) Star Milestone Chests Track
+    const nextMs = STAR_MILESTONES.find((m) => stars < m.stars);
+    const msRow = h('div.mw-wc-milestones', STAR_MILESTONES.map((m) => {
+      const done = stars >= m.stars || !!(state.claimedMilestones && state.claimedMilestones[m.id]);
+      return h('div.mw-wc-ms', { class: done ? 'is-done' : '', title: `${m.name}: reach ${m.stars} Campaign Stars for ${m.reward}` },
+        h('span.mw-wc-ms-ico', done ? '✅' : m.icon),
+        h('b.mw-wc-ms-stars', `${m.stars}★`),
+        h('span.mw-wc-ms-rew', `+${fmt(m.favor)}`));
+    }));
+
+    // 2) Legendary Chapter Relics (equip up to 3)
+    const relicCards = CHAPTER_RELICS.map((r) => {
+      const open = unlockedRelics.has(r.id);
+      const isEq = equipped.has(r.id);
+      const ch = r.unlockChapter ? CHAPTER_BY_ID[r.unlockChapter] : null;
+      const lockText = r.unlockMissions
+        ? `Win ${r.unlockMissions} Campaign mission to unlock`
+        : ch ? `Complete ${ch.chapter}: ${ch.title} to unlock` : 'Locked';
+      const btn = h('button.mw-wc-relic', {
+        type: 'button',
+        class: [open ? 'is-open' : 'is-locked', isEq ? 'is-equipped' : ''].join(' '),
+        disabled: !open,
+        title: open ? (isEq ? 'Click to unequip this relic' : `Click to equip (up to ${MAX_EQUIPPED_RELICS} active)`) : lockText,
+        onclick: () => {
+          const res = toggleEquipRelic(r.id);
+          if (res.ok) {
+            sfx.play(res.equipped ? 'boon' : 'click');
+            rebuild();
+            if (onChanged) onChanged();
+          } else {
+            sfx.play('error');
+          }
+        },
+      },
+      h('span.mw-wc-relic-ico', open ? r.icon : '🔒'),
+      h('span.mw-wc-relic-body',
+        h('span.mw-wc-relic-head',
+          h('b', r.name),
+          isEq ? h('span.mw-wc-badge.is-eq', 'Equipped') : open ? h('span.mw-wc-badge', 'Click to equip') : null),
+        h('small.mw-wc-relic-desc', open ? r.description : lockText)));
+      return btn;
+    });
+
+    // 3) 4-Branch War Council Skill Tree (24 Upgrades)
+    const branches = WAR_COUNCIL_BRANCHES.map((br) => {
+      const ups = WAR_COUNCIL_UPGRADES.filter((u) => u.branch === br.id);
+      return h('section.mw-wc-branch',
+        h('header.mw-wc-branch-head',
+          h('span.mw-wc-branch-ico', br.icon),
+          h('div',
+            h('h4.mw-wc-branch-name', br.name),
+            h('p.mw-wc-branch-desc', br.desc))),
+        h('div.mw-wc-nodes', ups.map((u) => {
+          const owned = !!state.upgrades[u.id];
+          const canBuy = canPurchaseUpgrade(u.id, state).ok;
+          const req = u.requires ? WAR_COUNCIL_BY_ID[u.requires] : null;
+          const reqMet = !req || !!state.upgrades[req.id];
+          const stateCls = owned ? 'is-owned' : canBuy ? 'is-ready' : reqMet ? 'is-short' : 'is-locked';
+          const footText = owned
+            ? '✅ Forged'
+            : !reqMet
+              ? `🔒 Requires ${req.name}`
+              : `✨ ${fmt(u.cost)} Favor`;
+          return h('button.mw-wc-node', {
+            type: 'button',
+            class: stateCls,
+            disabled: !canBuy,
+            title: owned ? `${u.name} (Active in Campaign & Trial)` : u.description,
+            onclick: () => {
+              const res = purchaseUpgrade(u.id);
+              if (res.ok) {
+                sfx.play('forge');
+                rebuild();
+                if (onChanged) onChanged();
+              } else {
+                sfx.play('error');
+              }
+            },
+          },
+          h('div.mw-wc-node-top',
+            h('span.mw-wc-node-ico', u.icon),
+            h('span.mw-wc-node-tier', `Tier ${u.tier}`),
+            h('span.mw-wc-node-cost', footText)),
+          h('div.mw-wc-node-name', u.name),
+          h('div.mw-wc-node-desc', u.description));
+        })));
+    });
+
+    setChildren(root,
+      h('div.mw-wc-intro',
+        h('div.mw-wc-summary',
+          h('span.mw-wc-pill.is-favor', h('i', '✨'), h('b', `${fmt(state.favor)} Divine Favor`)),
+          h('span.mw-wc-pill', h('i', '⚒️'), h('b', `${ownedCount} / ${WAR_COUNCIL_UPGRADES.length} Forged`)),
+          h('span.mw-wc-pill', h('i', '💎'), h('b', `${equipped.size} / ${MAX_EQUIPPED_RELICS} Relics Equipped`)),
+          h('span.mw-wc-pill', h('i', '⭐'), h('b', `${stars} / 150 Stars`))),
+        h('p.mw-hint', 'Spend Divine Favor earned from battles, mission stars, and level-ups to permanently empower your forces in Campaign & Trial of the Titans.')),
+      h('div.mw-wc-section',
+        h('div.mw-wc-sec-head',
+          h('h3.mw-label', 'Star Milestone Chests'),
+          h('span.mw-wc-sec-sub', nextMs ? `${nextMs.stars - stars} more star${nextMs.stars - stars === 1 ? '' : 's'} to ${nextMs.name} (${nextMs.reward})` : 'All Star Milestones Claimed!')),
+        msRow),
+      h('div.mw-wc-section',
+        h('div.mw-wc-sec-head',
+          h('h3.mw-label', 'Divine Forge — War Council Upgrades'),
+          h('span.mw-wc-sec-sub', 'Permanent blessings across four pillars of war.')),
+        h('div.mw-wc-branches', ...branches)),
+      h('div.mw-wc-section',
+        h('div.mw-wc-sec-head',
+          h('h3.mw-label', `Legendary Chapter Relics (${equipped.size}/${MAX_EQUIPPED_RELICS} active)`),
+          h('span.mw-wc-sec-sub', 'Equip up to three ancient relics to shape your battle loadout.')),
+        h('div.mw-wc-relics', ...relicCards)));
+  }
+
+  rebuild();
+  return root;
+}
+
+/**
+ * Render the Mythic Codex lore archive (20 chronicles of The War of the Ten Heavens).
+ * @param {{ progress: object }} opts
+ */
+export function renderCodex({ progress }) {
+  const stats = codexStats(progress);
+  let active = CODEX_ENTRIES.find((e) => isCodexUnlocked(e, progress)) || CODEX_ENTRIES[0];
+  const reader = h('article.mw-codex-reader');
+  const list = h('div.mw-codex-list');
+  const buttons = new Map();
+
+  function showEntry(entry) {
+    active = entry;
+    for (const [id, b] of buttons) b.classList.toggle('is-selected', id === entry.id);
+    const unlocked = isCodexUnlocked(entry, progress);
+    const ch = CHAPTER_BY_ID[entry.chapter];
+    setChildren(reader,
+      h('div.mw-codex-kicker', `${ch ? `${ch.chapter}: ${ch.title}` : 'Chronicle'} · ${entry.kind === 'prologue' ? 'Chapter Prologue' : 'Secret Chronicle'}`),
+      h('h3.mw-codex-title', h('span.mw-codex-ico', unlocked ? entry.icon : '🔒'), ' ', unlocked ? entry.title : 'Sealed Chronicle'),
+      h('p.mw-codex-sub', unlocked ? entry.subtitle : (entry.kind === 'prologue'
+        ? `Unlock ${ch ? ch.chapter : 'this chapter'} to read this chronicle.`
+        : `Conquer all five missions of ${ch ? `${ch.chapter}: ${ch.title}` : 'this chapter'} to unseal this secret chronicle.`)),
+      unlocked ? h('p.mw-codex-body', entry.text) : h('p.mw-codex-locked-msg', 'The ink of this tablet remains sealed until your banners triumph in battle.'));
+  }
+
+  for (const entry of CODEX_ENTRIES) {
+    const unlocked = isCodexUnlocked(entry, progress);
+    const b = h('button.mw-codex-item', {
+      type: 'button',
+      class: unlocked ? 'is-open' : 'is-locked',
+      onclick: () => showEntry(entry),
+    },
+    h('span.mw-codex-item-ico', unlocked ? entry.icon : '🔒'),
+    h('span.mw-codex-item-text',
+      h('b', unlocked ? entry.title : 'Sealed Chronicle'),
+      h('small', unlocked ? entry.subtitle : (entry.kind === 'prologue' ? 'Unlocks with chapter' : 'Conquer chapter to unseal'))));
+    buttons.set(entry.id, b);
+    list.appendChild(b);
+  }
+  showEntry(active);
+
+  return h('div.mw-codex',
+    h('div.mw-codex-head',
+      h('span.mw-wc-pill', h('i', '📜'), h('b', `${stats.unlocked} / ${stats.total} Chronicles Unsealed`)),
+      h('p.mw-hint', 'Every chapter opens its Prologue; conquering a chapter\'s finale unseals its Secret Chronicle.')),
+    h('div.mw-codex-grid', list, reader));
+}

@@ -13,6 +13,10 @@
 // Only the panels take pointer events; everything else falls through to the canvas.
 import { SkyDial } from './hud-sky.js';
 import { ArrivalCard, ageSpec } from './hud-arrival.js';
+import { MomentumBanner } from './hud-momentum.js';
+import { BoonBar } from './hud-boon.js';
+import { DialogueBanner } from './hud-dialogue.js';
+import { getBoon } from '../data/progression.js';
 import { hourAt } from '../render/day-clock.js';
 import { setIconVar } from './icons.js';
 import { playEnding } from './hud-ending.js';
@@ -45,7 +49,7 @@ import { getSettings, saveSettings, onSettingsChange } from '../settings.js';
 import { sfx } from '../audio/sfx.js';
 import { ChatHistory } from './chat-history.js';
 import { QUICK_LINES, QUICK_LABELS, expandQuick } from '../data/quick-chat.js';
-import { POP_MAX, PEACE_NAME, SURVIVAL_NAME, SURVIVAL_BOSS_EVERY } from '../config.js';
+import { POP_MAX, PEACE_NAME, SURVIVAL_NAME, SURVIVAL_BOSS_EVERY, GOD_XP_LEVELS, GOD_MAX_LEVEL } from '../config.js';
 import { displayColor, relationColor, onTeamPaletteChange } from '../team-colors.js';
 
 const CARD_REFRESH_MS = 120;
@@ -219,8 +223,12 @@ export class Hud {
     this.rRelics = res('is-relic', '💎', 'Relics');
     this.rRelics.n.hidden = true;
     this.relicSig = '';
+    // Active Blessings chip: War Council upgrades, equipped Chapter Relics, and Oracle Boons in this battle.
+    this.rBoons = res('is-boon', '🔮', 'Active Blessings');
+    this.rBoons.n.hidden = true;
+    this.boonChipSig = '';
     this.top = el('div', 'hud-top hud-panel',
-      el('div', 'hud-top-left', this.menuBtn, this.fsBtn, this.marketBtn, this.chatBtn, el('div', 'hud-time', el('i', 'hud-res-i', '⏳'), this.clock), this.peaceChip, this.siteChip, this.waveChip, this.twistChip, this.ping, this.rPantheon.n, this.rRelics.n),
+      el('div', 'hud-top-left', this.menuBtn, this.fsBtn, this.marketBtn, this.chatBtn, el('div', 'hud-time', el('i', 'hud-res-i', '⏳'), this.clock), this.peaceChip, this.siteChip, this.waveChip, this.twistChip, this.ping, this.rPantheon.n, this.rRelics.n, this.rBoons.n),
       this.topRight = el('div', 'hud-top-right', this.rGold.n, this.rWood.n, this.rFaith.n, this.rPop.n, this.rTier.n));
     // The sky dial in the banner at the centre of the bar: the hour of the day/night cycle (hud-sky.js).
     this.sky = new SkyDial();
@@ -260,6 +268,16 @@ export class Hud {
     this.banner.hidden = true;
     // My god or Titan arriving: a carved plate under the top bar (hud-arrival.js).
     this.arrival = new ArrivalCard();
+    // Combat killstreak & heroic feat callout ribbon (yields when ArrivalCard is visible).
+    this.momentum = new MomentumBanner();
+    // Non-blocking Oracle Boon Draft bar above the bottom console.
+    this.boonBar = new BoonBar({
+      onPick: (boonId) => {
+        if (!game.replay) game.command({ type: 'chooseBoon', boon: boonId });
+      },
+    });
+    // Painted character portrait dialogue banner for campaign story moments.
+    this.dialogue = new DialogueBanner();
     // A computer player's taunt (DESIGN 10.1): one big quote at the top centre, under the banners.
     this.taunt = el('div', 'hud-taunt');
     this.taunt.hidden = true;
@@ -414,10 +432,10 @@ export class Hud {
     this.dangerEdge = el('div', 'hud-danger-edge');
     this.dangerEdge.setAttribute('aria-hidden', 'true');
     this.overlayRoot = el('div', 'hud-overlays');
-    root.append(this.dangerEdge, this.top, this.rotateNudge, this.gods, ...(this.roster ? [this.roster.root] : []), this.market.root, this.mismatch, this.stall, this.pauseBar, this.banner, this.arrival.el, this.taunt, this.msgs, this.errorEl, this.chatLog, this.chatBox, this.workers, this.bottom, this.tip, this.overlayRoot);
+    root.append(this.dangerEdge, this.top, this.rotateNudge, this.gods, ...(this.roster ? [this.roster.root] : []), this.market.root, this.mismatch, this.stall, this.pauseBar, this.banner, this.arrival.el, this.momentum.el, this.taunt, this.msgs, this.errorEl, this.chatLog, this.chatBox, this.dialogue.el, this.boonBar.root, this.workers, this.bottom, this.tip, this.overlayRoot);
 
     // Keep the canvas from seeing clicks on panels.
-    for (const p of [this.top, this.bottom, this.gods, ...(this.roster ? [this.roster.root] : []), this.idleBtn, this.tasks, this.chatLog, this.chatBox, this.tip, this.market.root, this.pauseBar]) {
+    for (const p of [this.top, this.bottom, this.gods, ...(this.roster ? [this.roster.root] : []), this.idleBtn, this.tasks, this.chatLog, this.chatBox, this.dialogue.el, this.boonBar.root, this.tip, this.market.root, this.pauseBar]) {
       p.addEventListener('mousedown', (e) => {
         if (e.target !== this.chatInput) e.preventDefault();
       });
@@ -579,6 +597,7 @@ export class Hud {
     if (!this.taunt.hidden && this.endScreenUp()) this.hideTaunt();
     this.updatePeace();
     this.updateRelics();
+    this.updateBoons(me);
     this.updateWaves();
     this.updateSites();
     const s = game.session;
@@ -682,6 +701,44 @@ export class Hud {
     this.relicSig = sig;
     setText(this.rRelics.v, `${c.count}/${c.total}`);
     this.rRelics.n.title = c.title;
+  }
+
+  /** Active Blessings chip & non-blocking Oracle Boon Draft Bar. */
+  updateBoons(me) {
+    const blocked = !!(this.game.replay || this.endScreenUp() || (this.overlays && this.overlays.open));
+    this.boonBar.update(me, blocked);
+    const openBoon = !!(this.boonBar.showing && !this.boonBar.minimized);
+    this.root.classList.toggle('has-boon', openBoon);
+    const dlgOpen = !!(this.dialogue && this.dialogue.showing);
+    this.root.classList.toggle('has-dialogue', dlgOpen);
+    if (dlgOpen) this.dialogue.el.classList.toggle('is-above-boon', openBoon);
+    const list = me && Array.isArray(me.bn) ? me.bn : [];
+    setHidden(this.rBoons.n, list.length === 0);
+    if (!list.length) return;
+    const sig = list.join('|');
+    if (sig === this.boonChipSig) return;
+    this.boonChipSig = sig;
+    setText(this.rBoons.v, String(list.length));
+    const lines = ['Active Blessings'];
+    for (const id of list) {
+      const b = getBoon(id);
+      if (b) lines.push(`${b.icon || '✨'} ${b.name}: ${b.description}`);
+    }
+    this.rBoons.n.title = lines.join('\n');
+  }
+
+  /** Show a combat killstreak or feat ribbon if no ArrivalCard or end screen is covering it. */
+  showMomentum(callout) {
+    if (this.endScreenUp() || this.arrival.showing) return false;
+    return this.momentum.show(callout);
+  }
+
+  /** Show a campaign story character dialogue portrait banner. */
+  showDialogue(spec) {
+    if (this.endScreenUp()) return false;
+    const ok = this.dialogue.show(spec);
+    if (ok) this.dialogue.el.classList.toggle('is-above-boon', !!(this.boonBar && this.boonBar.showing && !this.boonBar.minimized));
+    return ok;
   }
 
   /** The Decade of Peace chip: the countdown, one reminder at each PEACE_WARNINGS mark, gone when the peace is over. */
@@ -798,22 +855,43 @@ export class Hud {
         b.tabIndex = -1;
         b.title = `${UNITS[g.t].name} — click to select, double-click to center (F${i + 1})`;
         const lv = el('span', 'hud-god-lv');
-        const bar = el('div', 'hud-god-bar', el('i', 'hi-bar-fill'));
-        b.append(el('span', 'hud-god-key', `F${i + 1}`), el('span', 'hud-god-icon', UNITS[g.t].icon || '⭐'), lv, bar);
+        const ghost = el('i', 'hi-bar-ghost');
+        const fill = el('i', 'hi-bar-fill');
+        const bar = el('div', 'hud-god-bar', ghost, fill);
+        const xpFill = el('i', 'hud-god-xp-fill');
+        const xpBar = el('div', 'hud-god-xp', xpFill);
+        b.append(el('span', 'hud-god-key', `F${i + 1}`), el('span', 'hud-god-icon', UNITS[g.t].icon || '⭐'), lv, bar, xpBar);
         b.addEventListener('mousedown', (e) => e.preventDefault());
         b.addEventListener('click', (e) => this.game.input && this.game.input.selectGod(i, e.detail >= 2, e.shiftKey));
         this.gods.appendChild(b);
-        return { id: g.id, b, lv, fill: bar.firstChild };
+        return { id: g.id, b, lv, ghost, fill, xpFill, prevF: -1 };
       });
     }
     const sel = this.game.selection;
     for (const ge of this.godEls) {
       const g = this.vs.entities.get(ge.id);
       if (!g) continue;
-      const f = g.mhp > 0 ? g.hp / g.mhp : 0;
+      const f = g.mhp > 0 ? Math.max(0, Math.min(1, g.hp / g.mhp)) : 0;
       setStyle(ge.fill, 'width', pct(f));
       setStyle(ge.fill, 'background', hpColor(f));
-      setText(ge.lv, String(g.lv || 1));
+      if (ge.prevF < 0 || f > ge.prevF) {
+        ge.ghost.classList.add('is-instant');
+        setStyle(ge.ghost, 'width', pct(f));
+        void ge.ghost.offsetWidth;
+        ge.ghost.classList.remove('is-instant');
+      } else if (f < ge.prevF) {
+        setStyle(ge.ghost, 'width', pct(f));
+      }
+      ge.prevF = f;
+      const glv = g.lv || 1;
+      let xpFrac = 1;
+      if (glv < GOD_MAX_LEVEL) {
+        const curFloor = GOD_XP_LEVELS[glv - 1] || 0;
+        const nextFloor = GOD_XP_LEVELS[glv] || (curFloor + 1);
+        xpFrac = Math.max(0, Math.min(1, ((g.xp || 0) - curFloor) / Math.max(1, nextFloor - curFloor)));
+      }
+      setStyle(ge.xpFill, 'width', pct(xpFrac));
+      setText(ge.lv, String(glv));
       setClass(ge.b, 'is-selected', sel.has(ge.id));
       setClass(ge.b, 'is-hurt', f < 0.35);
     }
@@ -1176,13 +1254,17 @@ export class Hud {
 
   /** My god or Titan has arrived: the arrival card, which takes the banner's place while it shows. */
   showArrival(def, opts) {
-    return this.takeBanner(this.arrival.show(def, opts));
+    const ok = this.arrival.show(def, opts);
+    if (ok && this.momentum) this.momentum.hide();
+    return this.takeBanner(ok);
   }
 
   /** My settlement reached `tier`: the same card, with the tier's name and what it opens. */
   showAge(tier) {
     const me = this.vs && this.vs.me;
-    return this.takeBanner(this.arrival.showSpec(ageSpec(tier, me && me.pantheon)));
+    const ok = this.arrival.showSpec(ageSpec(tier, me && me.pantheon));
+    if (ok && this.momentum) this.momentum.hide();
+    return this.takeBanner(ok);
   }
 
   takeBanner(shown) {
@@ -1294,6 +1376,9 @@ export class Hud {
     clearTimeout(this.bannerTimer);
     clearTimeout(this.dangerTimer);
     this.arrival.cleanup();
+    this.momentum.cleanup();
+    this.dialogue.cleanup();
+    this.boonBar.dispose();
     clearTimeout(this.tauntTimer);
     for (const line of this.msgs.children) clearTimeout(line._timer);
     if (this._layoutRO) this._layoutRO.disconnect();

@@ -77,7 +77,7 @@ void main() {
   float pulse = 0.5 + 0.5 * sin( t * ( 1.4 + 2.2 * aSeed.z ) + phase * 2.1 );
   float fireflyBlink = smoothstep( 0.18, 0.92, pulse );
   vTwinkle = mix( 0.55 + 0.45 * pulse, 0.12 + 0.88 * fireflyBlink * fireflyBlink, uNight );
-  float sz = uSize * ( 0.64 + 0.58 * aSeed.z ) * mix( 1.0, 1.35, uNight ) * ( 0.75 + 0.25 * vTwinkle );
+  float sz = uSize * ( 0.56 + 0.48 * aSeed.z ) * mix( 0.92, 1.06, uNight ) * ( 0.72 + 0.28 * vTwinkle );
   mv.xy += ( position.xy - 0.5 ) * 2.0 * sz;
   vec2 off = ( xz - uCenter.xz ) / ( uBox * 0.5 );
   float edgeFade = 1.0 - smoothstep( 0.55, 1.0, length( off ) );
@@ -199,12 +199,12 @@ export class AmbientMotesLayer {
     U.uTime.value = time;
     U.uDensity.value = st.density * (count / this.max);
     U.uNight.value = st.night;
-    U.uSize.value = 0.068 + Math.min(0.045, distance * 0.0011);
+    U.uSize.value = 0.044 + Math.min(0.028, distance * 0.00072);
     U.uAlpha.value = visAlpha;
 
-    // Day: warm ivory-gold sun motes; Night: luminous amber-gold & faint meadow-jade fireflies (HDR boost for gentle bloom)
+    // Day: delicate warm ivory-gold sun pollen; Night: crisp amber-gold & meadow-jade fireflies (controlled HDR bloom)
     const n = st.night;
-    const boost = 1 + 0.9 * n;
+    const boost = 1 + 0.55 * n;
     U.uColorA.value.setRGB((1.0 - 0.02 * n) * boost, (0.93 - 0.11 * n) * boost, (0.74 - 0.42 * n) * boost);
     U.uColorB.value.setRGB((1.0 - 0.22 * n) * boost, (0.86 + 0.1 * n) * boost, (0.56 - 0.16 * n) * boost);
   }

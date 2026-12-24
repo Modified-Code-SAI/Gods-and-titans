@@ -17,7 +17,7 @@ export const SLOW_FRAME = 0.11;
 /** Frame caps (ms) for the title screen and the busier screens behind it. */
 export const CAPS = { full: 1000 / 60, calm: 1000 / 30 };
 /** Frames drawn before the canvas fades in over the painted sky. */
-const SHOW_AFTER = 6;
+const SHOW_AFTER = 3;
 
 async function loadScene() {
   const [{ MenuScene }, { GameRenderer }] = await Promise.all([import('../intro/menu-scene.js'), import('../render/game-renderer.js')]);

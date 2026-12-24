@@ -30,6 +30,10 @@ import { tierName, RESOURCE_ICONS, underAttackText } from '../ui/hud-data.js';
 import { loadingHint, hintParts } from '../ui/hint-data.js';
 import { TabAttention } from '../ui/tab-attention.js';
 import { AlertEngine } from './alerts.js';
+import { MomentumTracker } from './momentum.js';
+import { getBoon } from '../data/progression.js';
+import { dialogueSpeaker } from '../data/saga-lore.js';
+import { claimMatchRewards } from './progression.js';
 import { Chronicle } from './chronicle.js';
 import { MusicDirector } from './music-director.js';
 import { music } from '../audio/music.js';
@@ -268,7 +272,7 @@ export class Game {
    * @param {Function} [o.createVoices] the AIs' chat lines with that override (tests; src/ai/voice.js)
    * @param {Function} [o.Renderer] override the renderer class (tests)
    */
-  constructor({ launch = null, session = null, settings = null, onExit = null, onRematch = null, onRematchOnline = null, onStepUp = null, onPlayVsAI = null, onNextMission = null, onRejoin = null, onLoad = null, replay = null, onReplay = null, root = null, createAI = null, createVoices = null, Renderer = null } = {}) {
+  constructor({ launch = null, session = null, settings = null, onExit = null, onRematch = null, onRematchOnline = null, onStepUp = null, onPlayVsAI = null, onNextMission = null, onWarCouncil = null, onRejoin = null, onLoad = null, replay = null, onReplay = null, root = null, createAI = null, createVoices = null, Renderer = null } = {}) {
     this.launch = launch;
     this.replay = replay && replay.record ? replay : null;
     this.onReplay = onReplay;
@@ -286,7 +290,9 @@ export class Game {
     this.rematchAsked = false; // a client asked the host for a rematch and waits for its room
     this.rematchClosed = false; // a client: the host left without a rematch
     this.onNextMission = onNextMission;
+    this.onWarCouncil = onWarCouncil;
     this.onRejoin = onRejoin;
+    this.myBuildingsLost = 0;
     this.onLoad = onLoad;
     this.root = root || document.getElementById('game-root');
     this.canvas = freshCanvas(this.root.querySelector('#game-canvas') || this.root.querySelector('canvas'));
@@ -328,6 +334,7 @@ export class Game {
     this.bareHud = false;
     this.tab = null; // TabAttention: the flashing title of a tab left in the background
     this.alerts = null; // AlertEngine
+    this.momentum = null; // MomentumTracker: combat killstreak & heroic feat callouts
     this.chronicle = null; // Chronicle: the match's numbers over time, for the game-over screen
     this.director = null; // MusicDirector: the match's tension, as the music's intensity
     this.career = null; // CareerTracker: this match's facts for the career and the achievements
@@ -453,10 +460,12 @@ export class Game {
       // Reminders and warnings beyond the events above (src/game/alerts.js), and the tab flash for a player who looked away.
       this.tab = new TabAttention();
       this.alerts = new AlertEngine({ viewState: this.viewState, notify: (alert) => this.onAlert(alert) }).attach();
+      this.momentum = new MomentumTracker({ viewState: this.viewState, onCallout: (c) => this.onMomentum(c) }).attach();
       // Score, army, resources and kills every 30 s of game time, for the game-over screen's timeline (src/game/chronicle.js).
       this.chronicle = new Chronicle({ viewState: this.viewState }).attach();
       this.offs.push(() => {
         this.alerts.dispose();
+        this.momentum.dispose();
         this.chronicle.dispose();
         this.tab.dispose();
       });
@@ -1162,12 +1171,31 @@ export class Game {
         mission.next = nextMission(this.mission.id);
         if (this.voice) setTimeout(() => !this.disposed && this.voice.say(this.mission.victory), 1600);
       }
+      // Persistent Commander XP, Pantheon Mastery, 3-Star Mission Mastery, Divine Favor & Chapter Relics.
+      let rewards = null;
+      if (!this.tutorial && !this.replay && vs.me && vs.myIndex >= 0) {
+        const cp = vs.snapshot && vs.snapshot.cp;
+        const bonusDone = !!(this.mission && cp && Array.isArray(cp.o) && this.mission.objectives.some((o, i) => o.optional && cp.o[i] && cp.o[i][0] === 1));
+        rewards = claimMatchRewards({
+          result,
+          time: vs.time || 0,
+          kills: (vs.me.stats && vs.me.stats.kills) || 0,
+          buildingsLost: this.myBuildingsLost || 0,
+          pantheon: vs.me.pantheon,
+          campaign: !!this.mission,
+          mission: this.mission || null,
+          bonusDone,
+          difficulty: (this.setup && this.setup.campaignDiff) || 'normal',
+          daily: daily || null,
+          wave,
+        });
+      }
       // (A defeat already heard when the local player fell is not played again.)
       if (result === 'victory') sfx.play('victory');
       else if (!this.defeatSounded) sfx.play('defeat');
       const show = () => {
         this.ending = null;
-        if (!this.disposed) this.hud.overlays.showGameOver({ result, winningTeam: wt, unlocked, how: vs.gameOver.how, medal, tutorial: !!this.tutorial, wave, record, daily, mission });
+        if (!this.disposed) this.hud.overlays.showGameOver({ result, winningTeam: wt, unlocked, how: vs.gameOver.how, medal, tutorial: !!this.tutorial, wave, record, daily, mission, rewards });
       };
       startEnding(this, { result, how: vs.gameOver.how, wave, mission: !!mission, tutorial: !!this.tutorial }, show);
     } else if (!vs.gameOver && vs.me && vs.me.defeated && !this.hud.overlays.defeatShown) {
@@ -1178,16 +1206,18 @@ export class Game {
     }
   }
 
-  /** A campaign mission's scripted line: on the screen (a raid or a giant as a banner), and said by the narrator. */
+  /** A campaign mission's scripted line: painted character dialogue portrait, log entry, and narrator voice. */
   onCampaignSay(ev) {
     const e = this.mission && this.mission.events[ev.e];
     if (!e || !e.say) return;
     const hud = this.hud;
     const threat = e.spawn && e.spawn.owner !== this.myIndex;
+    const speaker = dialogueSpeaker(this.mission, e);
+    if (typeof hud.showDialogue === 'function') hud.showDialogue({ ...speaker, text: e.say });
     if (threat) {
       hud.showBanner(e.say, 'danger');
       sfx.play('horn', { volume: 0.7 });
-    } else hud.message(e.say, 'info', { icon: '📜' });
+    } else hud.message(`${speaker.name}: ${e.say}`, 'info', { icon: speaker.icon || '📜' });
     if (this.voice) this.voice.say(e.say);
   }
 
@@ -1307,6 +1337,14 @@ export class Game {
     const go = this.onNextMission;
     this.dispose();
     go(next.id);
+  }
+
+  /** Open War Council directly from the post-match reward ceremony. */
+  openWarCouncil() {
+    if (typeof this.onWarCouncil !== 'function' || this.disposed) return;
+    const go = this.onWarCouncil;
+    this.dispose();
+    go();
   }
 
   /** A step of the guided first match was finished: say so, chime, and ping the next objective on the minimap. */
@@ -1501,8 +1539,10 @@ export class Game {
           const t = ev.k === 'b' ? BUILDINGS[ev.t] : UNITS[ev.t];
           // A wall falls piece by piece: one message for the breach, not one per segment.
           if (ev.k === 'b' && t && t.wall) this.noteBreach(hud);
-          else if (ev.k === 'b' && t) hud.message(`Your ${t.name} was destroyed.`, 'alert', { icon: '💥' });
-          else if (t && t.class === 'god') hud.message(`${t.name} has fallen! Revive them at a Temple.`, 'alert', { icon: '💀' });
+          else if (ev.k === 'b' && t) {
+            this.myBuildingsLost++;
+            hud.message(`Your ${t.name} was destroyed.`, 'alert', { icon: '💥' });
+          } else if (t && t.class === 'god') hud.message(`${t.name} has fallen! Revive them at a Temple.`, 'alert', { icon: '💀' });
           else if (t && t.class === 'titan') hud.message(`${t.name} has fallen!`, 'alert', { icon: '💀' });
         } else if (ev.k === 'u' && ev.o >= 0 && ev.o !== me && vs.isVisibleAt(ev.x, ev.y)) {
           // Another player's god or Titan falls where my team can see it: good news for a foe's, a warning for an ally's.
@@ -1540,9 +1580,28 @@ export class Game {
         } else hud.message(`${this.playerName(ev.player)} calls on ${pw.name}.`, 'info', { icon: pw.icon });
         break;
       }
+      case 'boonOffer':
+        if (ev.player === me) {
+          hud.message('The Oracle offers a Blessing! Choose one above the console (Alt+1–3).', 'good', { icon: '🔮' });
+          sfx.play('milestone', { volume: 0.72 });
+        }
+        break;
+      case 'boonChosen':
+        if (ev.player === me) {
+          const b = getBoon(ev.boon);
+          hud.message(b ? `Oracle's Blessing claimed: ${b.name}!` : 'Oracle\'s Blessing claimed!', 'good', { icon: (b && b.icon) || '🔮' });
+          sfx.play('boon');
+        }
+        break;
       default:
         break;
     }
+  }
+
+  /** Combat momentum & killstreak callout ribbon + rising audio cue. */
+  onMomentum(callout) {
+    if (this.disposed || !this.hud || !callout) return;
+    if (this.hud.showMomentum(callout)) sfx.play('streak', { volume: 0.72 });
   }
 
   /** Achievements unlocked while the match runs: one line each, with a chime. */

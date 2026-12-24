@@ -13,10 +13,10 @@ export const ORBIT_SECONDS = 240;
 /** The hour the backdrop holds: late golden light, long shadows. */
 export const MENU_HOUR = 17.4;
 const MAX_DT = 0.1;
-// the circle: the camera looks at a point a little south of the town centre (between it, the temple and the houses)
-const AIM = { dx: 3, dy: 3 };
-const POSE = { dist: 34, pitch: 22, lift: 0.5, fov: 38 };
-const START_YAW = 35; // degrees: the opening framing, the temple and the houses toward the camera
+// the circle: frame the Town Center, Temple, and bustling village slightly right of center for the editorial title rail
+const AIM = { dx: 1.5, dy: 2.5 };
+const POSE = { dist: 33, pitch: 21, lift: 0.55, fov: 38 };
+const START_YAW = 42; // degrees: warm sunlit angle showcasing temple steps, village hearths, and coast
 
 /** The camera pose at backdrop second t, round the point `at`. */
 export function menuPose(at, t, out = {}) {

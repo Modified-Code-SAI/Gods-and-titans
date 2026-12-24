@@ -68,7 +68,7 @@ export class TutorialView {
 
   /** Look at the match (throttled) and redraw the panel when its words changed. */
   update(now = performance.now(), force = false) {
-    if (!force && now - this.last < UPDATE_MS) {
+    if (!force && now >= this.last && now - this.last < UPDATE_MS) {
       setClass(this.el, 'is-done-flash', now < this.flashUntil);
       return;
     }

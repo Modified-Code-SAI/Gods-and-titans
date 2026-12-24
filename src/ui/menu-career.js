@@ -8,6 +8,8 @@ import { ACHIEVEMENTS, ACHIEVEMENT_GROUPS } from '../data/achievements.js';
 import { careerSummary } from '../game/career.js';
 import { medalLabel } from '../data/medals.js';
 import { renown, RENOWN_PER } from '../game/renown.js';
+import { getProgression, totalStars } from '../game/progression.js';
+import { commanderRank, pantheonMastery } from '../data/progression.js';
 
 const RESULT_TEXT = { victory: ['Won', '🏆'], defeat: ['Lost', '💀'], draw: ['Draw', '⚖️'], survival: ['Trial of the Titans', '🐉'] };
 
@@ -37,6 +39,8 @@ function profile(c) {
     stat('Resources gathered', fmt(c.gathered), c.best.gathered ? `best ${fmt(c.best.gathered)}` : null),
     c.best.wave ? stat('Best survival wave', fmt(c.best.wave)) : null,
     c.best.medal ? stat('Guided first match', medalLabel(c.best.medal)) : null,
+    stat('Campaign Stars', `${totalStars()} / 150 ★`),
+    stat('Divine Favor', fmt(getProgression().favor)),
     stat('Achievements', `${s.unlocked} / ${s.total}`),
   );
 }
@@ -44,6 +48,8 @@ function profile(c) {
 /** The banner over the numbers: the commander's title, the renown that earned it and how far to the next one. */
 export function renownBanner(c) {
   const r = renown(c);
+  const prog = getProgression();
+  const rank = commanderRank(prog.xp);
   const s = careerSummary(c);
   const emblem = s.favourite ? pantheonEmblem(s.favourite) : '✦';
   const how = `Renown: ${RENOWN_PER.game} for every game played to the end, ${RENOWN_PER.win} for every win, ${RENOWN_PER.achievement} for every achievement, 1 for every ${RENOWN_PER.slain} enemies slain.`;
@@ -51,7 +57,7 @@ export function renownBanner(c) {
   return h('div.mw-renown', { class: `is-level-${r.level}`, title: how },
     h('div.mw-renown-crest', { 'aria-hidden': 'true' }, h('span.mw-renown-emblem', emblem), h('span.mw-renown-level', String(r.level))),
     h('div.mw-renown-text',
-      h('span.mw-renown-kicker', 'Commander'),
+      h('span.mw-renown-kicker', `Commander Lv. ${rank.level} · ${rank.title}`),
       h('span.mw-renown-title', r.title),
       h('span.mw-renown-bar', { role: 'progressbar', 'aria-valuemin': '0', 'aria-valuemax': '100', 'aria-valuenow': String(Math.round(r.progress * 100)), 'aria-label': r.next ? `Progress to ${r.next.title}` : 'Highest title', style: { '--p': pct } }, h('i')),
       h('span.mw-renown-line',
@@ -60,12 +66,14 @@ export function renownBanner(c) {
 }
 
 function pantheonGrid(c) {
+  const prog = getProgression();
   return h('div.mw-car-pantheons', PANTHEON_LIST.map((p) => {
     const r = c.pantheons[p.id] || { games: 0, wins: 0 };
-    return h('div.mw-car-pan', { class: r.wins ? 'is-won' : r.games ? 'is-played' : '', title: `${p.name}: ${r.wins} won of ${r.games} played` },
+    const m = pantheonMastery(p.id, prog.pantheonXp[p.id] || 0);
+    return h('div.mw-car-pan', { class: r.wins ? 'is-won' : r.games ? 'is-played' : '', title: `${p.name}: ${r.wins} won of ${r.games} played · Mastery Lv. ${m.level} (${m.title})` },
       h('span.mw-car-pan-emblem', { 'aria-hidden': 'true' }, pantheonEmblem(p.id)),
       h('span.mw-car-pan-name', p.name),
-      h('span.mw-car-pan-record', r.games ? `${r.wins} / ${r.games}` : '–'));
+      h('span.mw-car-pan-record', r.games ? `${r.wins} / ${r.games} · Lv.${m.level}` : `Lv.${m.level}`));
   }));
 }
 

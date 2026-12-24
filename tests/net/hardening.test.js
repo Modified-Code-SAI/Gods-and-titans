@@ -211,6 +211,7 @@ test('sanitizeCommand: whitelisted types and typed fields only', () => {
     upgradeHouses: { houses: [7, 8, 9, 10] },
     upgradeWall: { walls: [4, 5, 6] },
     godPower: { power: 'greek_power_lightning_storm', x: 4, y: 5 },
+    chooseBoon: { boon: 'ob_thunder_steel' },
   };
   assert.deepEqual(Object.keys(good).sort(), [...COMMAND_TYPES].sort());
   for (const [type, f] of Object.entries(good)) assert.deepEqual(sanitizeCommand({ type, ...f }, b), { type, ...f }, type);

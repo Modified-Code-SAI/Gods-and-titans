@@ -7,6 +7,7 @@ import { MAX_PLAYERS, PLAYER_COLORS, TRADE_RESOURCES, TRADE_MAX, PEACE_LENGTHS, 
 import { UNITS, BUILDINGS, ABILITIES, PANTHEONS, UPGRADES } from '../data/index.js';
 import { MARKS } from '../data/marks.js';
 import { POWERS } from '../data/powers.js';
+import { ORACLE_BOON_BY_ID } from '../data/progression.js';
 import { isLandscape } from '../data/landscapes.js';
 import { STYLE_IDS } from '../data/ai-styles.js';
 import { sanitizeName } from './protocol.js';
@@ -43,6 +44,7 @@ const FIELD = {
   ability: (v) => (hasOwn(ABILITIES, v) ? v : undefined),
   upgrade: (v) => (hasOwn(UPGRADES, v) ? v : undefined),
   power: (v) => (hasOwn(POWERS, v) ? v : undefined),
+  boon: (v) => (hasOwn(ORACLE_BOON_BY_ID, v) ? v : undefined),
   resource: (v) => (TRADE_RESOURCES.includes(v) ? v : undefined),
   amount: (v) => (Number.isSafeInteger(v) && v > 0 && v <= TRADE_MAX ? v : undefined),
 };
@@ -82,6 +84,7 @@ const COMMANDS = {
   trade: { to: ['index', true], res: ['resource', true], amount: ['amount', true] },
   autocast: { units: U, ability: ['ability', false], on: ['bool', false] },
   godPower: { power: ['power', true], x: XO, y: YO },
+  chooseBoon: { boon: ['boon', true] },
 };
 export const COMMAND_TYPES = Object.keys(COMMANDS);
 export const COMMAND_SPECS = COMMANDS; // read-only: fingerprinted into the protocol version (wire-version.js)

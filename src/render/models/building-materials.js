@@ -437,6 +437,13 @@ void bldSurface( float cls, float seed, float rough0, float metal0, out vec3 alb
   float aoC = 1.0 - 0.38 * vert * ( 1.0 - smoothstep( 0.0, 0.16, vSurf.w * BLD_CONTACT ) );
   ao *= min( aoG, aoC );
   #endif
+  // rain surface sheen: roofs & upward masonry darken slightly and glisten during showers
+  if ( uWetness > 0.005 ) {
+    float rainUp = smoothstep( 0.15, 0.82, max( N.y, 0.0 ) );
+    float rainK = uWetness * ( 0.25 + 0.75 * rainUp );
+    alb *= mix( 1.0, 0.82, rainK );
+    rough = mix( rough, 0.24, rainK * 0.65 );
+  }
   rough = clamp( rough, 0.04, 1.0 );
 }`;
 

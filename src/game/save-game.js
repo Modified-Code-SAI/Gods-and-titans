@@ -15,6 +15,7 @@ import * as relics from '../data/relics.js';
 import * as walls from '../data/walls.js';
 import * as houses from '../data/houses.js';
 import * as score from '../data/score.js';
+import * as progression from '../data/progression.js';
 import { packGraph, unpackGraph, staticTable } from '../sim/save-graph.js';
 import { World } from '../sim/world.js';
 import { generateMap, mapOptions, mapHash } from '../sim/mapgen.js';
@@ -69,7 +70,7 @@ const CLASSES = {
 let codeStatics = null;
 /** Everything the game's code owns (data tables, config): stored by name, never copied. */
 function codeTable() {
-  if (!codeStatics) codeStatics = staticTable({ config, data, upgrades, ranks, powers, relics, walls, houses, score });
+  if (!codeStatics) codeStatics = staticTable({ config, data, upgrades, ranks, powers, relics, walls, houses, score, progression });
   return codeStatics;
 }
 

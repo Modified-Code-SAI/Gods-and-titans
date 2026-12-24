@@ -51,8 +51,10 @@ export const DEFAULT_LOOK = {
   shadowTint: [0.93, 0.98, 1.08], // multiplied in, weighted to the dark end
   highlightTint: [1.07, 1.01, 0.9], // … and the bright end
   vignette: 0.34,
-  glow: 0, // a luminous haze over the far (upper) part of the picture, in glowColor (linear): the sky's glow
+  glow: 0, // a luminous haze + directional crepuscular shafts over the far picture, in glowColor (linear)
   glowColor: [1, 1, 1],
+  sunScreen: [0.75, 0.92], // approximate screen-space sun anchor for directional golden/dusk shafts
+  shaftStrength: 0, // 0..1 directional crepuscular sun-shaft veil
   sharpen: 0.35, // only when the scene renders below the canvas resolution
 };
 
@@ -239,6 +241,8 @@ uniform vec3 uHighlightTint;
 uniform float uVignette;
 uniform float uGlow;
 uniform vec3 uGlowColor;
+uniform vec2 uSunScreen;
+uniform float uShaftStrength;
 uniform float uSharpen;
 uniform vec2 uAspect;
 varying vec2 vUv;
@@ -284,9 +288,19 @@ void main() {
   #ifdef USE_BLOOM
     col += texture2D( tBloom, vUv ).rgb * uBloomStrength;
   #endif
-  // the far part of the picture sits in a luminous haze, tinted by the sky at the horizon;
-  // the black of unexplored land stays black
-  if ( uGlow > 0.0 ) col += uGlowColor * ( uGlow * vUv.y * vUv.y * vUv.y ) * min( 1.0, luma( col ) * 4.0 );
+  // Directional atmospheric radiance & subtle crepuscular sun-shafts during golden hour / dawn / dusk;
+  // unexplored dark terrain stays dark via luma mask. Strictly guarded pow(max(0.0, ...)) & ascending smoothstep.
+  if ( uGlow > 0.0 ) {
+    float vis = min( 1.0, luma( col ) * 3.8 );
+    float farVeil = pow( max( 0.0, vUv.y ), 2.6 ) * 0.62;
+    vec2 toSun = vUv - uSunScreen;
+    float sunDist = length( toSun * vec2( uAspect.x, 1.0 ) );
+    float sunBloom = ( 1.0 - smoothstep( 0.0, 1.15, sunDist ) ) * 0.48;
+    float ang = atan( toSun.y, toSun.x );
+    float rays = 0.5 + 0.5 * sin( ang * 11.0 ) * 0.6 + 0.5 * sin( ang * 19.0 + 1.3 ) * 0.4;
+    float shafts = uShaftStrength * sunBloom * pow( max( 0.0, rays ), 1.8 ) * ( 0.35 + 0.65 * vUv.y );
+    col += uGlowColor * ( uGlow * ( farVeil + sunBloom * 0.45 ) + shafts * 0.16 ) * vis;
+  }
   col *= uExposure;
   col = neutral( col );
   // grade in a perceptual-ish space
@@ -374,7 +388,7 @@ export class PostFX {
    */
   constructor(renderer, quality = 'medium') {
     this.renderer = renderer;
-    this.look = { ...DEFAULT_LOOK, shadowTint: [...DEFAULT_LOOK.shadowTint], highlightTint: [...DEFAULT_LOOK.highlightTint], glowColor: [...DEFAULT_LOOK.glowColor] };
+    this.look = { ...DEFAULT_LOOK, shadowTint: [...DEFAULT_LOOK.shadowTint], highlightTint: [...DEFAULT_LOOK.highlightTint], glowColor: [...DEFAULT_LOOK.glowColor], sunScreen: [...DEFAULT_LOOK.sunScreen] };
     this.width = 1; // the canvas size the targets are allocated for
     this.height = 1;
     this.canvasW = 1; // the canvas size asked for last; differs from width while a resize is held back
@@ -479,6 +493,8 @@ export class PostFX {
       uVignette: { value: 0 },
       uGlow: { value: 0 },
       uGlowColor: { value: new THREE.Vector3(1, 1, 1) },
+      uSunScreen: { value: new THREE.Vector2(0.75, 0.92) },
+      uShaftStrength: { value: 0 },
       uSharpen: { value: 0 },
       uAspect: { value: new THREE.Vector2(1, 1) },
     }, defines);
@@ -717,6 +733,8 @@ export class PostFX {
     c.uVignette.value = look.vignette;
     c.uGlow.value = look.glow;
     c.uGlowColor.value.fromArray(look.glowColor);
+    c.uSunScreen.value.set(look.sunScreen[0], look.sunScreen[1]);
+    c.uShaftStrength.value = look.shaftStrength || 0;
     c.uSharpen.value = this.renderScale < 0.999 ? look.sharpen : 0;
     const aspect = this.canvasW / Math.max(1, this.canvasH);
     c.uAspect.value.set(aspect > 1 ? aspect : 1, aspect > 1 ? 1 : 1 / aspect);

@@ -16,6 +16,8 @@ import { wallConnections } from '../data/walls.js';
 import { resolveLandscape } from '../data/landscapes.js';
 import { weatherAt, forcedWeather, applyWeather, WeatherLayer } from './weather.js';
 import { AmbientMotesLayer } from './ambient-motes.js';
+import { WildlifeLayer } from './wildlife.js';
+import { LightPoolLayer } from './light-pools.js';
 import { buildUnitModel, preloadUnitModels, clearUnitModelCache, AIR_HOVER_HEIGHT } from './models/unit-models.js';
 import { unitLook } from './models/unit-looks.js';
 import { RICH_PANTHEONS, richSupported } from './models/rich-humanoid.js';
@@ -103,6 +105,10 @@ const FOLLOW_SHAPES = new Set(['buff', 'shield', 'heal']);
 
 const STATUS_SLOW = new THREE.Color('#8fd4ff');
 const STATUS_INVULN = new THREE.Color('#ffd76a');
+const POOL_HEARTH = new THREE.Color(1.05, 0.58, 0.22);
+const POOL_PORTAL = new THREE.Color(0.32, 0.74, 1.25);
+const POOL_SACRED = new THREE.Color(0.86, 0.82, 0.42);
+const POOL_MINE = new THREE.Color(0.95, 0.74, 0.22);
 
 // Selection rings by relation, in the team palette (team-colors.js); filled in by setTeamPalette.
 const MAX_RANGE_RINGS = 6;
@@ -357,9 +363,11 @@ export class GameRenderer {
     this.relicLayer = new RelicLayer(scene, (x, y) => heightAt(this.map, x, y));
 
     this.blobs = new BlobLayer(this.groundFxRoot);
+    this.lightPools = new LightPoolLayer(this.groundFxRoot);
     this.rubble = new RubbleLayer(this.groundFxRoot, this.heightFn, { quality: this.quality });
     this.weatherLayer = new WeatherLayer(this.scene, { quality: this.quality });
     this.ambientMotes = new AmbientMotesLayer(this.scene, { quality: this.quality });
+    this.wildlife = new WildlifeLayer(this.scene, { quality: this.quality, landscape: this.weatherLand });
     this.rings = new RingLayer(this.overlayRoot);
     this.stars = new StarLayer(this.groundFxRoot);
     this.status = new StatusLayer(this.overlayRoot);
@@ -826,6 +834,7 @@ export class GameRenderer {
     this.terrain.setQuality(q);
     this.weatherLayer.setQuality(q);
     this.ambientMotes.setQuality(q);
+    if (this.wildlife) this.wildlife.setQuality(q);
     this.rubble.setQuality(q);
     this.forest.setQuality(q);
     this.decor.setQuality(q);
@@ -1235,7 +1244,8 @@ export class GameRenderer {
         const dstDef = dst.k === 'u' ? UNITS[dst.t] : null;
         const share = dstDef && dstDef.hp > 0 ? Math.min(1, (ev.amount || 0) / dstDef.hp) : 0;
         const heavy = !!(srcDef && (srcDef.class === 'god' || srcDef.class === 'titan' || srcDef.class === 'siege'));
-        this.pendingHits.push({ t: this.time + delay, id: ev.dst, el, sx, sy, share, heavy });
+        const showDmg = !!(src && src.o === vs.myIndex && (heavy || (ev.amount || 0) >= 42));
+        this.pendingHits.push({ t: this.time + delay, id: ev.dst, el, sx, sy, share, heavy, dmg: showDmg ? Math.round(ev.amount || 0) : 0 });
         break;
       }
       case 'death': {
@@ -1469,6 +1479,11 @@ export class GameRenderer {
       this.vfx.spawnHit({ x, y, h: this.aimHeight(h.id, b ? 0.45 : 0.55), el: h.el });
       if (h.heavy || (h.share || 0) >= 0.28) {
         this.vfx.addShake(Math.min(0.14, 0.035 + (h.share || 0) * 0.12 + (h.heavy ? 0.035 : 0)), x, y);
+      }
+      if (h.dmg > 0) {
+        const isBig = h.heavy || h.dmg >= 75;
+        const dmgCol = h.el === 'lightning' ? '#a6e1ff' : h.el === 'fire' || h.el === 'sun' ? '#ff9f4a' : h.el === 'holy' ? '#fff09a' : isBig ? '#ff7d5c' : '#ffe4b8';
+        this.showFloatingText(x + (Math.random() - 0.5) * 0.35, y, `-${h.dmg}`, dmgCol, this.aimHeight(h.id, 0.85) + 0.35, isBig ? 0.88 : 0.72);
       }
       if (!b) {
         const v = this.units.get(h.id);
@@ -2132,6 +2147,7 @@ export class GameRenderer {
     rings.begin(this.time);
     bars.begin();
     blobs.begin();
+    if (this.lightPools) this.lightPools.begin(this.time);
     stars.begin();
     this.status.begin(this.time);
     const fires = this.fires;
@@ -2209,6 +2225,28 @@ export class GameRenderer {
       // a wall is a run of one-tile segments, up to hundreds on screen: slim rings and bars, and a bar
       // only where it says something (hurt, hovered, upgrading), never fires or a bar per site
       const wall = b.def.wall === true;
+      const unfinished = (e.bp ?? 1) < 1;
+      // Low-tier mood survival: grounded architectural contact shadow under non-wall buildings
+      // when directional shadows are disabled, plus soft multiplicative light pools for hearths & Titan Gates.
+      if (!wall) {
+        if (!this.renderer.shadowMap.enabled || this.shadowShare < 0.25) {
+          const padAlpha = (this.post && this.post.enabled ? 0.34 : 0.38) * (1 - this.shadowShare * 0.75);
+          const ox = -SUN_DIR.x * (b.size * 0.14);
+          const oz = -SUN_DIR.z * (b.size * 0.14);
+          blobs.add(bx + ox, b.baseY + 0.025, by + oz, null, b.size * 0.84, b.size * 0.80, 0, padAlpha);
+        }
+        if (this.lightPools && !unfinished) {
+          const lamp = WORLD_UNIFORMS.uLamp.value;
+          const isLow = this.quality === 'low';
+          if (b.def.id === 'titan_gate') {
+            this.lightPools.add(bx, b.baseY + 0.04, by + 0.25, b.size * 1.25, POOL_PORTAL, (isLow ? 0.85 : 0.45) + (isLow ? 1.25 : 0.65) * lamp, 1.3 + b.id * 0.37);
+          } else if (lamp > 0.08) {
+            const isHoly = b.def.id === 'temple' || b.def.id === 'shrine';
+            const boost = (isLow ? 2.25 : 0.54) * lamp * (isHoly ? 1.3 : 1.0);
+            this.lightPools.add(bx, b.baseY + 0.04, b.ty + b.size + 0.15, 2.1 + b.size * 0.68, POOL_HEARTH, boost, 1.0 + (b.id % 19) * 0.63);
+          }
+        }
+      }
       if (selected || hovered) {
         const col = RELATION_COLORS[b.relation] || RELATION_COLORS.neutral;
         // a rounded square just outside the footprint (half the side plus a margin), as a building stands on tiles
@@ -2219,7 +2257,6 @@ export class GameRenderer {
       const mhp = e.mhp || 1;
       const frac = e.hp / mhp;
       stepHpGhost(b, frac, dt);
-      const unfinished = (e.bp ?? 1) < 1;
       const own = b.relation === 'own' || b.relation === 'ally';
       if (!wall && !unfinished && e.hp < mhp * 0.66 && (own || this.visibleAt(bx, by))) {
         fires.addBuilding(e.id, bx, b.baseY, by, b.size, b.height, frac);
@@ -2247,11 +2284,27 @@ export class GameRenderer {
       entities++;
       const selected = sel.has(m.id);
       const hovered = hover === m.id;
+      const by = m.model.root.position.y;
+      if (!this.renderer.shadowMap.enabled) blobs.add(m.x, by + 0.025, m.y, null, 1.9, 1.75, 0, 0.26);
+      if (this.lightPools && WORLD_UNIFORMS.uLamp.value > 0.12 && (m.amt || 0) > 0) {
+        this.lightPools.add(m.x, by + 0.04, m.y, 2.8, POOL_MINE, 0.26 * WORLD_UNIFORMS.uLamp.value, 2.7 + (m.id % 7));
+      }
       if (!selected && !hovered) continue;
       const col = RELATION_COLORS.neutral;
-      const by = m.model.root.position.y;
       if (selected) rings.add(m.x, by + 0.06, m.y, null, 2.0, col, 0.95, 0.1 * ringLine);
       else rings.add(m.x, by + 0.06, m.y, null, 2.0, col, 0.55, 0.07 * ringLine, 0.6);
+    }
+
+    // sacred site ethereal light pools (subtle by day, radiant at dusk/night)
+    if (this.lightPools && this.vs.sites && this.vs.sites.length) {
+      const nightLift = 0.28 + 0.58 * WORLD_UNIFORMS.uLamp.value;
+      for (let i = 0; i < this.vs.sites.length; i++) {
+        const s = this.vs.sites[i];
+        const sy = this.groundAt(s.x, s.y);
+        if (s.owner >= 0) _c.set(this.colorOf(s.owner)).lerp(POOL_SACRED, 0.45);
+        else _c.copy(POOL_SACRED);
+        this.lightPools.add(s.x, sy + 0.04, s.y, 3.6, _c, nightLift, 4.1 + i * 1.1);
+      }
     }
 
     // dying units keep their blob while they fall, fading out
@@ -2269,6 +2322,7 @@ export class GameRenderer {
     rings.end();
     bars.end();
     blobs.end();
+    if (this.lightPools) this.lightPools.end();
     stars.end();
     this.status.end();
     fires.end();
@@ -2463,6 +2517,7 @@ export class GameRenderer {
     this.weatherNow = wm === 'auto' ? weatherAt(clock, this.weatherSeed, this.weatherLand) : forcedWeather(wm);
     applyWeather(s, this.weatherNow);
     applyAtmosphere(s);
+    WORLD_UNIFORMS.uWetness.value = this.weatherNow ? Math.max(0, Math.min(1, this.weatherNow.rain || 0)) : 0;
     // low draws without the post pipeline, so the grade (warm highlights, cool shadows) goes into the lights
     const graded = !!(this.post && this.post.enabled);
     const hi = graded ? NO_TINT : s.highlightTint;
@@ -2500,6 +2555,9 @@ export class GameRenderer {
       look.glowColor[0] = s.skyHorizon.r;
       look.glowColor[1] = s.skyHorizon.g;
       look.glowColor[2] = s.skyHorizon.b;
+      look.sunScreen[0] = 0.5 + clamp(s.keyDir.x * 0.46, -0.45, 0.45);
+      look.sunScreen[1] = 0.78 + clamp(s.keyDir.y * 0.24, 0, 0.22);
+      look.shaftStrength = s.shaft;
     }
     if (this.env && this.env.update(s, force)) this.scene.environment = this.env.texture;
   }
@@ -2527,6 +2585,7 @@ export class GameRenderer {
     const light = Math.min(1, s.hemiIntensity * luminanceOf(s.hemiSky) * 0.9 + s.keyIntensity * 0.06);
     layer.update(this.weatherNow, _wc, this.camera.distance, this.time, light);
     if (this.ambientMotes) this.ambientMotes.update(this.atmo.hour, this.weatherNow, _wc, this.camera.distance, this.time);
+    if (this.wildlife) this.wildlife.update(this.atmo.hour, this.weatherNow, _wc, this.camera.distance, this.time);
   }
 
   /**
@@ -2811,9 +2870,11 @@ export class GameRenderer {
     for (const r of this.rangeRings) r.dispose();
     this.rangeRings.length = 0;
     this.blobs.dispose();
+    if (this.lightPools) this.lightPools.dispose();
     this.rubble.dispose();
     this.weatherLayer.dispose();
     if (this.ambientMotes) this.ambientMotes.dispose();
+    if (this.wildlife) this.wildlife.dispose();
     this.stars.dispose();
     this.status.dispose();
     this.fires.dispose();

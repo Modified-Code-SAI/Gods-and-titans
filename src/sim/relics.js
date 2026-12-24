@@ -110,6 +110,10 @@ function houseRelic(world, r, b) {
   r.y = b.y;
   emitRelic(world, r, 'house', b.owner);
   refreshHolder(world, b.owner);
+  if (!r.boonGranted && world.soloHuman && world.players[b.owner] && world.players[b.owner].kind === 'human') {
+    r.boonGranted = true;
+    world.offerOracleBoon(b.owner, world.players[b.owner].tier >= 2 ? 2 : 1);
+  }
 }
 
 /** Is b a finished Temple of player i (where a relic can rest)? */

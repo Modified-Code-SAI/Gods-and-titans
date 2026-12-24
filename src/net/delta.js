@@ -103,6 +103,8 @@ export const EVENT_SHAPES = [
   ['waveFront', 'n', 'player', 'count', 'x', 'y'], // a player's share of a wave (5.14)
   ['godPower', 'player', 'power', 'x', 'y'],
   ['deposit', 'player', 'amount', 'res', 'x', 'y'], // a gatherer's load brought in (DESIGN 9)
+  ['boonOffer', 'player', 'choices'], // Oracle Boon Draft offered in solo / campaign matches
+  ['boonChosen', 'player', 'boon'], // Oracle Boon selected by a player
 ].map(([type, ...keys]) => ({ type, keys }));
 const SHAPES_BY_TYPE = new Map();
 EVENT_SHAPES.forEach((s, code) => {

@@ -122,6 +122,7 @@ export const WORLD_UNIFORMS = {
   uNight: { value: INITIAL.night },
   uLamp: { value: INITIAL.lamp },
   uShaft: { value: INITIAL.shaft },
+  uWetness: { value: 0 },
   uLite: { value: 0 },
   uLampSpot: { value: Array.from({ length: LAMP_SPOTS }, () => new THREE.Vector4(0, 0, 0, 0)) },
 };
@@ -196,6 +197,7 @@ uniform vec3 uRimColor;
 uniform float uLamp;
 uniform float uNight;
 uniform float uShaft;
+uniform float uWetness;
 uniform float uLite;
 uniform vec4 uLampSpot[ ${LAMP_SPOTS} ];
 // Warm light from the lit windows and lanterns of the buildings round about (irradiance):
@@ -224,7 +226,7 @@ float cloudShade( vec3 wp ) {
     // across the ground and thin across it, like sun through a canopy or broken cloud
     vec2 d = normalize( uSunDirW.xz + vec2( 1e-4 ) );
     vec2 n = vec2( -d.y, d.x );
-    p = d * ( dot( p, d ) * mix( 1.0, 0.45, uShaft ) ) + n * ( dot( p, n ) * mix( 1.0, 2.4, uShaft ) );
+    p = d * ( dot( p, d ) * mix( 1.0, 0.56, uShaft ) ) + n * ( dot( p, n ) * mix( 1.0, 1.75, uShaft ) );
   }
   p = p * uCloud.y + uCloud.zw * uTime * uCloud.y;
   float n = texture2D( uCloudTex, p ).r * 0.65 + texture2D( uCloudTex, p * 2.3 + 0.37 ).r * 0.35;

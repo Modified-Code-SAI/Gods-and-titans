@@ -13,6 +13,7 @@
 //   campaignView(world)         the snapshot's `cp` record
 import { PLAYER_COLORS, TICK_RATE } from '../config.js';
 import { MISSIONS, MISSION_BY_ID } from '../data/campaign.js';
+import { boonStartBonus } from '../data/progression.js';
 import { findPlacement } from './construction.js';
 import { groupOrder } from './commands.js';
 import { hyp } from './common.js';
@@ -35,6 +36,7 @@ export function campaignOn(setup) {
 const DIFF_LADDER = ['easy', 'normal', 'hard', 'brutal'];
 function scaleCampaignDiff(base, mode) {
   const b = base || 'normal';
+  if (mode === 'mythic') return 'brutal';
   if (b === 'tutorial' || !mode || mode === 'normal') return b;
   const idx = DIFF_LADDER.indexOf(b);
   if (idx < 0) return b;
@@ -46,9 +48,9 @@ function scaleCampaignDiff(base, mode) {
 /**
  * The GameSetup of a mission: the hero (player 0) and the mission's computer players.
  * @param {string} id mission id
- * @param {{ name?: string, version?: string, difficulty?: 'story'|'normal'|'hard' }} [o]
+ * @param {{ name?: string, version?: string, difficulty?: 'story'|'normal'|'hard'|'mythic', boons?: string[] }} [o]
  */
-export function campaignSetup(id, { name = 'Player', version = '0.1.0', difficulty = 'normal' } = {}) {
+export function campaignSetup(id, { name = 'Player', version = '0.1.0', difficulty = 'normal', boons = null } = {}) {
   const m = MISSION_BY_ID[id];
   if (!m) throw new Error(`No such mission: ${id}`);
   const heroTeam = m.players[0].team;
@@ -57,6 +59,7 @@ export function campaignSetup(id, { name = 'Player', version = '0.1.0', difficul
     seed: m.seed,
     mapSize: m.mapSize,
     campaign: m.id,
+    campaignDiff: difficulty || 'normal',
     players: m.players.map((p, i) => ({
       index: i,
       name: i === HERO ? name : p.name,
@@ -68,6 +71,7 @@ export function campaignSetup(id, { name = 'Player', version = '0.1.0', difficul
     })),
   };
   if (m.landscape && m.landscape !== 'classic') setup.landscape = m.landscape;
+  if (Array.isArray(boons) && boons.length) setup.campaignBoons = [...new Set(boons)];
   return setup;
 }
 
@@ -123,7 +127,10 @@ export function campaignStart(world) {
   if (!m) return;
   world.players.forEach((p, i) => {
     const s = m.start[i] || {};
-    for (const r of ['gold', 'wood', 'faith']) if (Number.isFinite(s[r])) p[r] = s[r];
+    const sb = i === HERO && p.boons && p.boons.length ? boonStartBonus(p.boons) : null;
+    for (const r of ['gold', 'wood', 'faith']) {
+      if (Number.isFinite(s[r])) p[r] = s[r] + (sb ? sb[r] : 0);
+    }
     const tc = homeOf(world, i);
     if (!tc) return;
     if (world.campaign) world.campaign.homes[i] = { x: tc.x, y: tc.y, size: tc.size, owner: i };
@@ -458,6 +465,9 @@ export function updateCampaign(world) {
     } else if (ok) {
       cp.state[i] = DONE;
       world.emit({ type: 'objective', i, s: DONE });
+      if (o.optional && world.soloHuman && world.players[HERO]) {
+        world.offerOracleBoon(HERO, world.players[HERO].tier >= 2 ? 2 : 1);
+      }
       m.events.forEach((e, k) => {
         if (!cp.fired[k] && e.after === o.id) fire(world, cp, k, says);
       });
