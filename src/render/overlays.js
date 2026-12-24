@@ -560,9 +560,11 @@ void main() {
   vec2 p = vUv;
   float r = length( p );
   float aa = fwidth( r ) * 1.4;
-  // contracting ring
-  float rr = mix( 0.62, 0.2, e );
-  float ring = 1.0 - smoothstep( 0.035, 0.035 + aa, abs( r - rr ) );
+  // contracting inner ring + expanding confirmation echo ring
+  float rr = mix( 0.62, 0.18, e );
+  float ring = 1.0 - smoothstep( 0.036, 0.036 + aa, abs( r - rr ) );
+  float rrOut = mix( 0.22, 0.96, e );
+  float echoRing = ( 1.0 - smoothstep( 0.024, 0.024 + aa, abs( r - rrOut ) ) ) * ( 1.0 - e ) * 0.62;
   // four chevrons converging on the point
   float ang = atan( p.y, p.x ) + ( vMark.y > 0.5 && vMark.y < 1.5 ? 0.7854 : 0.0 );
   float sec = mod( ang + 0.7854, 1.5708 ) - 0.7854;
@@ -570,11 +572,12 @@ void main() {
   float d = mix( 0.98, 0.34, e );
   float v = ( r - d ) - abs( tang ) * 1.1;
   float chev = ( 1.0 - smoothstep( 0.05, 0.05 + aa * 1.5, abs( v ) ) ) * ( 1.0 - smoothstep( 0.17, 0.2, abs( tang ) ) );
-  float core = ( 1.0 - smoothstep( 0.0, 0.12, r ) ) * ( 1.0 - e ) * 0.6;
+  float core = ( 1.0 - smoothstep( 0.0, 0.14, r ) ) * ( 1.0 - e ) * 0.85;
   float fade = 1.0 - age * age;
-  float a = clamp( ring * 0.85 + chev + core, 0.0, 1.0 ) * fade;
+  float a = clamp( ring * 0.88 + echoRing + chev + core, 0.0, 1.0 ) * fade;
   if ( a < 0.01 ) discard;
-  gl_FragColor = vec4( vCol * ( 0.85 + 0.4 * chev ), a );
+  vec3 c = vCol * ( 0.88 + 0.42 * chev ) + vec3( 0.35 ) * core;
+  gl_FragColor = vec4( c, a );
   #include <colorspace_fragment>
 }`;
 

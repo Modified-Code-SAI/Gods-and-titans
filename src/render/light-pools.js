@@ -96,6 +96,8 @@ export class LightPoolLayer {
       uFowPow: FOW_UNIFORMS.uFowPow,
       uFowNoise: FOW_UNIFORMS.uFowNoise,
       uFowTime: FOW_UNIFORMS.uFowTime,
+      uFowWind: FOW_UNIFORMS.uFowWind,
+      uFowSky: FOW_UNIFORMS.uFowSky,
     };
     this.material = new THREE.ShaderMaterial({
       uniforms: this.uniforms,

@@ -29,9 +29,17 @@ varying vec2 vUv;
 varying vec3 vCol;
 void main() {
   vec2 d = min( vUv, 1.0 - vUv );
-  float edge = 1.0 - smoothstep( 0.05, 0.11, min( d.x, d.y ) );
-  float a = ( 0.26 + 0.06 * sin( uTime * 5.0 ) + edge * 0.6 ) * uAlpha;
-  gl_FragColor = vec4( vCol * ( 0.9 + 0.5 * edge ), a );
+  float border = 1.0 - smoothstep( 0.032, 0.068, min( d.x, d.y ) );
+  // crisp architectural L-brackets at all four corners of each footprint tile
+  float arm = 1.0 - smoothstep( 0.18, 0.24, max( d.x, d.y ) );
+  float corner = ( 1.0 - smoothstep( 0.055, 0.095, min( d.x, d.y ) ) ) * arm;
+  float sweep = 0.5 + 0.5 * sin( ( vUv.x + vUv.y ) * 4.5 - uTime * 3.4 );
+  float fill = 0.17 + 0.07 * sweep + 0.04 * sin( uTime * 4.2 );
+  float cDist = length( vUv - 0.5 );
+  float pip = ( 1.0 - smoothstep( 0.055, 0.09, cDist ) ) * 0.45;
+  float a = clamp( fill + border * 0.42 + corner * 0.65 + pip, 0.0, 0.96 ) * uAlpha;
+  vec3 col = vCol * ( 0.9 + 0.35 * border + 0.55 * corner ) + vec3( 0.25 ) * corner;
+  gl_FragColor = vec4( col, a );
   #include <colorspace_fragment>
 }`;
 

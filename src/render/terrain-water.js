@@ -330,6 +330,8 @@ export function buildWater(map, { fx, noise, time = { value: 0 }, hq = true, fie
   uniforms.uFowPow = FOW_UNIFORMS.uFowPow;
   uniforms.uFowNoise = FOW_UNIFORMS.uFowNoise;
   uniforms.uFowTime = FOW_UNIFORMS.uFowTime;
+  uniforms.uFowWind = FOW_UNIFORMS.uFowWind;
+  uniforms.uFowSky = FOW_UNIFORMS.uFowSky;
   const mat = new THREE.ShaderMaterial({
     uniforms,
     vertexShader: WATER_VS,
