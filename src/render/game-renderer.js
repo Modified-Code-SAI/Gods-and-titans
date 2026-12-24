@@ -1269,6 +1269,7 @@ export class GameRenderer {
             vfx.spawnDust({ x, y, size: sz * 1.15 });
             if (sz >= 3) {
               vfx.spawnEffect({ el: 'fire', shape: 'ring', x, y, r: sz * 0.72, duration: 0.55 });
+              vfx.spawnCrater({ x, y, r: sz * 0.78, life: 13, crack: true });
               vfx.addShake(sz >= 4 ? 0.34 : 0.18, x, y);
             }
           }
@@ -1278,6 +1279,7 @@ export class GameRenderer {
           const el = (udef.attack && udef.attack.element) || (udef.abilities && udef.abilities[0] && udef.abilities[0].vfx && udef.abilities[0].vfx.element) || 'holy';
           vfx.spawnSummon({ x, y, scale: scale * (isTitan ? 1.45 : 1.15), el });
           vfx.spawnDust({ x, y, size: isTitan ? 4.2 : 2.6 });
+          if (isTitan) vfx.spawnCrater({ x, y, r: 3.8, life: 16, crack: true });
           if (this.lightPools) {
             const pc = ELEMENT_POOL_COLORS[el] || ELEMENT_POOL_COLORS.holy;
             this.lightPools.addPulse(x, this.groundAt(x, y) + 0.06, y, isTitan ? 9.2 : 5.8, pc, isTitan ? 1.3 : 0.95, isTitan ? 1.35 : 0.95);
@@ -1747,14 +1749,16 @@ export class GameRenderer {
         if (isTitan || (this.weatherNow?.rain || 0) < 0.45) {
           v.stepCd -= dt;
           if (v.stepCd <= 0) {
+            const snow = this.weatherNow ? (this.weatherNow.snow || 0) : 0;
+            const rain = this.weatherNow ? (this.weatherNow.rain || 0) : 0;
             if (isTitan) {
               v.stepCd = 0.62;
-              this.vfx.spawnFootstepDust({ x, y, size: 1.55 });
+              this.vfx.spawnFootstepDust({ x, y, size: 1.55, snow, rain });
               if ((this.shakeScale ?? 1) > 0) this.vfx.addShake(0.055, x, y);
             } else {
               const heavy = v.def.class === 'god' || v.def.class === 'creature' || v.def.class === 'siege';
               v.stepCd = heavy ? 0.46 : 0.68 + ((v.id * 11) % 7) * 0.05;
-              this.vfx.spawnFootstepDust({ x, y, size: heavy ? 0.78 : 0.48 });
+              this.vfx.spawnFootstepDust({ x, y, size: heavy ? 0.78 : 0.48, snow, rain });
             }
           }
         }
@@ -2378,7 +2382,8 @@ export class GameRenderer {
           b.wispCd -= dt;
           if (b.wispCd <= 0) {
             b.wispCd = wispKind === 'smoke' ? (1.35 + ((b.id * 17) % 10) * 0.14) : (0.95 + ((b.id * 13) % 10) * 0.12);
-            this.vfx.spawnHearthWisp({ x: bx, y: by, h: Math.max(1.1, b.height * 0.88), kind: wispKind });
+            const wv = WIND_UNIFORMS.uWind.value;
+            this.vfx.spawnHearthWisp({ x: bx, y: by, h: Math.max(1.1, b.height * 0.88), kind: wispKind, windX: wv.x * wv.z * 0.28, windZ: wv.y * wv.z * 0.28 });
           }
         }
       }

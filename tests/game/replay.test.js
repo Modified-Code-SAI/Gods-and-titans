@@ -12,6 +12,7 @@ import {
   ReplayRecorder, worldChecksum, compactCommand, sanitizeReplay, replayMeta, sidesLabel, resultLabel, MIN_REPLAY_TICKS, MAX_CARRIED_COMMANDS, MAX_HANDOFF_REPLAY_COMMANDS,
 } from '../../src/game/replay.js';
 import { ReplaySession, PlaybackClock } from '../../src/game/replay-session.js';
+import { replayKeyframes } from '../../src/ui/hud-replay.js';
 import { MatchSaver } from '../../src/game/game-saves.js';
 import { Game } from '../../src/game/game.js';
 import { unpackMatch } from '../../src/game/save-game.js';
@@ -441,3 +442,22 @@ async function waitForStore(read, ok) {
   }
   assert.fail('not stored');
 }
+
+test('replayKeyframes extracts deduplicated Age-ups, Gods, Titans, and God Powers for the timeline', () => {
+  const sample = {
+    ticks: 6000,
+    players: [{ name: 'Austin', pantheon: 'greek' }, { name: 'Thor', pantheon: 'norse' }],
+    cmds: [
+      [300, 0, { type: 'upgradeTier' }],
+      [320, 0, { type: 'upgradeTier' }], // deduplicated within 4s
+      [900, 0, { type: 'godPower', power: 'lightning' }],
+      [1500, 0, { type: 'train', unit: 'greek_zeus' }],
+      [2400, 1, { type: 'build', building: 'titan_gate' }],
+      [3000, 1, { type: 'train', unit: 'norse_surtr' }],
+    ],
+  };
+  const kfs = replayKeyframes(sample);
+  assert.deepEqual(kfs.map((k) => k.kind), ['age', 'power', 'god', 'titan', 'titan']);
+  assert.match(kfs[2].label, /Austin: Zeus summoned/);
+  assert.match(kfs[4].label, /Thor: Surtr summoned/);
+});

@@ -467,3 +467,19 @@ test('a flare from the pool gets its own white-hot core, whatever it drew before
   assert.equal(vfx.flareFx(20, 1, 20, 1, 2, 0.3, COLORS.gold, COLORS.goldCore, 1, 0, 0.1, 2).f0.u.uHot.value, 2);
   vfx.dispose();
 });
+
+test('spawnCrater, weather-aware footsteps, and wind-coupled hearth wisps run cleanly without NaNs', () => {
+  const { vfx } = make({ quality: 'high' });
+  vfx.spawnCrater({ x: 10, y: 12, r: 3.2, life: 4, crack: true });
+  vfx.spawnFootstepDust({ x: 6, y: 6, size: 1.5, snow: 0.9, rain: 0 });
+  vfx.spawnFootstepDust({ x: 7, y: 6, size: 0.8, snow: 0, rain: 0.85 });
+  vfx.spawnHearthWisp({ x: 9, y: 9, h: 1.8, kind: 'smoke', windX: 0.45, windZ: -0.22 });
+  vfx.spawnHearthWisp({ x: 9, y: 10, h: 1.6, kind: 'incense', windX: 0.3, windZ: 0.1 });
+  step(vfx, 0.4);
+  assert.ok(vfx.stats().decals >= 2, 'crater spawns scorch + crack decals');
+  assert.ok(vfx.stats().particles > 0);
+  assert.equal(findNaN(vfx), null);
+  step(vfx, 6);
+  assertIdle(vfx, 'crater and weather micro-details');
+  vfx.dispose();
+});
