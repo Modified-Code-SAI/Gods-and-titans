@@ -12,7 +12,7 @@ import { getProgression, totalStars } from '../game/progression.js';
 import { getBounties } from '../game/bounties.js';
 import { getProgress } from '../game/campaign-progress.js';
 import { codexStats } from '../data/saga-lore.js';
-import { commanderRank, pantheonMastery, WAR_COUNCIL_UPGRADES, TRIAL_MILESTONES } from '../data/progression.js';
+import { commanderRank, pantheonMastery, PANTHEON_MASTERY_PERKS, WAR_COUNCIL_UPGRADES, TRIAL_MILESTONES } from '../data/progression.js';
 
 const RESULT_TEXT = { victory: ['Won', '🏆'], defeat: ['Lost', '💀'], draw: ['Draw', '⚖️'], survival: ['Trial of the Titans', '🐉'] };
 
@@ -74,17 +74,34 @@ export function renownBanner(c) {
         r.next ? ` · ${fmt(r.next.left)} more to ${r.next.title}` : ' · the highest title of all')));
 }
 
-function pantheonGrid(c) {
+function pantheonGrid(c, onInspectPantheon = null) {
   const prog = getProgression();
   return h('div.mw-car-pantheons', PANTHEON_LIST.map((p) => {
     const r = c.pantheons[p.id] || { games: 0, wins: 0 };
     const m = pantheonMastery(p.id, prog.pantheonXp[p.id] || 0);
     const pct = Math.round(m.progress * 100);
-    return h('div.mw-car-pan', { class: r.wins ? 'is-won' : r.games ? 'is-played' : '', title: `${p.name}: ${r.wins} won of ${r.games} played · Mastery Lv. ${m.level}/10 (${m.title})` },
+    const unlockedPerks = PANTHEON_MASTERY_PERKS.filter((pk) => m.level >= pk.level);
+    const nextPerk = PANTHEON_MASTERY_PERKS.find((pk) => m.level < pk.level) || null;
+    const perkLine = unlockedPerks.length
+      ? `Perks (${unlockedPerks.length}/5): ${unlockedPerks.map((pk) => pk.short).join(', ')}`
+      : `Next perk at Lv. 2: ${PANTHEON_MASTERY_PERKS[0].short}`;
+    const tip = `${p.name}: ${r.wins} won of ${r.games} played · Mastery Lv. ${m.level}/10 (${m.title})\n${perkLine}${nextPerk ? `\nNext: Lv. ${nextPerk.level} ${nextPerk.name} (${nextPerk.short})` : ' · All Mastery Perks mastered!'}`;
+    const tag = typeof onInspectPantheon === 'function' ? 'button.mw-car-pan.is-clickable' : 'div.mw-car-pan';
+    const attrs = {
+      class: r.wins ? 'is-won' : r.games ? 'is-played' : '',
+      title: tip,
+    };
+    if (typeof onInspectPantheon === 'function') {
+      attrs.type = 'button';
+      attrs.onclick = () => onInspectPantheon(p.id);
+    }
+    return h(tag, attrs,
       h('span.mw-car-pan-emblem', { 'aria-hidden': 'true' }, pantheonEmblem(p.id)),
       h('span.mw-car-pan-name', p.name),
       h('span.mw-car-pan-record', r.games ? `${r.wins} / ${r.games} · Lv.${m.level}` : `Lv.${m.level}`),
-      h('span.mw-car-pan-bar', { 'aria-hidden': 'true' }, h('i', { style: { width: `${pct}%` } })));
+      h('span.mw-car-pan-bar', { 'aria-hidden': 'true' }, h('i', { style: { width: `${pct}%` } })),
+      h('span.mw-car-pan-perks', { 'aria-label': `${unlockedPerks.length} of ${PANTHEON_MASTERY_PERKS.length} Mastery Perks unlocked` },
+        PANTHEON_MASTERY_PERKS.map((pk) => h('i.mw-car-perk-pip', { class: m.level >= pk.level ? 'is-on' : '', title: `Lv.${pk.level} ${pk.name}: ${pk.short}` }))));
   }));
 }
 
@@ -200,12 +217,12 @@ function achievementsSection(c, unseen) {
  * The screen's body for a career `c`; `unseen` (ids unlocked since the screen was last open)
  * get a "New" badge.
  */
-export function renderCareerContent(c, unseen = new Set(), replays = null) {
+export function renderCareerContent(c, unseen = new Set(), replays = null, { onInspectPantheon = null } = {}) {
   return [
     renownBanner(c),
     profile(c),
-    h('h3.mw-label', 'Wins by pantheon'),
-    pantheonGrid(c),
+    h('h3.mw-label', 'Wins & Mastery by pantheon'),
+    pantheonGrid(c, onInspectPantheon),
     h('h3.mw-label', 'Last games'),
     history(c),
     replays ? h('h3.mw-label', 'Replays') : null,

@@ -1883,7 +1883,15 @@ export function createMenu({ root, onStart, onIntro = null, onLoad = null, onRep
     const el = h('div.mw-center-screen.mw-wide-screen',
       h('section.mw-panel.mw-howto-panel.mw-career-panel',
         h('header.mw-panel-head', backBtn, h('h2.mw-h2', `Career of ${getSettings().name}`), h('span.mw-head-spacer')),
-        h('div.mw-scroll', renderCareerContent(c, unseen, onReplay ? renderReplays({ onWatch: (what) => onReplay(what), toast }) : null),
+        h('div.mw-scroll', renderCareerContent(c, unseen, onReplay ? renderReplays({ onWatch: (what) => onReplay(what), toast }) : null, {
+          onInspectPantheon: (id) => openPantheonPicker({
+            host: root,
+            current: id,
+            title: 'Pantheons',
+            activeRealm: showcaseRealm,
+            onShowcase: (rid) => setShowcaseRealm(rid),
+          }),
+        }),
           h('p.mw-hint', 'Your career is kept in this browser on this device. A game counts once it ends, or when you leave it after its first minute.')),
       ),
     );

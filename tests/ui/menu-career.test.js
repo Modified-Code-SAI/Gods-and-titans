@@ -72,3 +72,17 @@ test('career achievement filter pills filter unlocked, in-progress, and locked c
   allBtn.click();
   assert.equal(cards.filter((el) => !el.hidden).length, ACHIEVEMENTS.length);
 });
+
+test('career pantheon mastery cards render 5 perk pips and invoke onInspectPantheon when clicked', async () => {
+  const { renderCareerContent } = await import('../../src/ui/menu-career.js');
+  const c = sanitizeCareer({ games: 3, wins: 2, pantheons: { greek: { games: 3, wins: 2 } } });
+  const inspected = [];
+  const root = document.createElement('div');
+  for (const n of renderCareerContent(c, new Set(), null, { onInspectPantheon: (id) => inspected.push(id) })) root.appendChild(n);
+  const pans = root.findAll('mw-car-pan');
+  assert.equal(pans.length, 10);
+  const pips = pans[0].findAll('mw-car-perk-pip');
+  assert.equal(pips.length, 5, 'each pantheon card displays 5 mastery perk diamond pips');
+  pans[0].click();
+  assert.equal(inspected.length, 1, 'clicking a career pantheon card opens its codex inspection');
+});
