@@ -246,7 +246,7 @@ export class InstancedBatch {
  */
 export function createProjectileBatches(root, scale = 1) {
   const solid = new THREE.MeshLambertMaterial({ vertexColors: true, flatShading: true });
-  patchWorldMaterial(solid, { cloud: true, rim: 0.12 });
+  patchWorldMaterial(solid, { cloud: true, rim: 0.12, snow: false });
   const unlit = new THREE.MeshBasicMaterial({ vertexColors: true, side: THREE.DoubleSide });
   const crystal = new THREE.MeshBasicMaterial({ vertexColors: true, transparent: true, opacity: 0.92 });
   const glowWall = new THREE.MeshBasicMaterial({

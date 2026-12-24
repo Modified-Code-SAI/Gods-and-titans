@@ -139,6 +139,8 @@ const _m = new THREE.Matrix4();
 const _X = new THREE.Vector3(1, 0, 0);
 const _c = new THREE.Color();
 const WHITE = new THREE.Color(1, 1, 1);
+const VAPOR_EDGE = new THREE.Color('#e6d9b8');
+const VAPOR_CORE = new THREE.Color('#fff9ea');
 const _track = { x: 0, y: 0, h: 0, hidden: false };
 const BOLT = new Float32Array(BOLT_N * 3);
 const _lc = { r: 1, g: 1, b: 1 };
@@ -278,26 +280,49 @@ export class VFXSystem {
     h.start(this, e);
   }
 
-  /** Small impact spark where damage lands (h = height above ground). */
-  spawnHit({ x, y, h, el } = {}) {
+  /** Impact spark burst where damage lands (heavy = Titan/Siege/crit shockwave; building = masonry/timber debris). */
+  spawnHit({ x, y, h, el, heavy = false, building = false } = {}) {
     if (this.disposed || !Number.isFinite(x) || !Number.isFinite(y)) return;
     const pal = getPalette(el || 'physical');
-    const wy = this.ground(x, y) + (Number.isFinite(h) ? h : 0.7);
+    const gz = this.ground(x, y);
+    const wy = gz + (Number.isFinite(h) ? h : 0.7);
     const phys = pal.el === 'physical';
-    const n = this.n(phys ? 5 : 7);
+    const baseCount = heavy ? (phys ? 10 : 12) : (phys ? 5 : 7);
+    const n = this.n(baseCount);
+    const velScale = heavy ? 1.38 : 1;
     for (let i = 0; i < n; i++) {
       const a = Math.random() * TAU;
-      const sp = rnd(1.4, 3.6);
-      const up = rnd(0.2, 2.6);
-      const p = this.add.add(x, wy, y, Math.cos(a) * sp, up, Math.sin(a) * sp, rnd(0.18, 0.34), rnd(0.13, 0.2), 0.04, pal.core, 1, CELL.SPARK, 7, 1.5);
+      const sp = rnd(1.4, 3.6) * velScale;
+      const up = rnd(0.2, 2.6) * (heavy ? 1.25 : 1);
+      const p = this.add.add(x, wy, y, Math.cos(a) * sp, up, Math.sin(a) * sp, rnd(0.18, heavy ? 0.44 : 0.34), rnd(0.13, heavy ? 0.28 : 0.2), 0.04, pal.core, 1, CELL.SPARK, 7, 1.5);
       this.add.setEnd(p, phys ? COLORS.ember : pal.glow);
     }
     if (this.n(1)) {
-      this.add.add(x, wy, y, 0, 0.2, 0, 0.16, phys ? 0.55 : 0.8, phys ? 0.9 : 1.2, phys ? COLORS.white : pal.glow, phys ? 0.55 : 0.85, CELL.GLOW);
+      const g0 = (phys ? 0.55 : 0.8) * (heavy ? 1.45 : 1);
+      const g1 = (phys ? 0.9 : 1.2) * (heavy ? 1.6 : 1);
+      this.add.add(x, wy, y, 0, 0.2, 0, heavy ? 0.22 : 0.16, g0, g1, phys ? COLORS.white : pal.glow, phys ? (heavy ? 0.8 : 0.55) : 0.9, CELL.GLOW);
     }
-    if (!phys && this.n(1)) {
-      const p = this.add.add(x, wy, y, 0, 0, 0, 0.2, 0.3, 1.1, pal.glow, 0.7, CELL.RING);
+    if ((!phys || heavy) && this.n(1)) {
+      const p = this.add.add(x, wy, y, 0, 0, 0, heavy ? 0.28 : 0.2, heavy ? 0.45 : 0.3, heavy ? 2.05 : 1.1, phys ? COLORS.ember : pal.glow, heavy ? 0.85 : 0.7, CELL.RING);
       this.add.setFadeIn(p, 0.01);
+    }
+    if (heavy) {
+      // Heavy Titan / siege / critical blow kicks up a brief ground dust billow
+      this.burst(this.alpha, x, gz + 0.18, y, 4, 0.45, 1.35, 0.2, 0.65, 0.45, 0.78, 0.34, 0.88, COLORS.dust, null, 0.42, CELL.SMOKE, 0, 2);
+    }
+    if (building) {
+      // Masonry/timber splinters & dust puff flying off a struck structure
+      const shards = this.n(heavy ? 5 : 3);
+      for (let i = 0; i < shards; i++) {
+        const a = Math.random() * TAU;
+        const q = this.alpha.add(x, wy, y, Math.cos(a) * rnd(0.9, 2.4), rnd(1.2, 3.2), Math.sin(a) * rnd(0.9, 2.4), rnd(0.42, 0.72), rnd(0.1, 0.17), 0.08, COLORS.debris, 0.92, CELL.SHARD, 12);
+        this.alpha.setSpin(q, Math.random() * TAU, rnd(-9, 9));
+        this.alpha.setFloor(q, gz + 0.03);
+      }
+      if (this.n(1)) {
+        const q = this.alpha.add(x, wy, y, rnd(-0.2, 0.2), rnd(0.2, 0.6), rnd(-0.2, 0.2), 0.55, 0.28, 0.72, COLORS.dust, 0.34, CELL.SMOKE);
+        this.alpha.setSpin(q, Math.random() * TAU, rnd(-1.2, 1.2));
+      }
     }
   }
 
@@ -327,7 +352,7 @@ export class VFXSystem {
         this.add.add(x + rnd(-0.3, 0.3) * s, gz + rnd(0.3, 1) * s, y + rnd(-0.3, 0.3) * s, 0, rnd(0.6, 1.4), 0, rnd(0.6, 1.0), 0.18, 0.05, COLORS.soul, 0.8, CELL.STAR);
       }
     } else {
-      // building collapse: debris and a heavier cloud
+      // building collapse: debris, collapsing hearth embers, brief scorch scar, and a heavier cloud
       const d = this.n(8 + 3 * s);
       for (let i = 0; i < d; i++) {
         const a = Math.random() * TAU;
@@ -337,8 +362,33 @@ export class VFXSystem {
         this.alpha.setSpin(p, Math.random() * TAU, rnd(-8, 8));
         this.alpha.setFloor(p, gz + 0.05);
       }
+      const em = this.n(4 + s * 2);
+      for (let i = 0; i < em; i++) {
+        const a = Math.random() * TAU;
+        const sp = rnd(0.6, 2.1);
+        const p = this.add.add(x + rnd(-0.3, 0.3) * s, gz + rnd(0.2, 0.9), y + rnd(-0.3, 0.3) * s, Math.cos(a) * sp, rnd(1.1, 3.2), Math.sin(a) * sp,
+          rnd(0.6, 1.2), rnd(0.12, 0.22), 0.03, COLORS.ember, 0.9, CELL.SPARK, 3.5, 0.8);
+        this.add.setEnd(p, COLORS.gold);
+      }
+      this.decalFx(STYLE.scorch, x, y, s * 0.42, s * 0.52, 5.2, COLORS.scorch, COLORS.scorch, 0.55, 0.08, 2.8);
       this.addShake(Math.min(0.3, 0.05 * s), x, y);
     }
+  }
+
+  /**
+   * Persistent fading battlefield crater (scorch + cracked earth + embers) for razed citadels and fallen Titans.
+   * Reuses pooled decals and additive particles (zero extra draw calls).
+   */
+  spawnCrater({ x, y, r = 2.4, life = 6.5, crack = true } = {}) {
+    if (this.disposed || !Number.isFinite(x) || !Number.isFinite(y)) return;
+    const rad = Math.max(0.8, Math.min(Number(r) || 2.4, 7));
+    const dur = Math.max(1.5, Math.min(Number(life) || 6.5, 24));
+    const gz = this.ground(x, y);
+    this.decalFx(STYLE.scorch, x, y, rad * 0.72, rad, dur, COLORS.scorch, COLORS.scorch, 0.72, 0.08, dur * 0.45);
+    if (crack) {
+      this.decalFx(STYLE.crack, x, y, rad * 0.65, rad * 0.94, dur * 0.88, COLORS.debris, COLORS.ember, 0.78, 0.06, dur * 0.4);
+    }
+    this.burst(this.add, x, gz + 0.35, y, 8 + rad * 2, 0.7, 2.4, 0.6, 2.6, 0.6, 1.3, 0.14, 0.03, COLORS.ember, COLORS.gold, 0.85, CELL.SPARK, 2.8, 0.9);
   }
 
   /** Golden level-up burst. */
@@ -378,6 +428,106 @@ export class VFXSystem {
   spawnDust({ x, y, size } = {}) {
     if (this.disposed || !Number.isFinite(x) || !Number.isFinite(y)) return;
     this.dustAt(x, y, Number.isFinite(size) && size > 0 ? Math.min(size, 8) : 1);
+  }
+
+  /**
+   * Subtle ambient settlement wisp (chimney smoke on hearths/forges, golden incense
+   * on temples/shrines, amethyst-gold embers on Titan Gates), drifted along the live
+   * wind vector. Reuses the pooled particle layers with zero extra draw calls.
+   */
+  spawnHearthWisp({ x, y, h = 1.4, kind = 'smoke', windX = 0.16, windZ = 0.03 } = {}) {
+    if (this.disposed || this.budget < 0.55 || !Number.isFinite(x) || !Number.isFinite(y)) return;
+    const wy = this.ground(x, y) + h;
+    const wx = Number.isFinite(windX) ? windX : 0.16;
+    const wz = Number.isFinite(windZ) ? windZ : 0.03;
+    if (kind === 'incense' || kind === 'portal') {
+      const col = kind === 'portal' ? COLORS.soul : COLORS.gold;
+      const p = this.add.add(
+        x + rnd(-0.22, 0.22), wy, y + rnd(-0.22, 0.22),
+        wx * 0.42 + rnd(-0.08, 0.08), rnd(0.45, 0.85), wz * 0.42 + rnd(-0.08, 0.08),
+        rnd(1.4, 2.4), rnd(0.14, 0.24), 0.05, col, kind === 'portal' ? 0.62 : 0.48, CELL.STAR, -0.04, 0.4,
+      );
+      this.add.setFadeIn(p, 0.28);
+      return;
+    }
+    const p = this.alpha.add(
+      x + rnd(-0.14, 0.14), wy, y + rnd(-0.14, 0.14),
+      wx * 0.65 + rnd(-0.06, 0.06), rnd(0.35, 0.62), wz * 0.65 + rnd(-0.06, 0.06),
+      rnd(2.4, 3.8), rnd(0.24, 0.36), rnd(0.75, 1.15), COLORS.dust, 0.22, CELL.SMOKE, -0.05, 0.5,
+    );
+    this.alpha.setSpin(p, Math.random() * TAU, rnd(-0.35, 0.35));
+    this.alpha.setFadeIn(p, 0.4);
+  }
+
+  /** Weather-aware boot/hoof puff behind marching units or Titans (snow spray, rain splash, or earth dust). */
+  spawnFootstepDust({ x, y, size = 0.65, snow = 0, rain = 0 } = {}) {
+    if (this.disposed || this.budget < 0.6 || !Number.isFinite(x) || !Number.isFinite(y)) return;
+    const wy = this.ground(x, y) + 0.08;
+    const isSnow = snow > 0.35;
+    const isRain = !isSnow && rain > 0.45;
+    const col = isSnow ? COLORS.snowSpray : isRain ? COLORS.rainSplash : COLORS.dust;
+    const count = size >= 1.2 ? 3 : 1;
+    for (let i = 0; i < count; i++) {
+      const a = Math.random() * TAU;
+      const spread = 0.12 * size;
+      const sp = rnd(0.15, isRain ? 0.62 : 0.45) * size;
+      const p = this.alpha.add(
+        x + Math.cos(a) * spread, wy, y + Math.sin(a) * spread,
+        Math.cos(a) * sp, rnd(isRain ? 0.32 : 0.18, isRain ? 0.68 : 0.42), Math.sin(a) * sp,
+        rnd(isRain ? 0.36 : 0.55, isRain ? 0.58 : 0.95),
+        (isRain ? 0.12 : 0.16) * size,
+        (isSnow ? 0.46 : isRain ? 0.28 : 0.42) * size,
+        col,
+        size >= 1.2 ? (isSnow ? 0.42 : 0.34) : (isSnow ? 0.28 : 0.2),
+        CELL.SMOKE, isRain ? 2.4 : -0.05, 1.2,
+      );
+      this.alpha.setSpin(p, Math.random() * TAU, rnd(-0.9, 0.9));
+      this.alpha.setFadeIn(p, 0.1);
+    }
+  }
+
+  /** Rising ethereal mote around a Sacred Site altar crystal (reuses pooled additive layer, zero extra draw calls). */
+  spawnSiteMote({ x, y, color = null, contested = false } = {}) {
+    if (this.disposed || this.budget < 0.55 || !Number.isFinite(x) || !Number.isFinite(y)) return;
+    const a = Math.random() * TAU;
+    const rad = rnd(0.35, contested ? 1.85 : 1.35);
+    const wy = this.ground(x, y) + rnd(0.55, 1.65);
+    const col = color || COLORS.gold;
+    const p = this.add.add(
+      x + Math.cos(a) * rad, wy, y + Math.sin(a) * rad,
+      -Math.sin(a) * 0.28, rnd(contested ? 0.85 : 0.48, contested ? 1.45 : 0.92), Math.cos(a) * 0.28,
+      rnd(1.1, 2.0), rnd(0.13, contested ? 0.24 : 0.2), 0.04, col, contested ? 0.72 : 0.52, CELL.STAR, -0.08, 0.35,
+    );
+    this.add.setFadeIn(p, 0.22);
+  }
+
+  /** Subtle shimmering gold glint rising from a visible Gold Mine. Zero extra draw calls. */
+  spawnMineGlint({ x, y } = {}) {
+    if (this.disposed || this.budget < 0.6 || !Number.isFinite(x) || !Number.isFinite(y)) return;
+    const a = Math.random() * TAU;
+    const rad = rnd(0.25, 1.05);
+    const wy = this.ground(x, y) + rnd(0.45, 1.15);
+    const p = this.add.add(
+      x + Math.cos(a) * rad, wy, y + Math.sin(a) * rad,
+      rnd(-0.08, 0.08), rnd(0.22, 0.48), rnd(-0.08, 0.08),
+      rnd(0.75, 1.35), rnd(0.11, 0.18), 0.03, COLORS.goldCore, 0.58, CELL.STAR, -0.04, 0.5,
+    );
+    this.add.setFadeIn(p, 0.18);
+  }
+
+  /** Ascending divine aura spark emitted around Level 4+ Ultimate Gods and Titans. Zero extra draw calls. */
+  spawnHeroSpark({ x, y, h = 1.6, radius = 0.7, color = null } = {}) {
+    if (this.disposed || this.budget < 0.6 || !Number.isFinite(x) || !Number.isFinite(y)) return;
+    const a = Math.random() * TAU;
+    const rad = rnd(0.2, Math.max(0.45, radius * 1.1));
+    const wy = this.ground(x, y) + rnd(0.3, Math.max(0.9, h * 0.75));
+    const col = color || COLORS.goldCore;
+    const p = this.add.add(
+      x + Math.cos(a) * rad, wy, y + Math.sin(a) * rad,
+      -Math.sin(a) * 0.24, rnd(0.55, 1.15), Math.cos(a) * 0.24,
+      rnd(0.85, 1.5), rnd(0.12, 0.22), 0.03, col, 0.64, CELL.STAR, -0.06, 0.38,
+    );
+    this.add.setFadeIn(p, 0.2);
   }
 
   /** spawnDust without the argument object (used inside update). */
@@ -891,6 +1041,17 @@ export class VFXSystem {
         r.u.uHot.value = p.kind === 'bolt' ? 4 : spec.trail === 'ray' ? 3 : 1.6;
         p.rib = r;
       }
+    } else if (this.quality !== 'low' && (p.kind === 'arrow' || p.kind === 'spear')) {
+      const r = this.ribbons.acquire();
+      if (r) {
+        const edge = p.magic ? pal.glow : VAPOR_EDGE;
+        const core = p.magic ? pal.core : VAPOR_CORE;
+        r.reset().color(edge, core);
+        r.u.uWidth.value = (p.kind === 'spear' ? 0.095 : 0.065) * big;
+        r.u.uFade.value.set(0.65, 0.02);
+        r.u.uHot.value = p.magic ? 1.1 : 0.9;
+        p.rib = r;
+      }
     }
     // fireballs and big (ability) orbs light the ground under their flight
     if (p.kind === 'fireball') p.light = this.holdLight(ax, ah, ay, pal.mid, 4.5 * big, 3.5 + 1.5 * big, 0.06, 0.18);
@@ -993,7 +1154,8 @@ export class VFXSystem {
   layProjRibbon(p, u) {
     const r = p.rib;
     const dist = Math.hypot(p.bx - p.ax, p.by - p.ay, p.bh - p.ah) || 1;
-    const tailLen = p.kind === 'bolt' ? 2.2 : p.kind === 'spear' ? 1.4 : 3.2;
+    const physArc = !p.magic && (p.kind === 'arrow' || p.kind === 'spear');
+    const tailLen = p.kind === 'bolt' ? 2.2 : p.kind === 'arrow' ? 1.55 : p.kind === 'spear' ? 1.75 : 3.2;
     const u0 = Math.max(0, u - tailLen / dist);
     const n = p.kind === 'bolt' ? 8 : 5;
     for (let i = 0; i < n; i++) {
@@ -1007,10 +1169,15 @@ export class VFXSystem {
         oy = rnd(-0.18, 0.18);
         oz = rnd(-0.18, 0.18);
       }
-      r.set(i, q.x + ox, q.y + oy, q.z + oz, p.kind === 'bolt' ? 0.7 + Math.random() * 0.5 : 0.25 + (0.75 * i) / (n - 1));
+      const wScale = p.kind === 'bolt'
+        ? 0.7 + Math.random() * 0.5
+        : physArc ? 0.08 + (0.92 * i) / (n - 1) : 0.25 + (0.75 * i) / (n - 1);
+      r.set(i, q.x + ox, q.y + oy, q.z + oz, wScale);
     }
     r.commit(n);
-    r.u.uOpacity.value = p.kind === 'bolt' ? 0.75 + Math.random() * 0.35 : 0.95;
+    r.u.uOpacity.value = p.kind === 'bolt'
+      ? 0.75 + Math.random() * 0.35
+      : physArc ? (p.kind === 'spear' ? 0.48 : 0.38) : 0.95;
   }
 
   projTrail(p, x, h, z, dt) {

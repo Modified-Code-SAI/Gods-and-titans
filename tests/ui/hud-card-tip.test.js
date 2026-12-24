@@ -79,3 +79,59 @@ test('a repeat toggle says how right-click repeats a unit, an ability toggle kee
   assert.match(toggleNote({ toggle: { kind: 'repeat' }, autocast: true }), /Right-click to stop/);
   assert.match(toggleNote({ toggle: { kind: 'autocast' }, autocast: true }), /Casts automatically/);
 });
+
+test('boosted train or research time renders in emerald buffed style in the tooltip', () => {
+  const tip = document.createElement('div');
+  const view = new CardView(document.createElement('div'), tip, {});
+  view.card = [{
+    id: 'train:warrior', icon: '⚔️', keyLabel: 'W', state: 'ready', title: 'Train Warrior',
+    cost: { gold: 100, wood: 0, pop: 2, time: 20 }, fastTime: 14.5,
+  }];
+  view.hoverSlot = 0;
+  view.renderTip();
+  const timeEl = tip.find('is-time');
+  assert.ok(timeEl && timeEl.className.includes('is-buffed'), 'fastTime gets emerald buffed highlight');
+  assert.match(timeEl.textContent, /15s/);
+});
+
+test('god/titan R ultimate buttons get is-ultimate class and clear it when slot empties', () => {
+  const tip = document.createElement('div');
+  const grid = document.createElement('div');
+  const view = new CardView(grid, tip, {});
+  const card = new Array(12).fill(null);
+  card[11] = { id: 'ability:wrath', icon: '⚡', keyLabel: 'R', state: 'ready', title: 'Wrath of Olympus', ultimate: true };
+  view.render(card);
+  assert.ok(view.slots[11].btn.classList.contains('is-ultimate'), 'ready R ultimate marked is-ultimate');
+  assert.ok(view.slots[11].btn.classList.contains('is-ready'));
+  card[11] = null;
+  view.render(card);
+  assert.ok(!view.slots[11].btn.classList.contains('is-ultimate'), 'empty slot clears is-ultimate');
+});
+
+test('command card triggers is-ready-pop shimmer when a cooling ability finishes cooldown on the same slot', () => {
+  const tip = document.createElement('div');
+  const grid = document.createElement('div');
+  const view = new CardView(grid, tip, {});
+  const card = new Array(12).fill(null);
+
+  // Initial ready render must not falsely pop
+  card[0] = { id: 'ability:bolt', icon: '⚡', keyLabel: 'Q', state: 'ready', title: 'Thunderbolt', cooldown: 0, cooldownLeft: 0 };
+  view.render(card);
+  assert.equal(view.slots[0].btn.classList.contains('is-ready-pop'), false);
+
+  // Enters cooldown
+  card[0] = { id: 'ability:bolt', icon: '⚡', keyLabel: 'Q', state: 'cooldown', title: 'Thunderbolt', cooldown: 0.65, cooldownLeft: 7.8 };
+  view.render(card);
+  assert.equal(view.slots[0].btn.classList.contains('is-ready-pop'), false);
+
+  // Same ability comes off cooldown -> golden ready pop
+  card[0] = { id: 'ability:bolt', icon: '⚡', keyLabel: 'Q', state: 'ready', title: 'Thunderbolt', cooldown: 0, cooldownLeft: 0 };
+  view.render(card);
+  assert.equal(view.slots[0].btn.classList.contains('is-ready-pop'), true, 'finishing cooldown triggers is-ready-pop');
+
+  // Switching to a different button clears any active ready pop immediately
+  card[0] = { id: 'ability:aegis', icon: '🛡️', keyLabel: 'Q', state: 'ready', title: 'Aegis', cooldown: 0, cooldownLeft: 0 };
+  view.render(card);
+  assert.equal(view.slots[0].btn.classList.contains('is-ready-pop'), false, 'changing slot ability clears stale ready pop');
+  clearTimeout(view.slots[0].readyTimer);
+});

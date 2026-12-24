@@ -83,7 +83,11 @@ export function playCombatSound(game, ev) {
       if (p) {
         const s = ev.src ? vs.entities.get(ev.src) : null;
         const srcDef = s ? (s.k === 'b' ? BUILDINGS[s.t] : UNITS[s.t]) : null;
-        const [hName, hVol] = impactSound({ kind: p.e.k, id: p.e.t, def: p.e.k === 'b' ? BUILDINGS[p.e.t] : UNITS[p.e.t] }, srcDef ? { def: srcDef } : null);
+        const [hName, hVol] = impactSound(
+          { kind: p.e.k, id: p.e.t, def: p.e.k === 'b' ? BUILDINGS[p.e.t] : UNITS[p.e.t] },
+          srcDef ? { def: srcDef } : null,
+          ev.amount || 0,
+        );
         game.worldSound(hName, p.x, p.y, hVol);
         const cam = game.renderer && game.renderer.camera;
         if (cam && cam.target && Math.hypot(p.x - cam.target.x, p.y - cam.target.y) < 20 * hearingScale(cam)) {
@@ -135,7 +139,13 @@ export function updateWorldAmbience(game, now, cam) {
     rain: weather ? weather.rain : 0,
     snow: weather ? weather.snow : 0,
     hidden: typeof document !== 'undefined' && !!document.hidden,
-  }));
+  }), { snow: weather ? weather.snow : 0 });
+  // Couple distant rolling thunder to heavy-storm lightning flashes (~1s speed-of-sound delay).
+  const flash = game.renderer ? (game.renderer.stormFlash || 0) : 0;
+  if (flash > 0.45 && !(game._lastStormFlash > 0.45) && !(typeof document !== 'undefined' && document.hidden)) {
+    ambience.triggerThunder(0.95 + Math.random() * 0.65, flash);
+  }
+  game._lastStormFlash = flash;
 }
 
 /** Occasional chop / mine / hammer / prayer sounds from own workers working near the camera. */

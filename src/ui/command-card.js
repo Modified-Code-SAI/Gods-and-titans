@@ -25,7 +25,7 @@ import {
   MINE_SLOTS, DROPOFF_MINE_GAP, REPAIR_COST, AUTO_REPAIR_RANGE, POP_MAX, WALL_REMOVE_REFUND,
 } from '../config.js';
 import { UNITS, BUILDINGS, BUILD_MENU, producibleAt, eliteFor, buildingIcon } from '../data/index.js';
-import { offeredUpgrades, lineOf, getUpgrade, reviveMult } from '../data/upgrades.js';
+import { offeredUpgrades, lineOf, getUpgrade, reviveMult, buildingMods } from '../data/upgrades.js';
 import { MANOR, MERGE_TEXT, mergeRule, planMerges } from '../data/houses.js';
 import { keyLabel } from './key-bindings.js';
 import { selectionIds, subgroups, isComplete, isMergingEntity, ownBuildings, tierName, upgradesOf, modsOf, pantheonOf, mineTripText } from './hud-data.js';
@@ -62,6 +62,7 @@ function button(slot, o) {
     state: o.state || 'ready',
     reason: o.reason || null,
     cost: o.cost || null,
+    fastTime: o.fastTime || 0,
     cooldown: o.cooldown || 0,
     cooldownLeft: o.cooldownLeft || 0,
     queued: o.queued || 0,
@@ -69,6 +70,7 @@ function button(slot, o) {
     toggle: o.toggle || null,
     level: o.level || 0,
     passive: !!o.passive,
+    ultimate: !!o.ultimate,
     stats: o.stats || null,
     action: o.action || null,
   };
@@ -518,6 +520,7 @@ function unitCard(card, vs, group, ownIds, mode) {
         autocast,
         toggle: mine.length ? { kind: 'autocast', ability: ab.id, unitType: group.type, on: !autocast } : null,
         level: ab.unlockLevel || 1,
+        ultimate: ab.key === 'R' && (def.class === 'god' || def.class === 'titan'),
         action: { kind: ab.target === 'none' ? 'cast' : 'target', order: 'cast', ability: ab.id, target: ab.target, unitType: group.type },
       });
     }
@@ -548,6 +551,10 @@ function trainButton(slot, key, vs, unitId, buildings, verb) {
   let description = describeUnit(def);
   if (def.class === 'god' && !revive) description += ` Gods: ${godCount(vs)}/${MAX_GODS} (${GOD_SLOT_TEXT}).`;
   if (revive) description = `${def.name} fell in battle. Revive for ${costShare(reviveMult(modsOf(vs, vs.myIndex)))} the cost and time, keeping level ${chk.revive}. ${description}`;
+  const mods = modsOf(vs, vs.myIndex);
+  const bType = (buildings && buildings[0] && buildings[0].t) || (def && def.producedAt) || null;
+  const trainSpeed = 1 + (bType ? (buildingMods(mods, bType).train || 0) : 0);
+  const fastTime = trainSpeed > 1.001 && chk.cost && chk.cost.time > 0 ? Math.round((chk.cost.time / trainSpeed) * 10) / 10 : 0;
   return button(slot, {
     id: `train:${unitId}`,
     key,
@@ -557,6 +564,7 @@ function trainButton(slot, key, vs, unitId, buildings, verb) {
     state: chk.state,
     reason: chk.reason,
     cost: chk.cost,
+    fastTime,
     queued,
     stats: unitStats(def),
     action: { kind: 'train', unit: unitId },
@@ -730,10 +738,12 @@ function buildingCard(card, vs, group) {
       const chk = tierUpCheck(vs, tc);
       if (chk) {
         const next = chk.up.toTier;
+        const techSpeed = 1 + (modsOf(vs, vs.myIndex).perks.techSpeed || 0);
+        const fastTime = techSpeed > 1.001 && chk.cost && chk.cost.time > 0 ? Math.round((chk.cost.time / techSpeed) * 10) / 10 : 0;
         card[1] = button(1, {
           id: 'tier', key: 'U', icon: chk.up.icon || '⬆️', title: chk.up.name,
           description: `Your ${tierName(next - 1)} grows into a ${tierName(next)}, unlocking ${tierUnlocks(next, pantheon)}.${(chk.up.requires || []).length ? ' ' + chk.up.requires.map(requiresText).join(' ') : ''}`,
-          state: chk.state, reason: chk.reason, cost: chk.cost, action: { kind: 'tier' },
+          state: chk.state, reason: chk.reason, cost: chk.cost, fastTime, action: { kind: 'tier' },
         });
       }
       break;
@@ -765,10 +775,12 @@ function buildingCard(card, vs, group) {
   // Building upgrades fill the free slots of the middle and bottom rows; an upgrade line
   // (Worshipper work speed, health) takes one slot and shows its next level.
   const free = [4, 5, 6, 7, 8, 9, 10].filter((i) => !card[i]);
+  const techSpeed = 1 + (modsOf(vs, vs.myIndex).perks.techSpeed || 0);
   offeredUpgrades(group.type, upgradesOf(vs, vs.myIndex)).slice(0, free.length).forEach((up, i) => {
     const chk = researchCheck(vs, up, buildings);
     const done = chk.state === 'passive';
     const levels = lineOf(up);
+    const fastTime = !done && techSpeed > 1.001 && chk.cost && chk.cost.time > 0 ? Math.round((chk.cost.time / techSpeed) * 10) / 10 : 0;
     card[free[i]] = button(free[i], {
       id: `research:${up.id}`,
       key: done ? null : up.hotkey,
@@ -778,6 +790,7 @@ function buildingCard(card, vs, group) {
       state: chk.state,
       reason: chk.reason,
       cost: done ? null : chk.cost,
+      fastTime,
       queued: chk.queued,
       action: { kind: 'research', upgrade: up.id },
     });

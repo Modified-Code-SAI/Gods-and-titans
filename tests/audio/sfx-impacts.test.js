@@ -33,6 +33,11 @@ test('a blow sounds like what it lands on and what struck it', () => {
   const [, swordVol] = impactSound({ kind: 'b', id: 'barracks', def: BUILDINGS.barracks }, sword);
   assert.ok(ramVol > swordVol, 'a ram lands harder than a sword');
   assert.equal(impactSound({ kind: 'u', def: worker }, null)[0], 'hit', 'an unknown attacker');
+  const critUnit = unitsOf((u) => Array.isArray(u.passives) && u.passives.some((p) => p.type === 'critical') && u.attack && u.attack.damage > 0)[0];
+  if (critUnit) {
+    assert.equal(impactSound({ kind: 'u', def: armored }, { def: critUnit }, critUnit.attack.damage * 1.6)[0], 'hit_crit', 'critical strike plays hit_crit');
+    assert.notEqual(impactSound({ kind: 'u', def: armored }, { def: critUnit }, critUnit.attack.damage)[0], 'hit_crit', 'normal strike does not play hit_crit');
+  }
 });
 
 test('deaths scale with what fell: buildings collapse, gods and titans fall heavily', () => {

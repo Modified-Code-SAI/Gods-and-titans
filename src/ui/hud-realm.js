@@ -13,10 +13,13 @@ const RES = [
   ['faith', '✨'],
 ];
 
+const KEY_BUILDINGS = new Set(['town_center', 'barracks', 'temple', 'shrine', 'titan_gate']);
+
 /**
- * The realm in numbers, from the view state: { pantheon, tier, next, army, tc }.
+ * The realm in numbers, from the view state: { pantheon, tier, next, army, ids, tc }.
  *   next: null at the last age, else { to, cost, short: { gold: bool… }, requires: [{ name, have }], growing, progress }
  *   army: { soldiers, divine, buildings } (soldiers are every unit but Worshippers; divine are gods, titans, creatures)
+ *   ids: { soldiers, divine, buildings, keyBuildings } for one-click Realm Panel command selection
  *   tc: the id of the Town Center to select (the growing one first), or null
  */
 export function realmSummary(vs) {
@@ -26,6 +29,7 @@ export function realmSummary(vs) {
   const pan = me.pantheon ? getPantheon(me.pantheon) : null;
   const tier = me.tier || 1;
   const army = { soldiers: 0, divine: 0, buildings: 0 };
+  const ids = { soldiers: [], divine: [], buildings: [], keyBuildings: [] };
   const have = new Set();
   let tc = null;
   let growing = null;
@@ -34,10 +38,17 @@ export function realmSummary(vs) {
     if (e.k === 'u') {
       const d = UNITS[e.t];
       if (!d || d.class === 'worker') continue;
-      if (d.class === 'god' || d.class === 'titan' || d.class === 'creature') army.divine++;
-      else army.soldiers++;
+      if (d.class === 'god' || d.class === 'titan' || d.class === 'creature') {
+        army.divine++;
+        ids.divine.push(e.id);
+      } else {
+        army.soldiers++;
+        ids.soldiers.push(e.id);
+      }
     } else if (e.k === 'b') {
       army.buildings++;
+      ids.buildings.push(e.id);
+      if (KEY_BUILDINGS.has(e.t)) ids.keyBuildings.push(e.id);
       if (!isComplete(e)) continue;
       have.add(e.t);
       if (e.t === 'town_center') {
@@ -62,11 +73,15 @@ export function realmSummary(vs) {
       progress: growing ? Math.max(0, Math.min(1, growing.q[0].p || 0)) : 0,
     };
   }
+  const blessings = (pan && pan.identity && Array.isArray(pan.identity.blessings))
+    ? pan.identity.blessings.map((b) => ({ name: b.name, icon: b.icon || '✨', desc: b.description || '' }))
+    : [];
   return {
-    pantheon: pan ? { name: pan.name, culture: pan.culture || '', emblem: PANTHEON_EMBLEMS[me.pantheon] || '✦' } : null,
+    pantheon: pan ? { name: pan.name, culture: pan.culture || '', emblem: PANTHEON_EMBLEMS[me.pantheon] || '✦', blessings } : null,
     tier,
     next,
     army,
+    ids,
     tc,
   };
 }
@@ -84,14 +99,16 @@ export function nextLine(next) {
 
 /** Builds and refreshes the realm panel inside `root` (the selection panel). */
 export class RealmPanel {
-  /** @param {{ onSelect?: (id: number) => void }} o */
+  /** @param {{ onSelect?: (id: number) => void, onSelectIds?: (ids: number[]) => void }} o */
   constructor(root, o = {}) {
     this.o = o;
     this.sig = '';
     this.data = null;
     this.lastSnap = -1;
+    this.bldgCycle = 0;
     const crest = el('div', 'hr-crest', el('div', 'hr-ring', this.emblem = el('span', 'hr-emblem', '✦')));
-    const who = el('div', 'hr-who', this.name = el('div', 'hr-name', ''), this.culture = el('div', 'hr-culture', ''), this.age = el('div', 'hr-age', ''));
+    this.blessings = el('div', 'hr-blessings');
+    const who = el('div', 'hr-who', this.name = el('div', 'hr-name', ''), this.culture = el('div', 'hr-culture', ''), this.age = el('div', 'hr-age', ''), this.blessings);
     this.goal = el('button', 'hr-goal');
     this.goal.type = 'button';
     this.goal.tabIndex = -1;
@@ -113,10 +130,35 @@ export class RealmPanel {
     this.goal.append(this.goalHead, this.costs, this.bar, this.goalLine);
     this.counts = el('div', 'hr-counts');
     this.countEls = {};
+    this.countBtns = {};
     for (const [k, label, icon] of [['soldiers', 'Soldiers', '⚔️'], ['divine', 'Gods & creatures', '👑'], ['buildings', 'Buildings', '🏛️']]) {
       const v = el('span', 'hr-count-v', '0');
       this.countEls[k] = v;
-      this.counts.append(el('div', 'hr-count', el('span', 'hr-count-i', icon), v, el('span', 'hr-count-l', label)));
+      const btn = el('button', 'hr-count', el('span', 'hr-count-i', icon), v, el('span', 'hr-count-l', label));
+      btn.type = 'button';
+      btn.tabIndex = -1;
+      btn.dataset.kind = k;
+      btn.addEventListener('mousedown', (ev) => ev && ev.preventDefault && ev.preventDefault());
+      btn.addEventListener('click', (ev) => {
+        if (ev && ev.stopPropagation) ev.stopPropagation();
+        const d = this.data;
+        if (!d || !d.ids) return;
+        if (k === 'buildings') {
+          const pool = d.ids.keyBuildings.length ? d.ids.keyBuildings : d.ids.buildings;
+          if (!pool.length) return;
+          const id = pool[this.bldgCycle % pool.length];
+          this.bldgCycle = (this.bldgCycle + 1) % pool.length;
+          if (this.o.onSelect) this.o.onSelect(id);
+          else if (this.o.onSelectIds) this.o.onSelectIds([id]);
+          return;
+        }
+        const list = d.ids[k] || [];
+        if (!list.length) return;
+        if (this.o.onSelectIds) this.o.onSelectIds(list);
+        else if (this.o.onSelect) this.o.onSelect(list[0]);
+      });
+      this.countBtns[k] = btn;
+      this.counts.append(btn);
     }
     this.el = el('div', 'hi-realm', crest, who, this.goal, this.counts);
     root.appendChild(this.el);
@@ -142,6 +184,18 @@ export class RealmPanel {
     setText(this.name, d.pantheon ? d.pantheon.name : 'Your realm');
     setText(this.culture, d.pantheon ? d.pantheon.culture : '');
     setText(this.age, `${tierName(d.tier)} · age ${d.tier} of 3`);
+    const bl = (d.pantheon && d.pantheon.blessings) || [];
+    const blSig = bl.map((b) => b.name).join('|');
+    if (blSig !== this._blSig) {
+      this._blSig = blSig;
+      this.blessings.textContent = '';
+      this.blessings.hidden = !bl.length;
+      for (const b of bl) {
+        const chip = el('span', 'hr-blessing', el('span', 'hr-bl-i', b.icon), el('span', 'hr-bl-n', b.name));
+        chip.title = `${b.name}: ${b.desc}`;
+        this.blessings.append(chip);
+      }
+    }
     setText(this.goalHead, n ? `Next: ${n.to}` : tierName(d.tier));
     setText(this.goalLine, nextLine(n));
     setClass(this.goal, 'is-done', !n);
@@ -157,6 +211,20 @@ export class RealmPanel {
       setClass(c, 'is-short', !!(n && n.short[r]));
     }
     this.goal.disabled = d.tc === null;
-    for (const k of Object.keys(this.countEls)) setText(this.countEls[k], fmt(d.army[k]));
+    for (const k of Object.keys(this.countEls)) {
+      const nCount = d.army[k];
+      setText(this.countEls[k], fmt(nCount));
+      const b = this.countBtns[k];
+      if (b) {
+        b.disabled = nCount <= 0;
+        b.title = nCount <= 0
+          ? ''
+          : k === 'soldiers'
+            ? `Click to select all ${fmt(nCount)} soldier${nCount === 1 ? '' : 's'}`
+            : k === 'divine'
+              ? `Click to select all ${fmt(nCount)} god${nCount === 1 ? '' : 's'} & mythic creature${nCount === 1 ? '' : 's'}`
+              : `Click to cycle your key buildings (${fmt(nCount)} total)`;
+      }
+    }
   }
 }

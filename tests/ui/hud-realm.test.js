@@ -45,6 +45,30 @@ test('a click on the age card selects the Town Center', () => {
   panel.update(vsOf({ pantheon: 'norse', tier: 2, gold: 0, wood: 0, faith: 0 }, [{ k: 'b', t: 'house', o: 0 }, tc()]));
   assert.equal(root.find('hr-name').textContent, 'Norse');
   assert.equal(root.find('hr-goal-head').textContent, 'Next: City');
+  assert.match(root.find('hr-blessings').textContent, /Plunder/);
+  assert.match(root.find('hr-blessings').textContent, /Mead Hall/);
   root.find('hr-goal').listeners.get('click')[0]({});
   assert.deepEqual(picked, [2]);
+});
+
+test('clicking Soldiers, Gods & creatures, or Buildings selects them immediately', () => {
+  const root = document.createElement('div');
+  const single = [];
+  const multi = [];
+  const panel = new RealmPanel(root, { onSelect: (id) => single.push(id), onSelectIds: (ids) => multi.push(ids) });
+  panel.update(vsOf({ pantheon: 'greek', tier: 2, gold: 0, wood: 0, faith: 0 }, [
+    tc(),
+    { k: 'b', t: 'barracks', o: 0 },
+    { k: 'u', t: 'warrior', o: 0 },
+    { k: 'u', t: 'archer', o: 0 },
+    { k: 'u', t: 'greek_zeus', o: 0 },
+  ]));
+  const btns = root.findAll('hr-count');
+  assert.equal(btns.length, 3);
+  btns[0].click(); // Soldiers
+  btns[1].click(); // Gods & creatures
+  btns[2].click(); // Buildings cycle 1 (TC)
+  btns[2].click(); // Buildings cycle 2 (Barracks)
+  assert.deepEqual(multi, [[3, 4], [5]]);
+  assert.deepEqual(single, [1, 2]);
 });

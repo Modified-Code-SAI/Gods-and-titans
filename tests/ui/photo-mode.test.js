@@ -19,6 +19,10 @@ test('the keys: Alt+H toggles (by code too, for a Mac\'s Alt+H), Esc leaves and 
   assert.equal(photoKey({ key: 'Escape' }, true), 'exit');
   assert.equal(photoKey({ key: 'p', code: 'KeyP' }, true), 'shot');
   assert.equal(photoKey({ key: 'p', code: 'KeyP' }, false), null, 'P stays Patrol outside it');
+  assert.equal(photoKey({ key: 't', code: 'KeyT' }, true), 'time');
+  assert.equal(photoKey({ key: 't', code: 'KeyT' }, false), null, 'T stays normal outside photo mode');
+  assert.equal(photoKey({ key: 'w', code: 'KeyW' }, true), 'weather');
+  assert.equal(photoKey({ key: 'w', code: 'KeyW' }, false), null, 'W stays train/ability outside photo mode');
   assert.equal(photoKey({ key: 'h', code: 'KeyH', altKey: true, ctrlKey: true }, false), null);
   assert.equal(photoFileName(new Date(2026, 10, 6, 22, 5, 9)), 'mythic-war-2026-11-06-220509.png');
 });
@@ -40,6 +44,29 @@ test('the mode marks the HUD root, shows a tip, tells its owner, and lets go cle
   assert.equal(root.classList.contains('is-photo'), false);
 });
 
+test('PhotoMode mounts interactive director dock buttons when callbacks are supplied and updates labels', () => {
+  const root = document.createElement('div');
+  let shots = 0;
+  let times = 0;
+  let weathers = 0;
+  const pm = new PhotoMode({ root, onShot: () => shots++, onTime: () => times++, onWeather: () => weathers++ });
+  pm.set(true);
+  const dock = root.find('hud-photo-dock');
+  assert.ok(dock, 'director dock mounted in photo mode');
+  dock.find('is-snap').click();
+  dock.find('is-time').click();
+  dock.find('is-weather').click();
+  assert.equal(shots, 1);
+  assert.equal(times, 1);
+  assert.equal(weathers, 1);
+  pm.setLookLabels({ time: 'Golden Hour', weather: 'Snow' });
+  assert.match(dock.find('is-time').textContent, /Golden Hour/);
+  assert.match(dock.find('is-weather').textContent, /Snow/);
+  dock.find('is-exit').click();
+  assert.equal(pm.on, false);
+  assert.equal(root.find('hud-photo-dock'), null);
+});
+
 test('through the input: Alt+H in, P asks the game for a picture, F10 leaves photo mode and opens the menu', () => {
   const world = makeWorld();
   const vs = new ViewState({ setup: world.setup, mapData: world.mapData, myIndex: 0 });
@@ -47,6 +74,8 @@ test('through the input: Alt+H in, P asks the game for a picture, F10 leaves pho
   const root = document.createElement('div');
   let menus = 0;
   let shots = 0;
+  let times = 0;
+  let weathers = 0;
   const game = {
     viewState: vs,
     selection: new Selection(vs),
@@ -54,6 +83,8 @@ test('through the input: Alt+H in, P asks the game for a picture, F10 leaves pho
     command() {},
     setShowAllBars() {},
     takePhoto: () => shots++,
+    cyclePhotoTime: () => times++,
+    cyclePhotoWeather: () => weathers++,
   };
   game.photo = new PhotoMode({ root });
   const input = new InputController({ game, canvas: document.createElement('canvas'), overlayRoot: document.createElement('div') });
@@ -62,7 +93,11 @@ test('through the input: Alt+H in, P asks the game for a picture, F10 leaves pho
   press('h', 'KeyH', { altKey: true });
   assert.equal(game.photo.on, true);
   press('p', 'KeyP');
+  press('t', 'KeyT');
+  press('w', 'KeyW');
   assert.equal(shots, 1);
+  assert.equal(times, 1);
+  assert.equal(weathers, 1);
   press('F10', 'F10');
   assert.equal(game.photo.on, false, 'the interface comes back');
   assert.equal(menus, 1, 'and the menu opens');

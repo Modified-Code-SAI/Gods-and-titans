@@ -38,11 +38,17 @@ void main() {
   float a = fract( atan( vPos.x, vPos.y ) / 6.2831853 + 1.0 );
   float r = length( vPos );
   float edge = 1.0 - abs( ( r - ${(SITE_RADIUS - 0.1).toFixed(2)} ) / 0.16 );
-  edge = clamp( edge, 0.0, 1.0 );
-  float filled = step( a, uProg );
-  float flick = mix( 1.0, 0.45 + 0.55 * step( 0.5, fract( uTime * 3.5 ) ), uPulse );
-  float alpha = edge * mix( 0.22, 0.9, filled ) * flick;
-  vec3 col = mix( vec3( 0.95, 0.92, 0.85 ), uColor * 1.6, filled );
+  edge = smoothstep( 0.0, 1.0, clamp( edge, 0.0, 1.0 ) );
+  // 8-segment sculpted astrolabe compass ticks along the capture ring
+  float ticks = smoothstep( 0.92, 0.995, abs( cos( a * 12.5663706 ) ) );
+  float filled = 1.0 - smoothstep( uProg - 0.012, uProg + 0.008, a );
+  // glowing leading spark riding the capture tip as the ring fills
+  float tipDist = min( abs( a - uProg ), 1.0 - abs( a - uProg ) );
+  float tip = exp( -pow( tipDist / 0.028, 2.0 ) ) * smoothstep( 0.02, 0.08, uProg ) * ( 1.0 - smoothstep( 0.96, 1.0, uProg ) );
+  float flick = mix( 1.0, 0.54 + 0.46 * sin( uTime * 11.0 ), uPulse );
+  float alpha = edge * clamp( mix( 0.24 + ticks * 0.18, 0.92, filled ) + tip * 0.48, 0.0, 1.0 ) * flick;
+  vec3 fillCol = mix( uColor * ( 1.5 + ticks * 0.32 ), vec3( 1.0, 0.97, 0.86 ) * 1.95, tip );
+  vec3 col = mix( vec3( 0.95, 0.92, 0.85 ) * ( 0.92 + ticks * 0.25 ), fillCol, clamp( filled + tip, 0.0, 1.0 ) );
   gl_FragColor = vec4( col, alpha );
   #include <colorspace_fragment>
 }`;
@@ -213,7 +219,7 @@ class SiteView {
     root.position.set(x, ground, y);
     this.glowMat = new THREE.MeshBasicMaterial({ color: new THREE.Color(NEUTRAL_GLOW).multiplyScalar(0.6) });
     this.crystalMat = new THREE.MeshStandardMaterial({ color: '#ffffff', emissive: NEUTRAL_GLOW, emissiveIntensity: 1.6, roughness: 0.25, metalness: 0.1, flatShading: true });
-    patchWorldMaterial(this.crystalMat, { cloud: true, rim: 0.2 });
+    patchWorldMaterial(this.crystalMat, { cloud: true, rim: 0.2, snow: false });
     this.beamUniforms = { uColor: { value: new THREE.Color(NEUTRAL_GLOW) }, uTime: { value: 0 }, uOpacity: { value: 0.28 } };
     this.beamMat = new THREE.ShaderMaterial({
       uniforms: this.beamUniforms, vertexShader: BEAM_VS, fragmentShader: BEAM_FS,
@@ -240,6 +246,11 @@ class SiteView {
     this.halo.name = 'site-halo';
     this.halo.position.y = CRYSTAL_Y;
     this.halo.rotation.x = Math.PI * 0.36;
+    this.innerHalo = new THREE.Mesh(S.geo.halo, this.glowMat);
+    this.innerHalo.name = 'site-halo-inner';
+    this.innerHalo.position.y = CRYSTAL_Y;
+    this.innerHalo.rotation.x = -Math.PI * 0.42;
+    this.innerHalo.scale.setScalar(0.72);
     this.beam = new THREE.Mesh(S.geo.beam, this.beamMat);
     this.beam.name = 'site-beam';
     this.beam.visible = false;
@@ -248,16 +259,22 @@ class SiteView {
     this.arc.rotation.x = -Math.PI / 2;
     this.arc.position.y = 0.16;
     this.arc.visible = false;
-    root.add(stone, runes, glow, this.crystal, this.halo, this.beam, this.arc);
+    root.add(stone, runes, glow, this.crystal, this.halo, this.innerHalo, this.beam, this.arc);
     patchFowObject(root);
     parent.add(root);
     this.phase = (x * 0.37 + y * 0.61) % (Math.PI * 2);
     this.owner = -2;
     this.colorKey = '';
+    this.held = false;
+    this.contested = false;
+    this.captureProg = 0;
+    this.holderHex = null;
   }
 
   /** Recolour for a holder (colour string, or null when neutral). */
   setHolder(color) {
+    this.held = !!color;
+    this.holderHex = color || null;
     const key = color || 'neutral';
     if (key === this.colorKey) return;
     this.colorKey = key;
@@ -266,29 +283,51 @@ class SiteView {
     this.glowMat.color.copy(c).multiplyScalar(color ? 1 : 0.6);
     this.crystalMat.emissive.copy(c);
     this.beamUniforms.uColor.value.copy(c);
-    this.beam.visible = !!color;
+    this.beam.visible = !!color || this.captureProg > 0.05;
   }
 
   setCapture(prog, color, contested) {
-    const on = prog > 0;
+    const p = prog > 0 ? Math.min(1, prog) : 0;
+    const on = p > 0;
+    this.captureProg = p;
+    this.contested = on && !!contested;
     this.arc.visible = on;
+    // Awaken the skyward beam softly as a neutral site is claimed; revert cleanly when idle or held
+    if (!this.held) {
+      this.beam.visible = p > 0.05;
+      if (p > 0.05) this.beamUniforms.uColor.value.set(color ? glowColor(color) : NEUTRAL_GLOW);
+    } else {
+      this.beam.visible = true;
+      if (this.holderHex) this.beamUniforms.uColor.value.copy(glowColor(this.holderHex));
+    }
     if (!on) return;
-    this.arcUniforms.uProg.value = Math.min(1, prog);
+    this.arcUniforms.uProg.value = p;
     this.arcUniforms.uColor.value.set(color ? glowColor(color) : NEUTRAL_GLOW);
     this.arcUniforms.uPulse.value = contested ? 1 : 0;
   }
 
   animate(t) {
     const p = t + this.phase;
-    const bob = Math.sin(p * 1.3) * 0.08;
+    const bob = Math.sin(p * (this.held ? 1.55 : 1.3)) * (this.held ? 0.1 : 0.08);
     this.crystal.position.y = CRYSTAL_Y + bob;
-    this.crystal.rotation.y = p * 0.6;
+    this.crystal.rotation.y = p * (this.held ? 0.85 : 0.6);
     this.halo.position.y = CRYSTAL_Y + bob;
-    this.halo.rotation.z = -p * 0.85;
+    this.halo.rotation.z = -p * (this.held ? 1.35 : 0.85);
     this.halo.rotation.x = Math.PI * 0.36 + Math.sin(p * 0.7) * 0.18;
-    this.crystalMat.emissiveIntensity = 1.4 + 0.35 * Math.sin(p * 2.1);
+    const hScale = this.held ? 1.04 + 0.06 * Math.sin(p * 2.2) : 1 + this.captureProg * 0.08;
+    this.halo.scale.setScalar(hScale);
+    this.innerHalo.position.y = CRYSTAL_Y + bob;
+    this.innerHalo.rotation.y = p * (this.held ? 1.65 : 1.05);
+    this.innerHalo.rotation.x = -Math.PI * 0.42 + Math.cos(p * 0.9) * 0.22;
+    this.innerHalo.scale.setScalar(0.72 * hScale);
+    this.crystalMat.emissiveIntensity = this.contested
+      ? 1.7 + 0.65 * Math.sin(p * 6.5)
+      : (this.held ? 1.65 : 1.35 + this.captureProg * 0.35) + 0.35 * Math.sin(p * 2.1);
     this.beamUniforms.uTime.value = p;
-    this.beamUniforms.uOpacity.value = 0.28 + 0.08 * Math.sin(p * 1.7);
+    const baseOp = this.held
+      ? (this.contested ? 0.42 : 0.34)
+      : 0.08 + 0.28 * this.captureProg;
+    this.beamUniforms.uOpacity.value = baseOp + 0.08 * Math.sin(p * 1.9);
     this.arcUniforms.uTime.value = t;
   }
 

@@ -1,5 +1,6 @@
 // Pure helpers for the menu and lobby screens (no DOM, runs in Node tests).
 import { LANDSCAPE_CHOICES, landscapeInfo } from '../data/landscapes.js';
+import { GOD_POWERS } from '../data/powers.js';
 import { MAX_PLAYERS, mapTiles, PLAYER_COLORS, ROOM_CODE_ALPHABET, ROOM_CODE_LENGTH, PEACE_LENGTHS, PEACE_NAME, SURVIVAL_NAME, SACRED_NAME, SACRED_HOLD, START_RESOURCES, START_PURSES, START_PURSE_CHOICES } from '../config.js';
 import { sanitizeName, sanitizeChat, sanitizeReason } from '../net/protocol.js';
 import { displayColor } from '../team-colors.js';
@@ -404,6 +405,15 @@ export function pantheonSummary(p) {
     tagline: (p.identity && p.identity.tagline) || '',
     playstyle: (p.identity && p.identity.playstyle) || '',
     blessings: ((p.identity && p.identity.blessings) || []).map((b) => ({ id: b.id, icon: b.icon, name: b.name, description: b.description })),
+    powers: (GOD_POWERS[p.id] || []).map((pw) => ({
+      id: pw.id,
+      icon: pw.icon || '⚡',
+      name: pw.name,
+      tier: pw.tier,
+      kind: pw.kind,
+      line: oneLine(pw.description),
+      description: pw.description || '',
+    })),
     elite: p.elite ? unit(p.elite) : null,
   };
 }

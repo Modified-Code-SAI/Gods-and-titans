@@ -14,7 +14,7 @@ export async function resolve(spec, ctx, next) {
 }`)}`);
 
 const THREE = await import('three');
-const { MenuScene, menuPose, ORBIT_SECONDS, MENU_HOUR } = await import('../../src/intro/menu-scene.js');
+const { MenuScene, menuPose, ORBIT_SECONDS, MENU_HOUR, PANTHEON_TITLE_MOODS, titleMoodFor } = await import('../../src/intro/menu-scene.js');
 const { IntroStage } = await import('../../src/intro/stage.js');
 const { createLiveBackdrop, liveWanted, tooSlow, WINDOW, SLOW_FRAME } = await import('../../src/ui/menu-live.js');
 const { installFakeDom } = await import('../ui/fake-dom.js');
@@ -36,6 +36,10 @@ class FakeRenderer {
     };
     this.frames = 0;
     this.disposed = false;
+    this.weatherMode = 'off';
+  }
+  setWeather(m) {
+    this.weatherMode = m;
   }
   update() {}
   render() {
@@ -79,6 +83,50 @@ test('the camera circles the village once in ORBIT_SECONDS, at the held golden h
   assert.equal(scene.renderer.frames, 1);
   scene.dispose();
   assert.ok(scene.renderer.disposed);
+});
+
+test('showcase peaceful stage supports all 10 pantheons with patron god and mythic guardian', async () => {
+  const { PANTHEON_LIST } = await import('../../src/data/index.js');
+  for (const pan of PANTHEON_LIST) {
+    const s = new IntroStage({ peaceful: true, pantheon: pan.id, showcase: true });
+    assert.equal(s.pantheon, pan.id);
+    assert.equal(s.setup.players[0].pantheon, pan.id);
+    const live = s.world.unitList.filter((u) => !u.dead);
+    assert.ok(live.some((u) => u.def.id === pan.gods[0].id && u.level === 4), `${pan.id}: patron god Lv.4 present`);
+    assert.ok(live.some((u) => u.def.id === pan.creatures[0].id), `${pan.id}: mythic guardian present`);
+  }
+  const scene = new MenuScene({ canvas: {}, Renderer: FakeRenderer, pantheon: 'egyptian' });
+  assert.equal(scene.pantheon, 'egyptian');
+  assert.equal(scene.renderer.opts.timeOfDay, PANTHEON_TITLE_MOODS.egyptian.hour);
+  scene.dispose();
+  const norse = new MenuScene({ canvas: {}, Renderer: FakeRenderer, pantheon: 'norse' });
+  assert.equal(norse.renderer.weatherMode, 'snow', 'Norse showcase diorama enables gentle Nordic snowfall');
+  assert.ok(norse.sky.material.uniforms.uAurora.value > 0.5, 'Norse showcase illuminates polar Aurora Borealis in FilmSky');
+  assert.equal(titleMoodFor('unknown').hour, MENU_HOUR);
+  norse.dispose();
+  const greek = new MenuScene({ canvas: {}, Renderer: FakeRenderer, pantheon: 'greek' });
+  assert.equal(greek.sky.material.uniforms.uAurora.value, 0, 'Greek Aegean sky keeps aurora off');
+  greek.dispose();
+  for (const pan of PANTHEON_LIST) assert.ok(PANTHEON_TITLE_MOODS[pan.id] && PANTHEON_TITLE_MOODS[pan.id].label, `mood exists for ${pan.id}`);
+});
+
+test('MenuScene supports damped cursor parallax and interactive orbit dragging with inertia', () => {
+  const scene = new MenuScene({ canvas: {}, Renderer: FakeRenderer, pantheon: 'celtic' });
+  const baseYaw = scene.pose.yaw;
+  const basePitch = scene.pose.pitch;
+  scene.setPointer(1, -1);
+  scene.advance(0.1);
+  scene.advance(0.1);
+  assert.ok(scene.pose.yaw > baseYaw + 1.5, 'positive X pointer leans yaw right');
+  assert.ok(scene.pose.pitch > basePitch + 0.5, 'negative Y pointer lifts pitch gently');
+  const beforeDrag = scene.pose.yaw;
+  scene.nudgeOrbit(18, 30);
+  scene.advance(0.1);
+  assert.ok(scene.pose.yaw > beforeDrag + 19, 'drag nudge + inertia advances orbit yaw');
+  const vel1 = scene.userYawVel;
+  scene.advance(0.1);
+  assert.ok(scene.userYawVel < vel1, 'orbit inertia decays smoothly');
+  scene.dispose();
 });
 
 test('liveWanted: an automated browser keeps the painted sky unless the address asks', () => {

@@ -12,7 +12,15 @@
 //   overlays     waiting, in-game menu (F10), game over, host left
 // Only the panels take pointer events; everything else falls through to the canvas.
 import { SkyDial } from './hud-sky.js';
-import { ArrivalCard, ageSpec } from './hud-arrival.js';
+import { ArrivalCard, ageSpec, powerSpec } from './hud-arrival.js';
+import { MomentumBanner } from './hud-momentum.js';
+import { BoonBar } from './hud-boon.js';
+import { DialogueBanner } from './hud-dialogue.js';
+import {
+  getBoon, ORACLE_BOON_BY_ID, CHAPTER_RELIC_BY_ID, PANTHEON_MASTERY_PERK_BY_ID,
+  WAR_COUNCIL_BY_ID, ASCENSION_MUTATOR_BY_ID, TRIAL_MILESTONES,
+} from '../data/progression.js';
+import { getProgression } from '../game/progression.js';
 import { hourAt } from '../render/day-clock.js';
 import { setIconVar } from './icons.js';
 import { playEnding } from './hud-ending.js';
@@ -24,7 +32,7 @@ import { sanitizeName, sanitizeChat } from '../net/protocol.js';
 import { el, setText, setStyle, setClass, setHidden, fmt, pct, hpColor, safeColor } from './hud-dom.js';
 import { formatClock, tierName, nameOf, leadText, stallText, pauseText, workerTasks, WORKER_TASKS, PEACE_WARNINGS, peaceStartText, peaceWarning, messageIcon, messageDwell, tauntDwell, relicChip, chatTarget, chatCommand, CHAT_HELP, hasAllies, pushHistory, evictIndex } from './hud-data.js';
 import { peaceClock } from '../sim/peace.js';
-import { SITE_ICON, siteChip, siteChipTitle, sacredStartText } from './hud-sites.js';
+import { SITE_ICON, siteChip, siteChipTitle, sacredStartText, orderedSites, knownRelicTargets } from './hud-sites.js';
 import { CardView } from './hud-card.js';
 import { InfoView } from './hud-info.js';
 import { Overlays } from './hud-overlays.js';
@@ -40,12 +48,13 @@ import { MarksLayer, MarkPalette, teammateCount, aiAllyCount } from './hud-marks
 import { PowerBar } from './hud-powers.js';
 import { RosterView } from './hud-roster.js';
 import { GroupBar } from './hud-groups.js';
+import { RitesView } from './hud-rites.js';
 import { TeamMarks } from '../game/team-marks.js';
 import { getSettings, saveSettings, onSettingsChange } from '../settings.js';
 import { sfx } from '../audio/sfx.js';
 import { ChatHistory } from './chat-history.js';
 import { QUICK_LINES, QUICK_LABELS, expandQuick } from '../data/quick-chat.js';
-import { POP_MAX, PEACE_NAME, SURVIVAL_NAME, SURVIVAL_BOSS_EVERY } from '../config.js';
+import { POP_MAX, PEACE_NAME, SURVIVAL_NAME, SURVIVAL_BOSS_EVERY, GOD_XP_LEVELS, GOD_MAX_LEVEL } from '../config.js';
 import { displayColor, relationColor, onTeamPaletteChange } from '../team-colors.js';
 
 const CARD_REFRESH_MS = 120;
@@ -57,6 +66,33 @@ const ERROR_MS = 2600;
 const BANNER_MS = 4200;
 const MAX_MESSAGES = 6;
 const MAX_MESSAGE_CHARS = 240;
+
+/** Group active match boon IDs and optional Ascension Mutator into ordered sections for the HUD Ledger. */
+export function groupActiveBlessings(ids = [], mutatorId = null) {
+  const groups = [];
+  const mut = typeof mutatorId === 'string' && mutatorId !== 'none' ? ASCENSION_MUTATOR_BY_ID[mutatorId] || null : null;
+  if (mut) {
+    groups.push({
+      id: 'mutator',
+      label: 'Ascension Mutator',
+      items: [{ id: mut.id, icon: mut.icon || '🔥', name: mut.name, description: mut.desc }],
+    });
+  }
+  const buckets = [
+    ['oracle', 'Oracle\'s Blessings', ORACLE_BOON_BY_ID, []],
+    ['relic', 'Legendary Chapter Relics', CHAPTER_RELIC_BY_ID, []],
+    ['mastery', 'Pantheon Mastery Perks', PANTHEON_MASTERY_PERK_BY_ID, []],
+    ['council', 'War Council Forge', WAR_COUNCIL_BY_ID, []],
+  ];
+  for (const id of ids || []) {
+    const hit = buckets.find((b) => Object.hasOwn(b[2], id));
+    if (hit) hit[3].push(hit[2][id]);
+  }
+  for (const [id, label, , items] of buckets) {
+    if (items.length) groups.push({ id, label, items });
+  }
+  return groups;
+}
 
 /** Which top-bar count an error is about ('gold', 'wood', 'faith', 'pop'), so that chip can flash; else null. */
 export function shortOf(text) {
@@ -185,13 +221,29 @@ export class Hud {
     this.waveWarned = null; // the last wave whose "coming in 10 s" message is behind us
     // Sacred sites held by my side (and the Sacred Victory countdown when a side holds them all).
     this.siteText = el('span', 'hud-clock');
-    this.siteChip = el('div', 'hud-time hud-sites', el('i', 'hud-res-i', SITE_ICON), this.siteText);
+    this.siteChip = el('button', 'hud-time hud-sites is-btn', el('i', 'hud-res-i', SITE_ICON), this.siteText);
+    this.siteChip.type = 'button';
+    this.siteChip.tabIndex = -1;
     this.siteChip.hidden = true;
+    this.siteCycle = 0;
+    this.siteChip.addEventListener('click', () => this.cycleSite());
     // The daily challenge's twist (DESIGN 9.3), for the whole match: its icon and name, the rule in the tooltip.
     this.twistIcon = el('i', 'hud-res-i', '📅');
     this.twistText = el('span', 'hud-clock');
     this.twistChip = el('div', 'hud-time hud-twist', this.twistIcon, this.twistText);
     this.twistChip.hidden = true;
+    // Active Solo Ascension Mutator badge (Blood Moon, Wrath of Titans, Oracle's Crucible, War Council).
+    this.mutIcon = el('i', 'hud-res-i', '🌙');
+    this.mutText = el('span', 'hud-clock');
+    this.mutChip = el('button', 'hud-time hud-mutator', this.mutIcon, this.mutText);
+    this.mutChip.type = 'button';
+    this.mutChip.tabIndex = -1;
+    this.mutChip.hidden = true;
+    this.mutChip.addEventListener('click', () => {
+      sfx.play('click');
+      this.toggleBoonsLedger();
+    });
+    this.mutChipSig = '';
     this.ping = el('span', 'hud-ping');
     const res = (cls, icon, title) => {
       const v = el('b', 'hud-res-v');
@@ -211,16 +263,48 @@ export class Hud {
     this.rWood.n.appendChild(this.rWoodRate);
     this.income = { gold: new IncomeMeter(), wood: new IncomeMeter(), sig: '' };
     this.rPop = res('is-pop', '👥', `Population — build Houses to raise the limit (up to ${POP_MAX})`);
-    this.rTier = res('is-tier', '🏛️', 'Settlement tier');
+    const tierVal = el('b', 'hud-res-v');
+    const tierBtn = el('button', 'hud-res is-tier is-btn', el('i', 'hud-res-i', '🏛️'), tierVal);
+    tierBtn.type = 'button';
+    tierBtn.tabIndex = -1;
+    tierBtn.title = 'Settlement tier — click to select & focus your Town Center';
+    tierBtn.addEventListener('click', () => this.focusTownCenter());
+    this.rTier = { n: tierBtn, v: tierVal };
     // Your pantheon: hover for its blessings and elite soldier (filled in by showPantheon).
     this.rPantheon = res('is-pantheon', '✦', 'Your pantheon');
     this.rPantheon.n.hidden = true;
-    // Relics (DESIGN 5.15): how many of the map's relics rest in my Temples; hover for their bonuses.
-    this.rRelics = res('is-relic', '💎', 'Relics');
-    this.rRelics.n.hidden = true;
+    // Relics (DESIGN 5.15): how many of the map's relics rest in my Temples; click to cycle discovered relics.
+    const relicVal = el('b', 'hud-res-v');
+    const relicBtn = el('button', 'hud-res is-relic is-btn', el('i', 'hud-res-i', '💎'), relicVal);
+    relicBtn.type = 'button';
+    relicBtn.tabIndex = -1;
+    relicBtn.title = 'Relics — click to jump between discovered Relics';
+    relicBtn.hidden = true;
+    this.relicCycle = 0;
+    relicBtn.addEventListener('click', () => this.cycleRelic());
+    this.rRelics = { n: relicBtn, v: relicVal };
     this.relicSig = '';
+    // Active Blessings chip: clickable button opening the grouped Active Blessings Ledger popover.
+    const boonVal = el('b', 'hud-res-v');
+    const boonBtn = el('button', 'hud-res is-boon is-btn', el('i', 'hud-res-i', '🔮'), boonVal);
+    boonBtn.type = 'button';
+    boonBtn.tabIndex = -1;
+    boonBtn.title = 'Active Blessings — click to inspect War Council, Relics, Mastery Perks & Oracle Boons';
+    boonBtn.setAttribute('aria-expanded', 'false');
+    boonBtn.hidden = true;
+    this.rBoons = { n: boonBtn, v: boonVal };
+    this.boonChipSig = '';
+    this.boonsOpen = false;
+    this.boonsLedger = el('aside', 'hud-boons-ledger hud-panel');
+    this.boonsLedger.setAttribute('role', 'region');
+    this.boonsLedger.setAttribute('aria-label', 'Active Blessings Ledger');
+    this.boonsLedger.hidden = true;
+    boonBtn.addEventListener('click', () => {
+      sfx.play('click');
+      this.toggleBoonsLedger();
+    });
     this.top = el('div', 'hud-top hud-panel',
-      el('div', 'hud-top-left', this.menuBtn, this.fsBtn, this.marketBtn, this.chatBtn, el('div', 'hud-time', el('i', 'hud-res-i', '⏳'), this.clock), this.peaceChip, this.siteChip, this.waveChip, this.twistChip, this.ping, this.rPantheon.n, this.rRelics.n),
+      el('div', 'hud-top-left', this.menuBtn, this.fsBtn, this.marketBtn, this.chatBtn, el('div', 'hud-time', el('i', 'hud-res-i', '⏳'), this.clock), this.peaceChip, this.siteChip, this.waveChip, this.twistChip, this.mutChip, this.ping, this.rPantheon.n, this.rRelics.n, this.rBoons.n),
       this.topRight = el('div', 'hud-top-right', this.rGold.n, this.rWood.n, this.rFaith.n, this.rPop.n, this.rTier.n));
     // The sky dial in the banner at the centre of the bar: the hour of the day/night cycle (hud-sky.js).
     this.sky = new SkyDial();
@@ -260,6 +344,16 @@ export class Hud {
     this.banner.hidden = true;
     // My god or Titan arriving: a carved plate under the top bar (hud-arrival.js).
     this.arrival = new ArrivalCard();
+    // Combat killstreak & heroic feat callout ribbon (yields when ArrivalCard is visible).
+    this.momentum = new MomentumBanner();
+    // Non-blocking Oracle Boon Draft bar above the bottom console.
+    this.boonBar = new BoonBar({
+      onPick: (boonId) => {
+        if (!game.replay) game.command({ type: 'chooseBoon', boon: boonId });
+      },
+    });
+    // Painted character portrait dialogue banner for campaign story moments.
+    this.dialogue = new DialogueBanner();
     // A computer player's taunt (DESIGN 10.1): one big quote at the top centre, under the banners.
     this.taunt = el('div', 'hud-taunt');
     this.taunt.hidden = true;
@@ -400,6 +494,20 @@ export class Hud {
       onToggle: (open) => saveSettings({ rosterOpen: open }),
       muted: this.muted,
       onMute: (i, on, name) => this.message(on ? `${name} is muted: their chat is hidden for this match.` : `${name} is unmuted.`, 'system', { icon: '💬' }),
+      onFocus: (playerIndex) => {
+        const cam = game.renderer && game.renderer.camera;
+        if (!cam) return;
+        let spot = null;
+        for (const e of this.vs.entities.values()) {
+          if (e.o !== playerIndex) continue;
+          if (e.k === 'b' && e.t === 'town_center') { spot = e; break; }
+          if (!spot && (e.k === 'b' || e.k === 'u')) spot = e;
+        }
+        if (spot) {
+          sfx.play('click');
+          cam.centerOn(spot.ix ?? spot.x, spot.iy ?? spot.y);
+        }
+      },
     });
 
     this.market = new MarketView({ viewState: this.vs, onSend: (cmd) => game.command(cmd) });
@@ -413,11 +521,16 @@ export class Hud {
 
     this.dangerEdge = el('div', 'hud-danger-edge');
     this.dangerEdge.setAttribute('aria-hidden', 'true');
+    this.rites = new RitesView(this.vs, (id) => {
+      sfx.play('click');
+      game.selection.set([id]);
+      if (game.input) game.input.centerOnSelection();
+    });
     this.overlayRoot = el('div', 'hud-overlays');
-    root.append(this.dangerEdge, this.top, this.rotateNudge, this.gods, ...(this.roster ? [this.roster.root] : []), this.market.root, this.mismatch, this.stall, this.pauseBar, this.banner, this.arrival.el, this.taunt, this.msgs, this.errorEl, this.chatLog, this.chatBox, this.workers, this.bottom, this.tip, this.overlayRoot);
+    root.append(this.dangerEdge, this.top, this.boonsLedger, this.rotateNudge, this.gods, ...(this.roster ? [this.roster.root] : []), this.market.root, this.mismatch, this.stall, this.pauseBar, this.banner, this.arrival.el, this.momentum.el, this.taunt, this.msgs, this.errorEl, this.chatLog, this.chatBox, this.dialogue.el, this.boonBar.root, this.workers, this.rites.root, this.bottom, this.tip, this.powerbar.tip, this.overlayRoot);
 
     // Keep the canvas from seeing clicks on panels.
-    for (const p of [this.top, this.bottom, this.gods, ...(this.roster ? [this.roster.root] : []), this.idleBtn, this.tasks, this.chatLog, this.chatBox, this.tip, this.market.root, this.pauseBar]) {
+    for (const p of [this.top, this.boonsLedger, this.bottom, this.gods, ...(this.roster ? [this.roster.root] : []), this.idleBtn, this.tasks, this.rites.root, this.chatLog, this.chatBox, this.dialogue.el, this.boonBar.root, this.tip, this.market.root, this.pauseBar]) {
       p.addEventListener('mousedown', (e) => {
         if (e.target !== this.chatInput) e.preventDefault();
       });
@@ -433,6 +546,7 @@ export class Hud {
       selection: sel,
       viewState: this.vs,
       onSelectOnly: (id) => sel.set([id]),
+      onSelectIds: (ids) => sel.set(ids),
       onRemove: (id) => sel.remove([id]),
       onSelectType: (type) => sel.selectType(type),
       onCancelQueue: (building, index, count = 1) => game.command(count > 1 ? { type: 'cancelTrain', building, index, count } : { type: 'cancelTrain', building, index }),
@@ -449,9 +563,35 @@ export class Hud {
     });
 
     // The guided first match shows its objectives where the checklist would be (and no gameplay tips).
-    this.tutorial = game.tutorial ? new TutorialView(root, { director: game.tutorial }) : null;
+    this.tutorial = game.tutorial
+      ? new TutorialView(root, {
+        director: game.tutorial,
+        onFocus: (pt) => {
+          const cam = game.renderer && game.renderer.camera;
+          if (cam && pt) {
+            sfx.play('click');
+            cam.centerOn(pt.x, pt.y);
+          }
+        },
+      })
+      : null;
     // A campaign mission shows its objectives there too (and no checklist or gameplay tips).
-    this.missionView = !game.tutorial && game.mission ? new CampaignView(root, { viewState: this.vs }) : null;
+    this.missionView = !game.tutorial && game.mission
+      ? new CampaignView(root, {
+        viewState: this.vs,
+        getBuildingsLost: () => this.game.myBuildingsLost || 0,
+        onFocus: (target) => {
+          const cam = game.renderer && game.renderer.camera;
+          if (!cam) return;
+          if (target && target.at && Number.isFinite(target.at.x) && Number.isFinite(target.at.y)) {
+            sfx.play('click');
+            cam.centerOn(target.at.x, target.at.y);
+          } else {
+            this.focusTownCenter();
+          }
+        },
+      })
+      : null;
     const guided = () => !!(this.tutorial || this.missionView);
     // New players get the "getting started" checklist until they close or finish it.
     this.tips = null;
@@ -575,10 +715,24 @@ export class Hud {
     setHidden(this.topRight, !me);
     setText(this.clock, formatClock(vs.time));
     const atmo = game.renderer && game.renderer.atmo;
-    this.sky.update(atmo ? atmo.hour : hourAt(vs.renderTime || vs.time || 0));
+    const mutId = (game.renderer && game.renderer.mutatorId) || (vs.setup && vs.setup.mutator && vs.setup.mutator !== 'none' ? vs.setup.mutator : null);
+    this.sky.update(atmo ? atmo.hour : hourAt(vs.renderTime || vs.time || 0), game.renderer && game.renderer.weather, game.renderer && game.renderer.weatherLand, mutId);
+    if (mutId !== this.mutChipSig) {
+      this.mutChipSig = mutId || '';
+      const mut = mutId ? ASCENSION_MUTATOR_BY_ID[mutId] : null;
+      setHidden(this.mutChip, !mut || mut.id === 'none');
+      if (mut && mut.id !== 'none') {
+        setText(this.mutIcon, mut.icon || '🌙');
+        const bonusPct = Math.round(((mut.mult || 1) - 1) * 100);
+        setText(this.mutText, bonusPct > 0 ? `${mut.name} +${bonusPct}%` : mut.name);
+        for (const k of ['blood_moon', 'wrath_titans', 'oracle_storm', 'war_council']) setClass(this.mutChip, `is-${k}`, mut.id === k);
+        this.mutChip.title = `${mut.name} — ${mut.desc}\nClick to inspect Active Blessings & Mutator rules.`;
+      }
+    }
     if (!this.taunt.hidden && this.endScreenUp()) this.hideTaunt();
     this.updatePeace();
     this.updateRelics();
+    this.updateBoons(me);
     this.updateWaves();
     this.updateSites();
     const s = game.session;
@@ -620,6 +774,7 @@ export class Hud {
     this.updateDeleteButton();
     if (this.roster) this.roster.update(now);
     this.groupBar.update(now);
+    this.rites.update(now);
     if (!this.groupBar.root.hidden) setStyle(this.groupBar.root, 'left', `${this.groupBarLeft()}px`);
     const input = game.input;
     const mode = input ? input.cardMode() : 'root';
@@ -681,7 +836,126 @@ export class Hud {
     if (sig === this.relicSig) return;
     this.relicSig = sig;
     setText(this.rRelics.v, `${c.count}/${c.total}`);
-    this.rRelics.n.title = c.title;
+    this.rRelics.n.title = `${c.title}\nClick to jump between discovered Relics.`;
+  }
+
+  /** Cycle camera across Sacred Sites (contested/neutral first). */
+  cycleSite() {
+    const sites = orderedSites(this.vs);
+    if (!sites.length) return;
+    const s = sites[this.siteCycle % sites.length];
+    this.siteCycle = (this.siteCycle + 1) % sites.length;
+    sfx.play('click');
+    const cam = this.game.renderer && this.game.renderer.camera;
+    if (cam && typeof cam.centerOn === 'function') cam.centerOn(s.x, s.y);
+  }
+
+  /** Cycle camera across fog-safe known/discovered Relics (free unclaimed first). */
+  cycleRelic() {
+    const list = knownRelicTargets(this.vs);
+    if (!list.length) {
+      this.showError('Explore the map to discover Relics.');
+      return;
+    }
+    const r = list[this.relicCycle % list.length];
+    this.relicCycle = (this.relicCycle + 1) % list.length;
+    sfx.play('click');
+    const cam = this.game.renderer && this.game.renderer.camera;
+    if (cam && typeof cam.centerOn === 'function') cam.centerOn(r.x, r.y);
+  }
+
+  /** Select and focus the player's Town Center from the top-right Age/Tier pill. */
+  focusTownCenter() {
+    const tc = [...this.vs.entities.values()].find((e) => e.k === 'b' && e.o === this.vs.myIndex && e.t === 'town_center');
+    if (!tc) return;
+    sfx.play('click');
+    if (this.game.selection) this.game.selection.set([tc.id]);
+    const cam = this.game.renderer && this.game.renderer.camera;
+    if (cam && typeof cam.centerOn === 'function') cam.centerOn(tc.x, tc.y);
+  }
+
+  /** Active Blessings chip & non-blocking Oracle Boon Draft Bar. */
+  updateBoons(me) {
+    const blocked = !!(this.game.replay || this.endScreenUp() || (this.overlays && this.overlays.open));
+    this.boonBar.update(me, blocked);
+    const openBoon = !!(this.boonBar.showing && !this.boonBar.minimized);
+    this.root.classList.toggle('has-boon', openBoon);
+    const dlgOpen = !!(this.dialogue && this.dialogue.showing);
+    this.root.classList.toggle('has-dialogue', dlgOpen);
+    if (dlgOpen) this.dialogue.el.classList.toggle('is-above-boon', openBoon);
+    const list = me && Array.isArray(me.bn) ? me.bn : [];
+    const mutId = this.vs && this.vs.setup && this.vs.setup.mutator && this.vs.setup.mutator !== 'none' ? this.vs.setup.mutator : null;
+    const totalCount = list.length + (mutId ? 1 : 0);
+    setHidden(this.rBoons.n, totalCount === 0);
+    if (totalCount === 0 || this.endScreenUp()) {
+      if (this.boonsOpen) this.toggleBoonsLedger(false);
+      if (totalCount === 0) return;
+    }
+    const sig = `${mutId || ''}|${list.join('|')}`;
+    if (sig === this.boonChipSig) return;
+    this.boonChipSig = sig;
+    setText(this.rBoons.v, String(totalCount));
+    const lines = ['Active Blessings (click to inspect)'];
+    for (const id of list) {
+      const b = getBoon(id);
+      if (b) lines.push(`${b.icon || '✨'} ${b.name}: ${b.description}`);
+    }
+    this.rBoons.n.title = lines.join('\n');
+    this.renderBoonsLedger(list, mutId);
+  }
+
+  /** Open or close the interactive Active Blessings Ledger popover below the top bar. */
+  toggleBoonsLedger(force = undefined) {
+    this.boonsOpen = typeof force === 'boolean' ? force : !this.boonsOpen;
+    setHidden(this.boonsLedger, !this.boonsOpen);
+    setClass(this.rBoons.n, 'is-open', this.boonsOpen);
+    this.rBoons.n.setAttribute('aria-expanded', String(this.boonsOpen));
+    if (this.boonsOpen && typeof this.rBoons.n.getBoundingClientRect === 'function') {
+      const br = this.rBoons.n.getBoundingClientRect();
+      const rr = this.roster && this.roster.root && typeof this.roster.root.getBoundingClientRect === 'function'
+        ? this.roster.root.getBoundingClientRect()
+        : null;
+      const minLeft = rr && rr.width > 0 ? rr.right + 12 : 12;
+      const vw = (typeof window !== 'undefined' && window.innerWidth) || 1280;
+      const panelW = this.boonsLedger.offsetWidth || 380;
+      const x = Math.max(minLeft, Math.min(br.left, vw - panelW - 12));
+      this.boonsLedger.style.left = `${Math.round(x)}px`;
+    }
+  }
+
+  renderBoonsLedger(list, mutId) {
+    const groups = groupActiveBlessings(list, mutId);
+    const closeBtn = el('button', 'hud-bl-close', '✕');
+    closeBtn.type = 'button';
+    closeBtn.tabIndex = -1;
+    closeBtn.setAttribute('aria-label', 'Close Active Blessings');
+    closeBtn.addEventListener('click', () => this.toggleBoonsLedger(false));
+    const sections = groups.map((g) => el('div', `hud-bl-sec is-${g.id}`,
+      el('div', 'hud-bl-sec-h', `${g.label} (${g.items.length})`),
+      el('div', 'hud-bl-items', ...g.items.map((b) => el('div', 'hud-bl-item',
+        el('span', 'hud-bl-ico', b.icon || '✨'),
+        el('div', 'hud-bl-txt',
+          el('b', null, b.name),
+          el('small', null, b.description)))))));
+    this.boonsLedger.replaceChildren(
+      el('div', 'hud-bl-head',
+        el('span', 'hud-bl-title', '🔮 Active Blessings'),
+        closeBtn),
+      el('div', 'hud-bl-body', ...sections));
+  }
+
+  /** Show a combat killstreak or feat ribbon if no ArrivalCard or end screen is covering it. */
+  showMomentum(callout) {
+    if (this.endScreenUp() || this.arrival.showing) return false;
+    return this.momentum.show(callout);
+  }
+
+  /** Show a campaign story character dialogue portrait banner. */
+  showDialogue(spec) {
+    if (this.endScreenUp()) return false;
+    const ok = this.dialogue.show(spec);
+    if (ok) this.dialogue.el.classList.toggle('is-above-boon', !!(this.boonBar && this.boonBar.showing && !this.boonBar.minimized));
+    return ok;
   }
 
   /** The Decade of Peace chip: the countdown, one reminder at each PEACE_WARNINGS mark, gone when the peace is over. */
@@ -708,6 +982,30 @@ export class Hud {
     setClass(this.waveChip, 'is-ending', sv.next <= WAVE_WARNING);
     const coming = sv.wave + 1;
     const close = sv.next <= WAVE_WARNING;
+    // Live tooltip naming the next Trial Milestone Chest & personal best wave
+    if (sv.wave !== this.waveTipWave) {
+      this.waveTipWave = sv.wave;
+      const prog = getProgression();
+      const nextChest = TRIAL_MILESTONES.find((tm) => sv.wave < tm.wave) || null;
+      const bestWave = Math.max(sv.wave, prog.bestTrialWave || 0);
+      this.waveChip.title = [
+        `${SURVIVAL_NAME} — Wave ${sv.wave}${bestWave > 0 ? ` (Best: Wave ${bestWave})` : ''}`,
+        nextChest ? `Next Milestone Chest: Wave ${nextChest.wave} · ${nextChest.name} (${nextChest.reward})` : 'All 5 Trial Milestone Chests conquered!',
+      ].join('\n');
+    }
+    // Live milestone toast when crossing a Trial Milestone wave (3, 5, 10, 15, 20)
+    if (sv.wave > 0 && !this.vs.gameOver) {
+      if (this.trialMilestoneSeen === undefined) this.trialMilestoneSeen = sv.wave;
+      else if (sv.wave > this.trialMilestoneSeen) {
+        for (const tm of TRIAL_MILESTONES) {
+          if (tm.wave > this.trialMilestoneSeen && tm.wave <= sv.wave) {
+            this.message(`Trial Milestone: ${tm.name} (Wave ${tm.wave} · ${tm.reward})!`, 'good', { icon: tm.icon || '🏆' });
+            sfx.play('milestone', { volume: 0.72 });
+          }
+        }
+        this.trialMilestoneSeen = sv.wave;
+      }
+    }
     // A game first seen inside the last seconds before a wave stays quiet about that one.
     if (this.waveWarned === null) this.waveWarned = close ? coming : coming - 1;
     if (close && this.waveWarned < coming && !this.vs.gameOver) {
@@ -773,47 +1071,124 @@ export class Hud {
     this.cardView.flash(slot);
   }
 
-  /** Own living gods, oldest first. */
+  /** Own living gods (up to 3, oldest first). */
   ownGods() {
     const vs = this.vs;
-    const out = [];
+    const gods = [];
     for (const e of vs.entities.values()) {
       if (e.k !== 'u' || e.o !== vs.myIndex) continue;
       const d = UNITS[e.t];
-      if (d && d.class === 'god') out.push(e);
+      if (d && d.class === 'god') gods.push(e);
     }
-    out.sort((a, b) => a.id - b.id);
-    return out.slice(0, 3);
+    gods.sort((a, b) => a.id - b.id);
+    return gods.slice(0, 3);
+  }
+
+  /** Own living Titan, or null. */
+  ownTitan() {
+    const vs = this.vs;
+    for (const e of vs.entities.values()) {
+      if (e.k !== 'u' || e.o !== vs.myIndex) continue;
+      const d = UNITS[e.t];
+      if (d && d.class === 'titan') return e;
+    }
+    return null;
   }
 
   updateGods() {
-    const gods = this.ownGods();
-    const sig = gods.map((g) => g.id).join(',');
+    const heroes = this.ownGods();
+    const titan = this.ownTitan();
+    if (titan) heroes.push(titan);
+    const sig = heroes.map((g) => g.id).join(',');
     if (sig !== this.godSig) {
       this.godSig = sig;
       this.gods.textContent = '';
-      this.godEls = gods.map((g, i) => {
-        const b = el('button', 'hud-god hud-panel');
+      this.godEls = heroes.map((g, i) => {
+        const def = UNITS[g.t];
+        const isTitan = !!(def && def.class === 'titan');
+        const b = el('button', `hud-god hud-panel${isTitan ? ' is-titan' : ''}`);
         b.type = 'button';
         b.tabIndex = -1;
-        b.title = `${UNITS[g.t].name} — click to select, double-click to center (F${i + 1})`;
+        b.title = isTitan
+          ? `${def.name} (Titan) — click to select, double-click to center (F4)`
+          : `${def.name} — click to select, double-click to center (F${i + 1})`;
         const lv = el('span', 'hud-god-lv');
-        const bar = el('div', 'hud-god-bar', el('i', 'hi-bar-fill'));
-        b.append(el('span', 'hud-god-key', `F${i + 1}`), el('span', 'hud-god-icon', UNITS[g.t].icon || '⭐'), lv, bar);
+        const ult = el('span', 'hud-god-ult', 'R');
+        ult.title = 'Ultimate ready (R)';
+        ult.hidden = true;
+        const ghost = el('i', 'hi-bar-ghost');
+        const fill = el('i', 'hi-bar-fill');
+        const bar = el('div', 'hud-god-bar', ghost, fill);
+        const xpFill = el('i', 'hud-god-xp-fill');
+        const xpBar = el('div', 'hud-god-xp', xpFill);
+        if (isTitan) {
+          lv.hidden = true;
+          xpBar.hidden = true;
+        }
+        b.append(
+          el('span', 'hud-god-key', isTitan ? 'F4' : `F${i + 1}`),
+          ult,
+          el('span', 'hud-god-icon', (def && def.icon) || '⭐'),
+          lv,
+          bar,
+          xpBar,
+        );
         b.addEventListener('mousedown', (e) => e.preventDefault());
-        b.addEventListener('click', (e) => this.game.input && this.game.input.selectGod(i, e.detail >= 2, e.shiftKey));
+        b.addEventListener('click', (e) => {
+          if (isTitan) {
+            if (this.game.input && typeof this.game.input.selectTitan === 'function') {
+              this.game.input.selectTitan(e.detail >= 2, e.shiftKey);
+            } else if (this.game.selection) {
+              if (e.shiftKey) this.game.selection.add([g.id]);
+              else this.game.selection.set([g.id]);
+              if (e.detail >= 2 && this.game.input) this.game.input.centerOnSelection();
+              else if (this.game.input) this.game.input.afterSelect();
+            }
+          } else if (this.game.input) {
+            this.game.input.selectGod(i, e.detail >= 2, e.shiftKey);
+          }
+        });
         this.gods.appendChild(b);
-        return { id: g.id, b, lv, fill: bar.firstChild };
+        return { id: g.id, def, isTitan, b, lv, ult, ghost, fill, xpFill, prevF: -1 };
       });
     }
     const sel = this.game.selection;
     for (const ge of this.godEls) {
       const g = this.vs.entities.get(ge.id);
       if (!g) continue;
-      const f = g.mhp > 0 ? g.hp / g.mhp : 0;
+      const f = g.mhp > 0 ? Math.max(0, Math.min(1, g.hp / g.mhp)) : 0;
       setStyle(ge.fill, 'width', pct(f));
       setStyle(ge.fill, 'background', hpColor(f));
-      setText(ge.lv, String(g.lv || 1));
+      if (ge.prevF < 0 || f > ge.prevF) {
+        ge.ghost.classList.add('is-instant');
+        setStyle(ge.ghost, 'width', pct(f));
+        void ge.ghost.offsetWidth;
+        ge.ghost.classList.remove('is-instant');
+      } else if (f < ge.prevF) {
+        setStyle(ge.ghost, 'width', pct(f));
+      }
+      ge.prevF = f;
+      const glv = g.lv || 1;
+      if (!ge.isTitan) {
+        let xpFrac = 1;
+        if (glv < GOD_MAX_LEVEL) {
+          const curFloor = GOD_XP_LEVELS[glv - 1] || 0;
+          const nextFloor = GOD_XP_LEVELS[glv] || (curFloor + 1);
+          xpFrac = Math.max(0, Math.min(1, ((g.xp || 0) - curFloor) / Math.max(1, nextFloor - curFloor)));
+        }
+        setStyle(ge.xpFill, 'width', pct(xpFrac));
+        setText(ge.lv, String(glv));
+      }
+      const rAb = ge.def && Array.isArray(ge.def.abilities) ? ge.def.abilities.find((a) => a.key === 'R') : null;
+      const ultUnlocked = !!rAb && (ge.isTitan || glv >= (rAb.unlockLevel || 4));
+      const ultReady = ultUnlocked && !((g.cd && g.cd[rAb.id]) > 0);
+      const ultTip = rAb ? `${rAb.name} ready (R)` : 'Ultimate ready (R)';
+      if (ge.ultTitle !== ultTip) {
+        ge.ultTitle = ultTip;
+        ge.ult.title = ultTip;
+      }
+      setHidden(ge.ult, !ultReady);
+      setClass(ge.b, 'is-ult-ready', ultReady);
       setClass(ge.b, 'is-selected', sel.has(ge.id));
       setClass(ge.b, 'is-hurt', f < 0.35);
     }
@@ -1176,13 +1551,49 @@ export class Hud {
 
   /** My god or Titan has arrived: the arrival card, which takes the banner's place while it shows. */
   showArrival(def, opts) {
-    return this.takeBanner(this.arrival.show(def, opts));
+    let onFocus = opts && typeof opts.onFocus === 'function' ? opts.onFocus : null;
+    if (!onFocus && opts && Number.isInteger(opts.id) && !opts.foe && !Number.isFinite(opts.wave)) {
+      const uid = opts.id;
+      onFocus = () => {
+        const u = this.vs && this.vs.entities && this.vs.entities.get(uid);
+        if (!u) return;
+        if (this.game.selection) this.game.selection.set([u.id]);
+        const cam = this.game.renderer && this.game.renderer.camera;
+        if (cam && typeof cam.centerOn === 'function') cam.centerOn(u.ix ?? u.x, u.iy ?? u.y);
+      };
+    } else if (!onFocus && opts && opts.at && Number.isFinite(opts.at.x) && Number.isFinite(opts.at.y)) {
+      const at = opts.at;
+      onFocus = () => {
+        const cam = this.game.renderer && this.game.renderer.camera;
+        if (cam && typeof cam.centerOn === 'function') cam.centerOn(at.x, at.y);
+      };
+    }
+    const ok = this.arrival.show(def, { ...(opts || {}), onFocus });
+    if (ok && this.momentum) this.momentum.hide();
+    return this.takeBanner(ok);
   }
 
   /** My settlement reached `tier`: the same card, with the tier's name and what it opens. */
   showAge(tier) {
     const me = this.vs && this.vs.me;
-    return this.takeBanner(this.arrival.showSpec(ageSpec(tier, me && me.pantheon)));
+    const ok = this.arrival.showSpec(ageSpec(tier, me && me.pantheon), { onFocus: () => this.focusTownCenter() });
+    if (ok && this.momentum) this.momentum.hide();
+    return this.takeBanner(ok);
+  }
+
+  /** A major God Power (Town Strike or City Cataclysm) has been unleashed. */
+  showPower(pw, opts) {
+    let onFocus = opts && typeof opts.onFocus === 'function' ? opts.onFocus : null;
+    if (!onFocus && opts && opts.at && Number.isFinite(opts.at.x) && Number.isFinite(opts.at.y)) {
+      const at = opts.at;
+      onFocus = () => {
+        const cam = this.game.renderer && this.game.renderer.camera;
+        if (cam && typeof cam.centerOn === 'function') cam.centerOn(at.x, at.y);
+      };
+    }
+    const ok = this.arrival.showSpec(powerSpec(pw, opts), { onFocus });
+    if (ok && this.momentum) this.momentum.hide();
+    return this.takeBanner(ok);
   }
 
   takeBanner(shown) {
@@ -1294,6 +1705,9 @@ export class Hud {
     clearTimeout(this.bannerTimer);
     clearTimeout(this.dangerTimer);
     this.arrival.cleanup();
+    this.momentum.cleanup();
+    this.dialogue.cleanup();
+    this.boonBar.dispose();
     clearTimeout(this.tauntTimer);
     for (const line of this.msgs.children) clearTimeout(line._timer);
     if (this._layoutRO) this._layoutRO.disconnect();

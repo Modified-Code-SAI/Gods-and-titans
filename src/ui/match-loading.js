@@ -8,6 +8,7 @@
 import { getPantheon } from '../data/index.js';
 import { MISSION_BY_ID, chapterOf } from '../data/campaign.js';
 import { getProgress, isUnlocked } from '../game/campaign-progress.js';
+import { getProgression } from '../game/progression.js';
 import { buildChapterMap } from './campaign-map.js';
 import { TUTORIAL_STEPS } from '../game/tutorial.js';
 import { landscapeInfo } from '../data/landscapes.js';
@@ -16,9 +17,25 @@ import { PANTHEON_EMBLEMS } from './menu-model.js';
 import { displayColor } from '../team-colors.js';
 import { sanitizeName } from '../net/protocol.js';
 import { safeColor } from './hud-dom.js';
+import { ASCENSION_MUTATOR_BY_ID, DIFFICULTY_BY_ID, CHAPTER_RELIC_BY_ID, WAR_COUNCIL_BY_ID } from '../data/progression.js';
 
 const LEVELS = { easy: 'Easy', normal: 'Normal', hard: 'Hard', brutal: 'Brutal' };
 const SIZES = { small: 'Small map', medium: 'Medium map' };
+
+/** Collect deduplicated War Council upgrades & Chapter Relics from a match setup. */
+function loadoutSummary(setup) {
+  const hero = setup && Array.isArray(setup.players) ? setup.players[0] : null;
+  const ids = new Set();
+  if (setup && Array.isArray(setup.campaignBoons)) for (const id of setup.campaignBoons) ids.add(id);
+  if (hero && Array.isArray(hero.boons)) for (const id of hero.boons) ids.add(id);
+  const relics = [];
+  let councilCount = 0;
+  for (const id of ids) {
+    if (CHAPTER_RELIC_BY_ID[id]) relics.push(CHAPTER_RELIC_BY_ID[id]);
+    else if (WAR_COUNCIL_BY_ID[id]) councilCount++;
+  }
+  return { relics, councilCount };
+}
 
 /**
  * The sides of a setup, in team order: [{ team, players: [{ name, pantheon, emblem, color, who, me }] }].
@@ -100,6 +117,18 @@ export function buildMatchup(setup, myIndex = -1) {
   wrap.append(row);
   const terms = matchTerms(setup);
   if (terms) wrap.append(el('div', 'mw-ld-terms', terms));
+  const mut = setup && setup.mutator && setup.mutator !== 'none' ? ASCENSION_MUTATOR_BY_ID[setup.mutator] : null;
+  const { relics, councilCount } = loadoutSummary(setup);
+  if (mut || relics.length || councilCount > 0) {
+    const strip = el('div', 'mw-ld-loadout');
+    if (mut) {
+      const bonus = mut.mult > 1 ? `+${Math.round((mut.mult - 1) * 100)}% Favor & XP` : 'War Council Active';
+      strip.append(el('span', 'mw-ld-badge', `${mut.icon} ${mut.name} · ${bonus}`));
+    }
+    if (councilCount > 0) strip.append(el('span', 'mw-ld-badge is-wc', `⚒️ ${councilCount} War Council Blessing${councilCount === 1 ? '' : 's'}`));
+    for (const r of relics) strip.append(el('span', 'mw-ld-badge is-relic', `${r.icon} ${r.name}`));
+    wrap.append(strip);
+  }
   return wrap;
 }
 
@@ -135,16 +164,33 @@ export function buildMissionCard(setup) {
   if (!spec) return null;
   const wrap = el('div', `mw-ld-mission is-${spec.chapter.id}`);
   wrap.append(el('div', 'mw-ld-kicker', spec.kicker), el('div', 'mw-ld-title', spec.title), el('div', 'mw-ld-place', spec.place));
+  const diffId = setup && (setup.campaignDiff || setup.campaignDifficulty);
+  const diff = diffId ? DIFFICULTY_BY_ID[diffId] : null;
+  const { relics, councilCount } = loadoutSummary(setup);
+  if (diff || relics.length || councilCount > 0) {
+    const strip = el('div', 'mw-ld-loadout');
+    if (diff) {
+      const mText = diff.mult === 1 ? '1.0× Favor & XP' : `${diff.mult.toFixed(1)}× Favor & XP`;
+      strip.append(el('span', 'mw-ld-badge', `${diff.icon} ${diff.name} · ${mText}`));
+    }
+    if (councilCount > 0) strip.append(el('span', 'mw-ld-badge is-wc', `⚒️ ${councilCount} War Council Blessing${councilCount === 1 ? '' : 's'}`));
+    for (const r of relics) strip.append(el('span', 'mw-ld-badge is-relic', `${r.icon} ${r.name}`));
+    wrap.append(strip);
+  }
   let progress = null;
+  let prog = null;
   try {
     progress = getProgress();
+    prog = getProgression();
   } catch {
     progress = null;
+    prog = null;
   }
   try {
     const map = buildChapterMap(spec.chapter, {
       isOpen: (x) => x === spec.mission || (progress ? isUnlocked(x.id, progress) : x.n <= spec.mission.n),
       isWon: (x) => (progress ? !!progress.won[x.id] : x.n < spec.mission.n),
+      starsOf: (x) => (prog && prog.missionStars && prog.missionStars[x.id] ? prog.missionStars[x.id].stars : (progress && progress.won[x.id] ? 1 : 0)),
       onPick: () => {},
     });
     map.select(spec.mission);

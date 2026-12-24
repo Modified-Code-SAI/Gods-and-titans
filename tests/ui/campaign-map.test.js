@@ -57,3 +57,31 @@ test('open, won and locked stops; the road; picking and selecting', () => {
   assert.ok(map.stops[2].classList.contains('is-selected'));
   assert.ok(!map.stops[1].classList.contains('is-selected'));
 });
+
+test('starsOf marks 3-star Mastered stops and attaches golden star pills without breaking default usage', () => {
+  const c = CHAPTERS[0];
+  const [m1, m2, m3] = c.missions;
+  const map = buildChapterMap(c, {
+    isOpen: (m) => m === m1 || m === m2 || m === m3,
+    isWon: (m) => m === m1 || m === m2,
+    starsOf: (m) => (m === m1 ? 3 : m === m2 ? 2 : 0),
+    onPick: () => {},
+  });
+  const findByClass = (node, cls) => {
+    if (!node) return null;
+    const raw = node.getAttribute ? (node.getAttribute('class') || '') : '';
+    if (raw.split(/\s+/).includes(cls)) return node;
+    for (const ch of node.children || []) {
+      const hit = findByClass(ch, cls);
+      if (hit) return hit;
+    }
+    return null;
+  };
+  assert.match(map.stops[0].getAttribute('class'), /is-mastered/);
+  assert.doesNotMatch(map.stops[1].getAttribute('class'), /is-mastered/);
+  assert.equal(findByClass(map.stops[0], 'mw-cmap-star-txt').textContent, '★★★');
+  assert.equal(findByClass(map.stops[1], 'mw-cmap-star-txt').textContent, '★★☆');
+  assert.equal(findByClass(map.stops[2], 'mw-cmap-star-txt'), null);
+  map.select(m1);
+  assert.match(findByClass(map.el, 'mw-cmap-place').textContent, /★★★/);
+});

@@ -91,8 +91,14 @@ export const ACHIEVEMENTS = [
     test: (m, c) => c.wins >= 25, progress: (c) => count(c.wins, 25) },
   { id: 'all_pantheons', group: 'career', name: 'Pantheon of Pantheons', icon: '🌟', desc: `Win with all ${PANTHEON_LIST.length} pantheons.`,
     test: (m, c) => pantheonsWon(c) >= PANTHEON_LIST.length, progress: (c) => count(pantheonsWon(c), PANTHEON_LIST.length) },
+  { id: 'master_smith', group: 'career', name: 'Master of the Forge', icon: '⚒️', desc: 'Forge 6 permanent upgrades in the War Council.',
+    test: (m, c) => (c.best.upgrades || 0) >= 6, progress: (c) => count(c.best.upgrades || 0, 6) },
+  { id: 'star_archon', group: 'career', name: 'Starlight Archon', icon: '⭐', desc: 'Earn 15 Mastery Stars across the Campaign.',
+    test: (m, c) => (c.best.stars || 0) >= 15, progress: (c) => count(c.best.stars || 0, 15) },
   // ---- pantheons
   ...pantheonAchievements,
+  { id: 'pantheon_paragon', group: 'pantheon', name: 'Pantheon Paragon', icon: '👑', desc: 'Raise any pantheon to Mastery Level 5.',
+    test: (m, c) => (c.best.mastery || 0) >= 5, progress: (c) => count(c.best.mastery || 0, 5) },
   // ---- gods and titans
   { id: 'answered_prayer', group: 'divine', name: 'Answered Prayer', icon: '🙏', desc: 'Summon a god.',
     test: (m) => m.godsSummoned >= 1 },
@@ -108,6 +114,8 @@ export const ACHIEVEMENTS = [
     test: (m) => m.powersCast >= 1 },
   { id: 'relic_keeper', group: 'divine', name: 'Keeper of Relics', icon: '🔮', desc: 'Bring a relic home to your Temple.',
     test: (m) => m.relicsHoused >= 1 },
+  { id: 'oracle_favored', group: 'divine', name: 'Oracle\'s Chosen', icon: '✨', desc: 'Claim 3 Oracle\'s Blessings in a single battle.',
+    test: (m) => (m.boonsChosen || 0) >= 3 },
   // ---- battle
   { id: 'champion', group: 'battle', name: RANK_NAMES[RANK_MAX], icon: '🥇', desc: `Raise a soldier to the rank of ${RANK_NAMES[RANK_MAX]}.`,
     test: (m) => m.maxRank >= RANK_MAX },
@@ -153,6 +161,8 @@ export const ACHIEVEMENTS = [
     test: (m) => !!m.daily && m.daily.streak >= 7, progress: (c) => count(c.best.streak, 7) },
   { id: 'the_long_war', group: 'challenge', name: 'The Long War', icon: '⏳', desc: 'Play one game for an hour of game time.',
     test: (m) => m.time >= 60 * 60 },
+  { id: 'blood_moon_victor', group: 'challenge', name: 'Blood Moon Conqueror', icon: '🌙', desc: 'Win a solo battle under the Blood Moon or Wrath of Titans Ascension Mutator.',
+    test: (m) => won(m) && (m.mutator === 'blood_moon' || m.mutator === 'wrath_titans') },
   // ---- campaign
   ...chapterAchievements,
 ];

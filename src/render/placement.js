@@ -10,7 +10,7 @@ import { MAX_WALL_LINE } from '../config.js';
 import { buildBuildingModel } from './models/building-models.js';
 import { footprintHeight, heightAt } from './height.js';
 import { NoBuildZone } from './no-build-zone.js';
-import { RangeRing, buildingReach } from './range-ring.js';
+import { RangeRing, placementRingSpec } from './range-ring.js';
 
 const GRID_VS = `
 attribute vec3 aCol;
@@ -29,9 +29,17 @@ varying vec2 vUv;
 varying vec3 vCol;
 void main() {
   vec2 d = min( vUv, 1.0 - vUv );
-  float edge = 1.0 - smoothstep( 0.05, 0.11, min( d.x, d.y ) );
-  float a = ( 0.26 + 0.06 * sin( uTime * 5.0 ) + edge * 0.6 ) * uAlpha;
-  gl_FragColor = vec4( vCol * ( 0.9 + 0.5 * edge ), a );
+  float border = 1.0 - smoothstep( 0.032, 0.068, min( d.x, d.y ) );
+  // crisp architectural L-brackets at all four corners of each footprint tile
+  float arm = 1.0 - smoothstep( 0.18, 0.24, max( d.x, d.y ) );
+  float corner = ( 1.0 - smoothstep( 0.055, 0.095, min( d.x, d.y ) ) ) * arm;
+  float sweep = 0.5 + 0.5 * sin( ( vUv.x + vUv.y ) * 4.5 - uTime * 3.4 );
+  float fill = 0.17 + 0.07 * sweep + 0.04 * sin( uTime * 4.2 );
+  float cDist = length( vUv - 0.5 );
+  float pip = ( 1.0 - smoothstep( 0.055, 0.09, cDist ) ) * 0.45;
+  float a = clamp( fill + border * 0.42 + corner * 0.65 + pip, 0.0, 0.96 ) * uAlpha;
+  vec3 col = vCol * ( 0.9 + 0.35 * border + 0.55 * corner ) + vec3( 0.25 ) * corner;
+  gl_FragColor = vec4( col, a );
   #include <colorspace_fragment>
 }`;
 
@@ -39,7 +47,6 @@ const OK_COLOR = new THREE.Color('#3cff5a');
 const BAD_COLOR = new THREE.Color('#ff3328');
 const GOLD_COLOR = new THREE.Color('#ffd64a');
 const MAX_TILES = 36; // up to 6×6
-const RANGE_COLOR = new THREE.Color('#ffe7a8'); // the ghost's range ring: warm white-gold, whatever the tint
 const GLIDE = 28; // 1/s: how fast the ghost catches up with the tile under the cursor
 
 /** Footprint tile grid draped on the terrain. */
@@ -236,7 +243,8 @@ export class PlacementLayer {
     this.manorGrid.mesh.renderOrder = 4;
     this.lineGrid = new FootprintGrid(parent, map, MAX_WALL_LINE);
     this.zone = new NoBuildZone(parent, map); // shown with the ghost, whichever kind
-    this.range = new RangeRing(parent, map); // a shooting building's reach, under its ghost
+    this.range = new RangeRing(parent, map); // attack / drop-off / sacred perimeter under the ghost
+    this._ringColor = new THREE.Color('#ffe7a8');
     this.at = new THREE.Vector3(); // where the ghost is heading (it glides there in update)
     this.ghost = null; // { type, model, mats }
     this.line = { type: null, ghosts: [] }; // the segments of a dragged wall line: { model, valid, mask }
@@ -310,9 +318,11 @@ export class PlacementLayer {
     g.model.root.visible = true;
     this.at.set(tx + size / 2, footprintHeight(this.map, tx, ty, size), ty + size / 2);
     if (snap) g.model.root.position.copy(this.at);
-    const reach = buildingReach(def, rangeBonus);
-    if (reach > 0) this.range.set(this.at.x, this.at.z, reach, RANGE_COLOR, allOk ? 1 : 0.45);
-    else this.range.hide();
+    const ring = placementRingSpec(def, rangeBonus);
+    if (ring && ring.radius > 0) {
+      this._ringColor.set(ring.color);
+      this.range.set(this.at.x, this.at.z, ring.radius, this._ringColor, allOk ? ring.strength : 0.45 * ring.strength);
+    } else this.range.hide();
     this.grid.set(tx, ty, size, valid, tiles);
     if (allOk && manorOrigin && manorOrigin.size > 0) this.manorGrid.setGold(manorOrigin.tx, manorOrigin.ty, manorOrigin.size);
     else this.manorGrid.hide();

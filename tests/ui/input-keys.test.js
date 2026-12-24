@@ -7,7 +7,8 @@ import { test, before } from 'node:test';
 import assert from 'node:assert/strict';
 import { ViewState } from '../../src/game/view-state.js';
 import { Selection } from '../../src/ui/hud-selection.js';
-import { InputController } from '../../src/ui/input.js';
+import { InputController, abilityTargetingInfo } from '../../src/ui/input.js';
+import { UNITS } from '../../src/data/index.js';
 import { getCommandCard, withCardKeys } from '../../src/ui/command-card.js';
 import { cardKeysOf, rebind } from '../../src/ui/key-bindings.js';
 import { getSettings, saveSettings, _resetSettingsForTests } from '../../src/settings.js';
@@ -239,4 +240,62 @@ test('in a replay, a camera action rebound to one of the replay bar\'s keys wins
   assert.deepEqual(barKeys, [' ', 'e'], 'Space (the default camera key) and E stay the replay bar\'s');
   input.dispose();
   _resetSettingsForTests();
+});
+
+test('F4 selects the own Titan without blocking Alt+F4, and double-tap centers on it', () => {
+  const { world, sel, input, key, push } = setup();
+  const titan = spawn(world, 0, 'greek_kronos', 18, 22);
+  push();
+  const centered = [];
+  input.game.renderer.camera.centerOn = (x, y) => centered.push([x, y]);
+  input.game.hud.ownTitan = () => input.vs.entities.get(titan.id);
+  let altPrevented = false;
+  key('F4', { altKey: true, preventDefault: () => { altPrevented = true; } });
+  assert.equal(altPrevented, false, 'Alt+F4 stays reserved for the OS');
+  assert.deepEqual(sel.ids, []);
+  key('F4');
+  assert.deepEqual(sel.ids, [titan.id], 'F4 selects the living Titan');
+  assert.equal(centered.length, 0);
+  key('F4');
+  assert.equal(centered.length, 1, 'double-tap F4 centers the camera on the Titan');
+  input.dispose();
+});
+
+test('aiming a God AoE ability draws a terrain cast-range ring and elemental AoE reticle (dashed when out of range)', () => {
+  const { world, sel, input, key, push } = setup();
+  const zeus = spawn(world, 0, 'greek_zeus', 20, 20);
+  zeus.level = 5;
+  push();
+  const castCalls = [];
+  let hiddenCount = 0;
+  input.game.renderer.setCastRange = (x, y, rad, col) => castCalls.push({ x, y, rad, col });
+  input.game.renderer.hideCastRange = () => { hiddenCount++; };
+  input.game.renderer.worldToScreen = (x, y) => ({ sx: x * 20, sy: y * 20, onScreen: true });
+
+  const wrath = UNITS.greek_zeus.abilities.find((a) => a.id === 'greek_zeus_wrath_of_olympus');
+  const info = abilityTargetingInfo(wrath);
+  assert.equal(info.range, 9);
+  assert.equal(info.radius, 4);
+  assert.equal(info.element, 'lightning');
+
+  sel.set([zeus.id]);
+  key('r');
+  assert.equal(input.mode.kind, 'target');
+  assert.equal(input.mode.order, 'cast');
+  input.overCanvas = true;
+  input.updatePowerRing(input.game.renderer, { x: 24, y: 20 });
+  assert.equal(castCalls.length, 1);
+  assert.equal(castCalls[0].rad, 9);
+  assert.equal(input.powerRing.hidden, false);
+  assert.equal(input.powerRing.classList.contains('is-ability'), true);
+  assert.equal(input.powerRing.classList.contains('is-far'), false, 'within cast range');
+
+  // Cursor outside cast range marks the AoE reticle dashed (.is-far)
+  input.updatePowerRing(input.game.renderer, { x: 40, y: 20 });
+  assert.equal(input.powerRing.classList.contains('is-far'), true, 'beyond cast range');
+
+  key('Escape');
+  assert.equal(input.powerRing.hidden, true);
+  assert.ok(hiddenCount >= 1);
+  input.dispose();
 });

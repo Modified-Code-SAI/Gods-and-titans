@@ -122,6 +122,8 @@ export const WORLD_UNIFORMS = {
   uNight: { value: INITIAL.night },
   uLamp: { value: INITIAL.lamp },
   uShaft: { value: INITIAL.shaft },
+  uWetness: { value: 0 },
+  uSnow: { value: 0 },
   uLite: { value: 0 },
   uLampSpot: { value: Array.from({ length: LAMP_SPOTS }, () => new THREE.Vector4(0, 0, 0, 0)) },
 };
@@ -196,6 +198,8 @@ uniform vec3 uRimColor;
 uniform float uLamp;
 uniform float uNight;
 uniform float uShaft;
+uniform float uWetness;
+uniform float uSnow;
 uniform float uLite;
 uniform vec4 uLampSpot[ ${LAMP_SPOTS} ];
 // Warm light from the lit windows and lanterns of the buildings round about (irradiance):
@@ -224,7 +228,7 @@ float cloudShade( vec3 wp ) {
     // across the ground and thin across it, like sun through a canopy or broken cloud
     vec2 d = normalize( uSunDirW.xz + vec2( 1e-4 ) );
     vec2 n = vec2( -d.y, d.x );
-    p = d * ( dot( p, d ) * mix( 1.0, 0.45, uShaft ) ) + n * ( dot( p, n ) * mix( 1.0, 2.4, uShaft ) );
+    p = d * ( dot( p, d ) * mix( 1.0, 0.56, uShaft ) ) + n * ( dot( p, n ) * mix( 1.0, 1.75, uShaft ) );
   }
   p = p * uCloud.y + uCloud.zw * uTime * uCloud.y;
   float n = texture2D( uCloudTex, p ).r * 0.65 + texture2D( uCloudTex, p * 2.3 + 0.37 ).r * 0.35;
@@ -241,7 +245,7 @@ float cloudShade( vec3 wp ) {
  * @param {THREE.Material} mat
  * @param {{ rim?: number, cloud?: boolean, key?: string }} [o]
  */
-export function patchWorldMaterial(mat, { rim = 0, cloud = true, key = '' } = {}) {
+export function patchWorldMaterial(mat, { rim = 0, cloud = true, snow = true, wet = true, key = '' } = {}) {
   if (!mat || mat.userData.__world) return mat;
   mat.userData.__world = true;
   const prev = mat.onBeforeCompile;
@@ -255,7 +259,47 @@ export function patchWorldMaterial(mat, { rim = 0, cloud = true, key = '' } = {}
     shader.vertexShader = shader.vertexShader
       .replace('#include <common>', `#include <common>\n${PARS_VERTEX}`)
       .replace('#include <project_vertex>', `#include <project_vertex>\n${VERTEX}`);
-    let fs = shader.fragmentShader.replace('#include <common>', `#include <common>\n${WORLD_PARS_FRAGMENT}\nuniform float uRimStrength;`);
+    const skyDecl = wet && !/\buniform\s+vec3\s+uSkyHorizon\b/.test(shader.fragmentShader) ? '\nuniform vec3 uSkyHorizon;' : '';
+    let fs = shader.fragmentShader.replace('#include <common>', `#include <common>\n${WORLD_PARS_FRAGMENT}${skyDecl}\nuniform float uRimStrength;`);
+    if (snow) {
+      // Winter frost & snow dusting on upward-facing roofs, stone cornices, canopies, and boulders
+      fs = fs.replace(
+        '#include <emissivemap_fragment>',
+        `#include <emissivemap_fragment>
+        if ( uSnow > 0.005 ) {
+          vec3 wnS = inverseTransformDirection( normal, viewMatrix );
+          float upS = smoothstep( 0.48, 0.88, wnS.y );
+          float grainS = texture2D( uCloudTex, vWorldPos.xz * 0.14 + vec2( 0.23, 0.61 ) ).g;
+          float frostS = uSnow * upS * ( 0.45 + 0.35 * grainS );
+          diffuseColor.rgb = mix( diffuseColor.rgb, vec3( 0.86, 0.91, 0.98 ), frostS * 0.72 );
+        }`,
+      );
+    }
+    if (wet) {
+      // Rain-drenched wet darkening, tightened PBR roughness, and grazing sky-horizon rain sheen
+      if (fs.includes('#include <roughnessmap_fragment>')) {
+        fs = fs.replace(
+          '#include <roughnessmap_fragment>',
+          `#include <roughnessmap_fragment>
+          if ( uWetness > 0.005 ) {
+            roughnessFactor = mix( roughnessFactor, min( roughnessFactor, 0.24 ), uWetness * ( 1.0 - uSnow ) * 0.78 );
+          }`,
+        );
+      }
+      fs = fs.replace(
+        '#include <emissivemap_fragment>',
+        `#include <emissivemap_fragment>
+        if ( uWetness > 0.005 ) {
+          vec3 wnW = inverseTransformDirection( normal, viewMatrix );
+          float upW = smoothstep( -0.15, 0.72, wnW.y );
+          float wetF = uWetness * ( 1.0 - uSnow ) * ( 0.32 + 0.68 * upW );
+          diffuseColor.rgb *= mix( 1.0, 0.78, wetF );
+          float ndvW = saturate( dot( normal, normalize( vViewPosition ) ) );
+          float wetSheen = pow( 1.0 - ndvW, 3.4 ) * ( 0.25 + 0.75 * upW ) * wetF;
+          totalEmissiveRadiance += uSkyHorizon * wetSheen * 0.24;
+        }`,
+      );
+    }
     if (cloud) {
       // shade only the sunlight (not the spell and fire point lights): expand the light
       // loop if no earlier patch did, then dim the directional light where it is read
@@ -308,7 +352,7 @@ export function patchWorldMaterial(mat, { rim = 0, cloud = true, key = '' } = {}
       .replace(POINT_LIGHT_DIRECT, `if ( directLight.visible ) ${POINT_LIGHT_DIRECT}`);
     shader.fragmentShader = fs;
   };
-  mat.customProgramCacheKey = () => `${prevKey}|world${cloud ? 'c' : ''}${rim > 0 ? 'r' : ''}${key}`;
+  mat.customProgramCacheKey = () => `${prevKey}|world2${cloud ? 'c' : ''}${rim > 0 ? 'r' : ''}${snow ? 's' : ''}${wet ? 'w' : ''}${key}`;
   mat.needsUpdate = true;
   return mat;
 }

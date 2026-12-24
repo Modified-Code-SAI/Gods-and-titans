@@ -31,6 +31,77 @@ import { photoKey } from './photo-mode.js';
 
 const DRAG_THRESHOLD = 5; // px before a left press becomes a box
 const DOUBLE_MS = 350;
+
+const ABILITY_ELEMENT_COLORS = {
+  lightning: '#8ae4ff',
+  fire: '#ff9a44',
+  sun: '#ffb84d',
+  ice: '#7ce0ff',
+  water: '#6cc8ff',
+  shadow: '#c48aff',
+  death: '#c48aff',
+  holy: '#a8f09c',
+  nature: '#8ce68c',
+  war: '#ffb85c',
+};
+
+/**
+ * Targeting geometry & elemental accent for an ability (pure).
+ * Returns cast range, ground AoE blast radius (excluding self-centered effects), and ring tint hex.
+ */
+export function abilityTargetingInfo(ab) {
+  if (!ab) return { range: 0, radius: 0, element: 'gold', color: '#ffe078' };
+  const range = Number.isFinite(ab.range) && ab.range > 0 ? ab.range : 0;
+  let radius = 0;
+  for (const e of ab.effects || []) {
+    if (e && e.at !== 'self' && Number.isFinite(e.radius) && e.radius > radius) radius = e.radius;
+  }
+  const element = (ab.vfx && ab.vfx.element) || 'gold';
+  return { range, radius, element, color: ABILITY_ELEMENT_COLORS[element] || '#ffe078' };
+}
+
+/**
+ * Placement efficiency hint for resource drop-off buildings (Storehouse, Town Center).
+ * Checks known Gold Mines and Forest tiles within 6.5 tiles of the footprint centre (pure).
+ */
+export function dropOffNote(vs, typeId, tx, ty) {
+  const def = BUILDINGS[typeId];
+  if (!vs || !def || !def.dropOff) return '';
+  const cx = tx + def.size / 2;
+  const cy = ty + def.size / 2;
+  const R = 6.5;
+  let nearGold = false;
+  if (vs.entities) {
+    for (const e of vs.entities.values()) {
+      if (e.k === 'm' && Math.hypot(e.x - cx, e.y - cy) <= R) {
+        nearGold = true;
+        break;
+      }
+    }
+  }
+  let nearWood = false;
+  const terr = vs.seenTerrain || (vs.map && vs.map.terrain);
+  const W = vs.width || (vs.map && vs.map.width) || 0;
+  const H = vs.height || (vs.map && vs.map.height) || 0;
+  if (terr && W > 0 && H > 0) {
+    const x0 = Math.max(0, Math.floor(cx - R));
+    const x1 = Math.min(W - 1, Math.ceil(cx + R));
+    const y0 = Math.max(0, Math.floor(cy - R));
+    const y1 = Math.min(H - 1, Math.ceil(cy + R));
+    for (let y = y0; y <= y1 && !nearWood; y++) {
+      for (let x = x0; x <= x1; x++) {
+        if (terr[y * W + x] === TERRAIN.FOREST && Math.hypot(x + 0.5 - cx, y + 0.5 - cy) <= R) {
+          nearWood = true;
+          break;
+        }
+      }
+    }
+  }
+  if (nearGold && nearWood) return 'Optimal Gold & Lumber drop-off';
+  if (nearGold) return 'Optimal Gold Mine drop-off';
+  if (nearWood) return 'Optimal Forest lumber drop-off';
+  return '';
+}
 const PING_CLICK_MS = 350; // a middle press that ends sooner than this without moving is a ping; otherwise it was a camera drag
 const EDGE_PX = 4;
 
@@ -273,8 +344,12 @@ export class InputController {
   setMode(mode) {
     this.mode = mode;
     if (mode.kind !== 'place' && this.renderer) this.renderer.hidePlacement();
+    if (!(mode.kind === 'target' && mode.order === 'cast') && this.renderer && this.renderer.hideCastRange) this.renderer.hideCastRange();
     this.wallTip.hidden = true;
     this.powerRing.hidden = true;
+    this.powerRing.classList.remove('is-ability', 'is-far', 'is-bad');
+    if (this.powerRing.style.removeProperty) this.powerRing.style.removeProperty('--ring-col');
+    else this.powerRing.style.setProperty('--ring-col', '');
     this.placeSig = '';
     if (this.queuedBuilds.length) {
       this.queuedBuilds = [];
@@ -599,6 +674,19 @@ export class InputController {
     else this.sel.set([g.id]);
     this.afterSelect();
     if (center || dbl) this.centerOnIds([g.id]);
+  }
+
+  /** F4 / Titan portrait click: select own living Titan (double-tap to center). */
+  selectTitan(center = false, shift = false) {
+    const t = this.hud && typeof this.hud.ownTitan === 'function' ? this.hud.ownTitan() : null;
+    if (!t) return;
+    const now = performance.now();
+    const dbl = this.lastGod.i === 'titan' && now - this.lastGod.t < DOUBLE_MS;
+    this.lastGod = { i: 'titan', t: now };
+    if (shift) this.sel.toggle(t.id);
+    else this.sel.set([t.id]);
+    this.afterSelect();
+    if (center || dbl) this.centerOnIds([t.id]);
   }
 
   /** "." / idle button: next idle worshipper (all of them with shift / ctrl). */
@@ -1201,28 +1289,83 @@ export class InputController {
     return true;
   }
 
-  /** The armed power's area under the cursor (red where it cannot be cast). */
+  /**
+   * Targeting reticles under the cursor:
+   * - God Powers: golden AoE circle (red where fog blocks a harmful power).
+   * - God/Titan/Unit Abilities: terrain cast-range ring around the nearest ready caster plus
+   *   elemental AoE impact reticle under the cursor for point-targeted AoE abilities (dashed when outside range).
+   */
   updatePowerRing(r, p) {
     const ring = this.powerRing;
     const m = this.mode;
-    const pw = m.kind === 'target' && m.order === 'power' ? POWERS[m.power] : null;
-    const w = pw && pw.target === 'point' && this.overCanvas ? this.ground(p.x, p.y) : null;
-    if (!w) {
-      ring.hidden = true;
+    if (m.kind === 'target' && m.order === 'power') {
+      if (r.hideCastRange) r.hideCastRange();
+      const pw = POWERS[m.power];
+      const w = pw && pw.target === 'point' && this.overCanvas ? this.ground(p.x, p.y) : null;
+      if (!w) {
+        ring.hidden = true;
+        return;
+      }
+      const rad = Math.max(1, powerRadius(pw));
+      const c = r.worldToScreen(w.x, w.y, 0);
+      const ex = r.worldToScreen(w.x + rad, w.y, 0);
+      const ey = r.worldToScreen(w.x, w.y + rad, 0);
+      const rx = Math.hypot(ex.sx - c.sx, ex.sy - c.sy);
+      const ry = Math.hypot(ey.sx - c.sx, ey.sy - c.sy);
+      ring.style.left = `${c.sx - rx}px`;
+      ring.style.top = `${c.sy - ry}px`;
+      ring.style.width = `${2 * rx}px`;
+      ring.style.height = `${2 * ry}px`;
+      if (ring.style.removeProperty) ring.style.removeProperty('--ring-col');
+      else ring.style.setProperty('--ring-col', '');
+      ring.classList.remove('is-ability', 'is-far');
+      ring.classList.toggle('is-bad', isHarmfulPower(pw) && !this.vs.isVisibleAt(w.x, w.y));
+      ring.hidden = false;
       return;
     }
-    const rad = Math.max(1, powerRadius(pw));
-    const c = r.worldToScreen(w.x, w.y, 0);
-    const ex = r.worldToScreen(w.x + rad, w.y, 0);
-    const ey = r.worldToScreen(w.x, w.y + rad, 0);
-    const rx = Math.hypot(ex.sx - c.sx, ex.sy - c.sy);
-    const ry = Math.hypot(ey.sx - c.sx, ey.sy - c.sy);
-    ring.style.left = `${c.sx - rx}px`;
-    ring.style.top = `${c.sy - ry}px`;
-    ring.style.width = `${2 * rx}px`;
-    ring.style.height = `${2 * ry}px`;
-    ring.classList.toggle('is-bad', isHarmfulPower(pw) && !this.vs.isVisibleAt(w.x, w.y));
-    ring.hidden = false;
+    if (m.kind === 'target' && m.order === 'cast') {
+      const { ab, casters } = this.readyCasters(m);
+      const info = abilityTargetingInfo(ab);
+      if (!ab || !casters.length) {
+        if (r.hideCastRange) r.hideCastRange();
+        ring.hidden = true;
+        return;
+      }
+      const w = this.overCanvas ? this.ground(p.x, p.y) : null;
+      let caster = casters[0];
+      if (w && casters.length > 1) {
+        let bestD = Infinity;
+        for (const u of casters) {
+          const d = Math.hypot((u.ix ?? u.x) - w.x, (u.iy ?? u.y) - w.y);
+          if (d < bestD) { bestD = d; caster = u; }
+        }
+      }
+      const cx = caster.ix ?? caster.x;
+      const cy = caster.iy ?? caster.y;
+      if (info.range > 0 && r.setCastRange) r.setCastRange(cx, cy, info.range, info.color, 0.84);
+      else if (r.hideCastRange) r.hideCastRange();
+      if (m.target === 'point' && info.radius > 0 && w) {
+        const c = r.worldToScreen(w.x, w.y, 0);
+        const ex = r.worldToScreen(w.x + info.radius, w.y, 0);
+        const ey = r.worldToScreen(w.x, w.y + info.radius, 0);
+        const rx = Math.hypot(ex.sx - c.sx, ex.sy - c.sy);
+        const ry = Math.hypot(ey.sx - c.sx, ey.sy - c.sy);
+        ring.style.left = `${c.sx - rx}px`;
+        ring.style.top = `${c.sy - ry}px`;
+        ring.style.width = `${2 * rx}px`;
+        ring.style.height = `${2 * ry}px`;
+        ring.style.setProperty('--ring-col', info.color);
+        ring.classList.add('is-ability');
+        ring.classList.remove('is-bad');
+        ring.classList.toggle('is-far', info.range > 0 && Math.hypot(w.x - cx, w.y - cy) > info.range + 0.25);
+        ring.hidden = false;
+      } else {
+        ring.hidden = true;
+      }
+      return;
+    }
+    if (r.hideCastRange) r.hideCastRange();
+    ring.hidden = true;
   }
 
   // ---------------------------------------------------------------- team marks
@@ -1549,6 +1692,8 @@ export class InputController {
       if (pk === 'toggle') photo.toggle();
       else if (pk === 'exit') photo.set(false);
       else if (pk === 'shot') this.game.takePhoto();
+      else if (pk === 'time' && typeof this.game.cyclePhotoTime === 'function') this.game.cyclePhotoTime();
+      else if (pk === 'weather' && typeof this.game.cyclePhotoWeather === 'function') this.game.cyclePhotoWeather();
       return;
     }
     if (photo && photo.on && key === 'F10') photo.set(false);
@@ -1633,6 +1778,20 @@ export class InputController {
       if (!rep) this.selectGod(Number(key[1]) - 1, false, e.shiftKey);
       return;
     }
+    if (key === 'F4' && !e.altKey && !e.ctrlKey && !e.metaKey) {
+      e.preventDefault();
+      if (!rep) this.selectTitan(false, e.shiftKey);
+      return;
+    }
+    // Alt+1 / Alt+2 / Alt+3: quick-pick an Oracle Boon while a draft is open.
+    if (e.altKey && !e.ctrlKey && !e.metaKey && hud.boonBar && hud.boonBar.showing) {
+      const bm = /^(Digit|Numpad)([1-3])$/.exec(e.code || '');
+      if (bm) {
+        e.preventDefault();
+        if (!rep) hud.boonBar.pickIndex(Number(bm[2]) - 1);
+        return;
+      }
+    }
     // Control groups: Digit1..9 (also with shift, whose key is a symbol).
     const m = /^(Digit|Numpad)([1-9])$/.exec(e.code || '');
     if (m) {
@@ -1677,6 +1836,10 @@ export class InputController {
     if (key === 'Escape') {
       e.preventDefault();
       if (rep) return;
+      if (hud.boonsOpen && typeof hud.toggleBoonsLedger === 'function') {
+        hud.toggleBoonsLedger(false);
+        return;
+      }
       if (this.pendingDelete()) {
         this.deleteArmed = null; // Esc takes back the question and nothing else
         return;
@@ -1871,6 +2034,9 @@ export class InputController {
               } else if (snap.snapped) note = 'Aligned for a 2×2 Manor';
             }
             const chk = checkPlacement(this.vs, this.vs.myIndex, this.mode.building, px, py, planned);
+            if (!note && chk.valid && BUILDINGS[this.mode.building] && BUILDINGS[this.mode.building].dropOff) {
+              note = dropOffNote(this.vs, this.mode.building, px, py);
+            }
             const mSig = manorOrigin ? `${manorOrigin.tx},${manorOrigin.ty}` : '';
             const sig = `${this.mode.building}|${px}|${py}|${mSig}|${chk.tiles.map((t) => (t ? 1 : 0)).join('')}`;
             if (sig !== this.placeSig || now - this.placeAt > 400) {
@@ -1949,6 +2115,7 @@ export class InputController {
     if (this.resizeObs) this.resizeObs.disconnect();
     this.box.remove();
     this.wallTip.remove();
+    if (this.renderer && this.renderer.hideCastRange) this.renderer.hideCastRange();
     this.powerRing.remove();
     this.hoverTag.dispose();
     this.keys.clear();

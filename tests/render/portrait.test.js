@@ -35,6 +35,11 @@ test('a unit is seen three-quarter from the front, at chest height', () => {
   assert.ok(turned.eye.z > pos.z + 0.3, 'still in front after the unit turned to +z');
   // the same view whatever the time: a unit does not orbit
   assert.deepEqual(portraitCamera('unit', pos, 1, 0.4, 0, 99), c);
+  // Gods & Titans get extra framing headroom so tall crowns and halos never clip
+  const heroCam = portraitCamera('unit', pos, 1, 0.4, 0, 0, true);
+  assert.ok(heroCam.at.y > c.at.y, 'hero portrait lifts aim slightly for crowns/halos');
+  const distOf = (p) => Math.hypot(p.eye.x - p.at.x, p.eye.y - p.at.y, p.eye.z - p.at.z);
+  assert.ok(distOf(heroCam) > distOf(c) * 1.1, 'hero portrait backs up cleanly for headroom');
 });
 
 test('a bigger model is framed from further away, and a building turns slowly', () => {
@@ -52,7 +57,9 @@ test('a bigger model is framed from further away, and a building turns slowly', 
 test('without a real renderer or canvas the portrait draws nothing and throws nothing', () => {
   const p = new Portrait(null, null);
   assert.equal(p.draw(0), false);
-  p.setTarget({ kind: 'unit', id: 3, root: { parent: {}, position: pos, rotation: { y: 0 } }, height: 1, radius: 0.4, color: '#ff0000' });
+  p.setTarget({ kind: 'unit', id: 3, root: { parent: {}, position: pos, rotation: { y: 0 } }, height: 1, radius: 0.4, color: '#ff0000', hero: true, ascended: true, accent: '#ffd866' });
+  assert.equal(p.target.hero, true);
+  assert.equal(p.target.ascended, true);
   assert.equal(p.draw(0), false, 'no canvas yet');
   p.setTarget(null);
   assert.equal(p.target, null);

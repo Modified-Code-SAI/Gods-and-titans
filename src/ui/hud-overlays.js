@@ -9,6 +9,9 @@ import { el } from './hud-dom.js';
 import { copyText } from './menu-dom.js';
 import { dailyShareText } from '../game/daily.js';
 import { chronicleView } from './hud-chronicle.js';
+import { buildRewardCeremony } from './hud-rewards.js';
+import { getBounties } from '../game/bounties.js';
+import { MYTHIC_BOUNTY_BY_ID } from '../data/bounties.js';
 import { formatClock } from './hud-data.js';
 import { TIME_OF_DAY_OPTIONS } from './time-of-day-options.js';
 import { GAME_SPEED_OPTIONS, UI_SCALE_OPTIONS, TEAM_COLOR_OPTIONS, CARD_KEY_OPTIONS, QUALITY_OPTIONS, SCREEN_SHAKE_OPTIONS, SCROLL_SPEED_OPTIONS, FRAME_CAP_OPTIONS } from './speed-options.js';
@@ -459,9 +462,29 @@ export class Overlays {
       ['sound', 'Audio', [el('label', 'hud-vol', el('span', null, 'Sound effects'), vol, volText), el('label', 'hud-vol', el('span', null, 'Voices'), voiceVol, voiceText), musicOn.row, el('label', 'hud-vol', el('span', null, 'Music volume'), musicVol, musicText)]],
       ['keys', 'Keys', [cardKeys.row, el('div', 'hud-keys-btns', controlsBtn, keysBtn)]],
     ]);
+    const bState = !replay && !game.tutorial ? getBounties() : null;
+    const bountyStrip = bState && Array.isArray(bState.slots) && bState.slots.length
+      ? el('div', 'hud-pause-bounties',
+        el('div', 'mw-label hud-pb-head', 'Active Mythic Contracts'),
+        el('div', 'hud-pb-list', ...bState.slots.map((slot) => {
+          const d = MYTHIC_BOUNTY_BY_ID[slot.id];
+          if (!d) return null;
+          const cur = Math.min(d.target, slot.progress || 0);
+          const done = cur >= d.target;
+          return el('div', `hud-pb-item${done ? ' is-done' : ''}`,
+            el('span', 'hud-pb-ico', done ? '✅' : d.icon),
+            el('div', 'hud-pb-txt',
+              el('b', null, d.name),
+              el('small', null, d.desc)),
+            el('span', 'hud-pb-prog', done ? 'Ready!' : `${cur}/${d.target}`));
+        }).filter(Boolean)))
+      : null;
+
     const node = this.panel(replay ? 'Replay Menu' : 'Game Menu', paused ? (replay ? 'The replay is paused.' : 'The game is paused.') : `Game time ${formatClock(vs.time)}`,
       el('div', 'hud-menu-body',
-        el('div', 'hud-obtns is-col', ...buttons),
+        el('div', 'hud-menu-left',
+          el('div', 'hud-obtns is-col', ...buttons),
+          bountyStrip),
         el('div', 'hud-options', el('div', 'mw-label', 'Options'), pages.tabs, ...pages.pages)),
       el('div', 'hud-ohint', 'Press F10 or Esc to resume.'));
     node.classList.add('is-menu');
@@ -666,7 +689,7 @@ export class Overlays {
 
   /** Victory / defeat / draw screen (or the Trial of the Titans' wave) with the chronicle and what the match unlocked (and the lesson's medal). */
   showGameOver(args) {
-    const { result, winningTeam, unlocked = null, how, medal = null, tutorial = false, wave = 0, record = null, daily = null, mission = null } = args;
+    const { result, winningTeam, unlocked = null, how, medal = null, tutorial = false, wave = 0, record = null, daily = null, mission = null, rewards = null } = args;
     this.gameOverShown = true;
     this.gameOverArgs = args;
     const vs = this.game.viewState;
@@ -684,6 +707,9 @@ export class Overlays {
     const best = survival && record ? el('div', `hud-go-best${record.isNew ? ' is-new' : ''}`, record.isNew
       ? (record.previous > 0 ? `A new best! Your old best was wave ${record.previous}.` : 'Your first trial: the bar is set.')
       : `Your best: wave ${record.best}.`) : null;
+    const ceremony = buildRewardCeremony(rewards, {
+      onWarCouncil: typeof this.game.openWarCouncil === 'function' && this.game.onWarCouncil ? (tab) => this.game.openWarCouncil(tab) : null,
+    });
     const node = el('div', `mw-panel hud-opanel hud-gameover is-${survival ? 'defeat is-survival' : result}`,
       el('div', 'hud-go-crest', survival ? '🐉' : result === 'victory' ? '🏆' : result === 'defeat' ? '💀' : '⚖️'),
       el('h2', 'mw-h2 hud-go-title', title),
@@ -694,6 +720,7 @@ export class Overlays {
       el('div', 'hud-go-time', `Game time ${formatClock(vs.time)}`),
       this.medalCard(medal),
       this.missionLine(mission),
+      ceremony ? ceremony.node : null,
       chronicleView(vs, winningTeam, this.game.chronicle || null),
       this.unlockCards(unlocked),
       this.stepUpLine(result, mission),
@@ -701,6 +728,7 @@ export class Overlays {
       // The buttons stay in sight at the foot of the panel while the chronicle scrolls under them (hud.css .hud-go-btns).
       this.goBtns = el('div', 'hud-obtns hud-go-btns', ...this.gameOverButtons(mission, tutorial)));
     this.show('gameover', node, () => this.hide());
+    if (ceremony && this.current) this.current.onHide = () => ceremony.cleanup();
   }
 
   /**

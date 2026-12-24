@@ -3,6 +3,7 @@
 // Military, and Timeline (the score, army, resources or kills of every player as lines over
 // the match, from src/game/chronicle.js). Built once when the screen opens.
 import { PANTHEONS } from '../data/index.js';
+import { PANTHEON_EMBLEMS } from './menu-model.js';
 import { finalScore } from '../data/score.js';
 import { sanitizeName } from '../net/protocol.js';
 import { sfx } from '../audio/sfx.js';
@@ -98,7 +99,11 @@ function summaryTab(vs, winningTeam, peak) {
   const byIndex = new Map(players.map((p) => [p.i, p]));
   return el('div', 'hud-ch-pane',
     table(vs, winningTeam, [
-      ['Pantheon', (p) => (PANTHEONS[p.pantheon] ? PANTHEONS[p.pantheon].name : p.pantheon || '')],
+      ['Pantheon', (p) => {
+        const pname = PANTHEONS[p.pantheon] ? PANTHEONS[p.pantheon].name : p.pantheon || '';
+        const emb = PANTHEON_EMBLEMS[p.pantheon];
+        return emb ? `${emb} ${pname}` : pname;
+      }],
       ['Score', score, 'Economy (gathered and faith) + military (worth destroyed) + civilization (tier and research) + victory speed bonus'],
       ['Kills', (p) => fmt(p.stats && p.stats.kills), null, most(stat('kills'))],
       ['Losses', (p) => fmt(p.stats && p.stats.losses), null, bar(stat('losses'))],
@@ -134,8 +139,15 @@ function economyTab(vs, winningTeam) {
 
 function militaryTab(vs, winningTeam, peak) {
   const st = (p, k) => fmt(p.stats && p.stats[k]);
+  const killsCell = (p) => {
+    const k = (p.stats && p.stats.kills) || 0;
+    const l = (p.stats && p.stats.losses) || 0;
+    const s = el('span', null, fmt(k));
+    s.title = l > 0 ? `K/D ratio: ${(k / l).toFixed(2)}` : k > 0 ? `Flawless: ${fmt(k)} kills, 0 losses` : 'No kills recorded';
+    return s;
+  };
   return el('div', 'hud-ch-pane', table(vs, winningTeam, [
-    ['Kills', (p) => st(p, 'kills'), null, most(stat('kills'))],
+    ['Kills', killsCell, 'Enemy units slain (hover for K/D ratio)', most(stat('kills'))],
     ['Losses', (p) => st(p, 'losses'), null, bar(stat('losses'))],
     ['Razed', (p) => st(p, 'razed'), 'Enemy buildings destroyed', most(stat('razed'))],
     ['Destroyed', (p) => st(p, 'killValue'), 'Gold, wood and faith worth of enemy units and buildings destroyed', most(stat('killValue'))],
@@ -190,6 +202,23 @@ export function chartSvg(vs, chronicle, metric) {
     path.dataset.player = String(p.i);
     root.appendChild(path);
   }
+  const milestones = (chronicle && Array.isArray(chronicle.milestones)) ? chronicle.milestones : [];
+  for (const ms of milestones) {
+    if (!(ms.t >= 0) || ms.t > tMax) continue;
+    const mp = players.find((p) => p.i === ms.player) || players[ms.player];
+    const col = mp ? displayColor(safeColor(mp.color)) : '#f2c95c';
+    const mx = x(ms.t).toFixed(1);
+    const tip = `${formatClock(ms.t)} · ${mp ? nameOf(mp) : 'Player'}: ${ms.label}`;
+    const line = svg('line', { x1: mx, x2: mx, y1: T, y2: H - B, class: `hud-ch-ms-line is-${ms.kind || 'ev'}`, stroke: col });
+    line.dataset.player = String(ms.player);
+    const dot = svg('circle', { cx: mx, cy: T + 3, r: ms.kind === 'titan' || ms.kind === 'city' ? 3.8 : 2.8, class: `hud-ch-ms-dot is-${ms.kind || 'ev'}`, fill: col });
+    dot.dataset.player = String(ms.player);
+    const title = svg('title', {});
+    title.textContent = tip;
+    dot.appendChild(title);
+    root.appendChild(line);
+    root.appendChild(dot);
+  }
   const guide = svg('line', { x1: L, x2: L, y1: T, y2: H - B, class: 'hud-ch-guide', opacity: '0' });
   root.appendChild(guide);
   const readout = el('div', 'hud-ch-readout');
@@ -227,7 +256,11 @@ export function chartSvg(vs, chronicle, metric) {
         return el('span', 'hud-ch-rd-item', dot, `${nameOf(p)}: ${fmt(pt[1])}`);
       }).filter(Boolean);
       if (items.length) {
-        readout.replaceChildren(el('b', 'hud-ch-rd-time', formatClock(best)), ...items);
+        const near = milestones.filter((m) => Math.abs(m.t - best) <= 18).slice(0, 2).map((m) => {
+          const mp = players.find((p) => p.i === m.player) || players[m.player];
+          return el('span', 'hud-ch-rd-ev', `${mp ? nameOf(mp) : ''} · ${m.label}`);
+        });
+        readout.replaceChildren(el('b', 'hud-ch-rd-time', formatClock(best)), ...items, ...near);
         readout.hidden = false;
       }
     });
@@ -240,10 +273,63 @@ export function chartSvg(vs, chronicle, metric) {
   root._readout = readout;
   return root;
 }
+function setSvgFocus(node, focus, dim) {
+  const base = node._baseClass ?? (node.getAttribute('class') || '');
+  node._baseClass = base;
+  node.setAttribute('class', [base, focus ? 'is-focus' : '', dim ? 'is-dim' : ''].filter(Boolean).join(' '));
+}
+
+const MS_PRIORITY = { titan: 5, city: 4, god: 4, power: 3, town: 2, boon: 2 };
+
+/** Up to 6 standout match turning points for the timeline highlight strip (pure). */
+export function keyTurningPoints(chronicle, limit = 6) {
+  const list = (chronicle && Array.isArray(chronicle.milestones)) ? chronicle.milestones : [];
+  if (list.length <= limit) return list;
+  return [...list]
+    .map((m, idx) => ({ m, idx, prio: MS_PRIORITY[m.kind] || 1 }))
+    .sort((a, b) => (b.prio - a.prio) || (a.idx - b.idx))
+    .slice(0, limit)
+    .sort((a, b) => a.idx - b.idx)
+    .map((x) => x.m);
+}
+
 function timelineTab(vs, winningTeam, chronicle) {
   let metric = METRICS[0].key;
+  let pinned = null;
+  let hovered = null;
+  let activeChart = null;
+  const players = vs.players || [];
+  const legBtns = [];
+  const msChips = [];
+
+  const applyFocus = () => {
+    const target = hovered !== null ? hovered : pinned;
+    const has = target !== null;
+    if (activeChart) {
+      for (const node of activeChart.children || []) {
+        const pid = node.dataset && node.dataset.player;
+        if (pid === undefined || pid === '') continue;
+        const match = String(target) === String(pid);
+        setSvgFocus(node, has && match, has && !match);
+      }
+    }
+    for (const b of legBtns) {
+      const match = String(target) === b.dataset.player;
+      b.classList.toggle('is-focus', has && match);
+      b.classList.toggle('is-pinned', pinned !== null && String(pinned) === b.dataset.player);
+      b.classList.toggle('is-dim', has && !match);
+    }
+    for (const c of msChips) {
+      const match = String(target) === c.dataset.player;
+      c.classList.toggle('is-focus', has && match);
+      c.classList.toggle('is-dim', has && !match);
+    }
+  };
+
   const renderChart = () => {
     const chart = chartSvg(vs, chronicle, metric);
+    activeChart = chart;
+    applyFocus();
     return chart._readout ? [chart, chart._readout] : [chart];
   };
   const holder = el('div', 'hud-ch-chartbox', ...renderChart());
@@ -252,16 +338,53 @@ function timelineTab(vs, winningTeam, chronicle) {
     buttons.forEach((x) => x.classList.toggle('is-active', x === b));
     holder.replaceChildren(...renderChart());
   }));
-  const legend = el('div', 'hud-ch-legend', ...(vs.players || []).map((p) => {
+  const legend = el('div', 'hud-ch-legend', ...players.map((p) => {
     const dot = el('i', 'hud-st-dot');
     dot.style.background = displayColor(safeColor(p.color));
-    return el('span', null, dot, nameOf(p));
+    const btn = el('button', 'hud-ch-leg-btn', dot, nameOf(p));
+    btn.type = 'button';
+    btn.dataset.player = String(p.i);
+    btn.title = 'Hover to spotlight · Click to pin curve';
+    btn.addEventListener('mouseenter', () => { hovered = p.i; applyFocus(); });
+    btn.addEventListener('mouseleave', () => { if (hovered === p.i) { hovered = null; applyFocus(); } });
+    btn.addEventListener('click', (e) => {
+      e.stopPropagation();
+      sfx.play('click');
+      pinned = pinned === p.i ? null : p.i;
+      applyFocus();
+    });
+    legBtns.push(btn);
+    return btn;
   }));
+  const points = keyTurningPoints(chronicle, 6);
+  const msStrip = points.length ? el('div', 'hud-ch-milestones', ...points.map((ms) => {
+    const mp = players.find((p) => p.i === ms.player) || players[ms.player];
+    const dot = el('i', 'hud-st-dot');
+    dot.style.background = mp ? displayColor(safeColor(mp.color)) : '#f2c95c';
+    const chip = el('button', `hud-ch-ms-chip is-${ms.kind || 'ev'}`,
+      dot,
+      el('b', 'hud-ch-ms-t', formatClock(ms.t)),
+      el('span', 'hud-ch-ms-l', ms.label));
+    chip.type = 'button';
+    chip.dataset.player = String(ms.player);
+    chip.title = `${formatClock(ms.t)} · ${mp ? nameOf(mp) : 'Player'}: ${ms.label}`;
+    chip.addEventListener('mouseenter', () => { hovered = ms.player; applyFocus(); });
+    chip.addEventListener('mouseleave', () => { if (hovered === ms.player) { hovered = null; applyFocus(); } });
+    chip.addEventListener('click', (e) => {
+      e.stopPropagation();
+      sfx.play('click');
+      pinned = pinned === ms.player ? null : ms.player;
+      applyFocus();
+    });
+    msChips.push(chip);
+    return chip;
+  })) : null;
   const few = !chronicle || chronicle.samples.length < 2;
   return el('div', 'hud-ch-pane',
     el('div', 'mw-segmented hud-ch-metrics', ...buttons),
     holder,
     legend,
+    msStrip,
     few ? el('p', 'hud-ohint', 'The chronicle writes every 30 seconds of play: a longer match draws a fuller picture.') : null);
 }
 

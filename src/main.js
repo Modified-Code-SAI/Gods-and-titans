@@ -137,6 +137,10 @@ export async function startGame(launch) {
         if (current === game) current = null;
         backToMenu('campaign', { mission: id, brief: true });
       } : null,
+      onWarCouncil: (tab = 'council') => {
+        if (current === game) current = null;
+        backToMenu(tab === 'bounties' ? 'bounties' : 'warcouncil');
+      },
       onReplay: (record, opts) => startReplay(record, opts),
       // Load Game in the F10 menu: the save is read first (a failure leaves this match running), then this match is left.
       onLoad: async (slot, leave) => {

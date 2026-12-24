@@ -5,6 +5,7 @@
 // The hour is the renderer's own (so a held time of day in Settings shows here too); before a renderer exists it is
 // the match clock's hour. The look is cosmetic, like the cycle itself: nothing in the battle depends on the hour.
 import { SUNRISE, SUNSET, formatHour } from '../render/day-clock.js';
+import { landscapeInfo } from '../data/landscapes.js';
 
 // The sky's two tones (zenith, horizon) through the day, as [hour, top, bottom], blended between stops.
 const SKY = [
@@ -71,7 +72,19 @@ export function skyFace(hour) {
   };
 }
 
-/** The dial's element; update(hour) moves it (only when the shown minute changes). */
+/** Weather state key ('snow' | 'rain' | 'mist' | '') for a renderer weather reading. */
+export function weatherKind(w) {
+  if (!w) return '';
+  if ((w.snow || 0) > 0.25) return 'snow';
+  if ((w.rain || 0) > 0.25) return 'rain';
+  if ((w.mist || 0) > 0.45) return 'mist';
+  return '';
+}
+
+const WEATHER_LABEL = { snow: 'Snowing', rain: 'Raining', mist: 'Misty' };
+const MUTATOR_LABEL = { blood_moon: 'Blood Moon', wrath_titans: 'Wrath of Titans', oracle_storm: "Oracle's Crucible" };
+
+/** The dial's element; update(hour, weather, landscape, mutatorId) moves it when the minute, weather, biome or mutator changes. */
 export class SkyDial {
   constructor(doc = document) {
     this.el = doc.createElement('div');
@@ -88,20 +101,32 @@ export class SkyDial {
     this.shown = '';
   }
 
-  update(hour) {
+  update(hour, weather = null, landscape = null, mutatorId = null) {
     if (!Number.isFinite(hour)) return;
     const f = skyFace(hour);
-    if (f.label === this.shown) return;
-    this.shown = f.label;
-    this.el.style.setProperty('--sky-top', f.top);
-    this.el.style.setProperty('--sky-bottom', f.bottom);
+    const wk = weatherKind(weather);
+    const landName = landscape ? landscapeInfo(landscape).name : '';
+    const mut = mutatorId && MUTATOR_LABEL[mutatorId] ? mutatorId : '';
+    const sig = `${f.label}|${wk}|${landName}|${mut}`;
+    if (sig === this.shown) return;
+    this.shown = sig;
+    this.el.style.setProperty('--sky-top', mut === 'blood_moon' ? '#240812' : f.top);
+    this.el.style.setProperty('--sky-bottom', mut === 'blood_moon' ? '#7a1c24' : f.bottom);
     // At sunrise and sunset the arm jumps from one horizon to the other with no swing back across the sky.
     const turned = this.bodyShown !== undefined && this.bodyShown !== f.body;
     this.bodyShown = f.body;
     this.arm.style.transition = turned ? 'none' : '';
     this.arm.style.setProperty('--a', `${f.angle}deg`);
     this.el.classList.toggle('is-night', f.body === 'moon');
-    this.el.title = `${f.label}. The day turns every 15 minutes of battle; the time of day can be held in Settings.`;
-    this.el.setAttribute('aria-label', `Time of day: ${f.label}`);
+    this.el.classList.toggle('is-rain', wk === 'rain');
+    this.el.classList.toggle('is-snow', wk === 'snow');
+    this.el.classList.toggle('is-mist', wk === 'mist');
+    this.el.classList.toggle('is-blood-moon', mut === 'blood_moon');
+    this.el.classList.toggle('is-wrath-titans', mut === 'wrath_titans');
+    this.el.classList.toggle('is-oracle-storm', mut === 'oracle_storm');
+    const extra = [WEATHER_LABEL[wk], landName, MUTATOR_LABEL[mut]].filter(Boolean);
+    const summary = extra.length ? `${f.label} · ${extra.join(' · ')}` : f.label;
+    this.el.title = `${summary}. The day turns every 15 minutes of battle; the time of day can be held in Settings.`;
+    this.el.setAttribute('aria-label', `Time of day: ${summary}`);
   }
 }

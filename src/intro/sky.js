@@ -30,6 +30,7 @@ uniform vec3 uMoon;
 uniform vec3 uMoonDir;
 uniform float uNight;
 uniform float uTime;
+uniform float uAurora;
 varying vec3 vDir;
 
 float hash( vec2 p ) { return fract( sin( dot( p, vec2( 127.1, 311.7 ) ) ) * 43758.5453 ); }
@@ -80,6 +81,51 @@ void main() {
   // under the horizon the haze the far land fades into
   col = mix( col, uHaze, smoothstep( 0.015, -0.035, y ) );
 
+  // painterly backlit horizon cloud wisps across the upper diorama vista (seamless 360-degree wrap)
+  if ( y > -0.175 && y < 0.22 ) {
+    vec2 hDir = d.xz / max( length( d.xz ), 0.001 );
+    vec2 hUv = vec2( hDir.x * 3.1 + hDir.y * 1.6 + uTime * 0.018, hDir.y * 3.1 - hDir.x * 1.6 + y * 18.0 );
+    float hc = fbm( hUv );
+    float hc2 = fbm( hUv * 2.1 + vec2( 4.2 - uTime * 0.011, 1.7 ) );
+    float wisp = smoothstep( 0.42, 0.74, hc * 0.65 + hc2 * 0.35 );
+    float hMask = smoothstep( -0.17, -0.105, y ) * ( 1.0 - smoothstep( 0.06, 0.22, y ) );
+    float rimSun = pow( max( dot( normalize( vec3( d.x, max( d.y, 0.04 ), d.z ) ), uSunDir ), 0.0 ), 2.2 );
+    float crest = smoothstep( 0.48, 0.76, hc2 );
+    vec3 cBelly = mix( uZenith * 0.62, uHaze * 0.78, 0.45 );
+    vec3 cCrest = uHorizon * 1.55 + uSun * ( 0.45 + 0.55 * rimSun );
+    vec3 cLit = mix( cBelly, cCrest, 0.28 + 0.72 * crest * ( 0.35 + 0.65 * rimSun ) );
+    col = mix( col, cLit, wisp * hMask * ( 0.54 - 0.16 * uNight ) );
+  }
+
+  // twilight horizon starlight peeking through evening & night dioramas (isotropic pinpoint stars)
+  if ( uNight > 0.08 && y > -0.155 && y < 0.08 ) {
+    vec2 sDir = d.xz / max( length( d.xz ), 0.001 );
+    float sAng = atan( sDir.y, sDir.x );
+    vec2 sP = vec2( ( sAng + 3.14159265 ) * 195.0, ( y + 0.18 ) * 195.0 );
+    vec2 sGrid = floor( sP );
+    vec2 sLoc = fract( sP ) - 0.5;
+    float sh = hash( sGrid );
+    vec2 sOff = vec2( hash( sGrid + vec2( 1.7, 3.1 ) ), hash( sGrid + vec2( 5.3, 9.2 ) ) ) * 0.56 - 0.28;
+    float st = step( 0.9905, sh ) * ( 1.0 - smoothstep( 0.02, 0.22, length( sLoc - sOff ) ) );
+    st *= 0.6 + 0.4 * sin( uTime * 2.4 + sh * 60.0 );
+    float sMask = smoothstep( -0.15, -0.085, y ) * ( 1.0 - smoothstep( 0.02, 0.08, y ) );
+    vec3 starTint = mix( vec3( 0.80, 0.88, 1.0 ), vec3( 1.0, 0.92, 0.78 ), fract( sh * 31.7 ) );
+    col += starTint * st * sMask * smoothstep( 0.08, 0.46, uNight ) * 1.65;
+  }
+
+  // polar Aurora Borealis ribbons draping across the northern sky band (visible from both elevated diorama pitch & low shots)
+  if ( uAurora > 0.01 && y > -0.18 ) {
+    float az = atan( d.x, d.z );
+    float drift = fbm( vec2( az * 2.4 + uTime * 0.04, y * 6.5 - uTime * 0.02 ) );
+    float band1 = sin( az * 3.2 + y * 5.0 + uTime * 0.25 + drift * 3.1 );
+    float band2 = sin( az * 5.0 - y * 4.0 - uTime * 0.19 + drift * 2.5 + 1.4 );
+    float curtain = exp( -abs( band1 ) * 2.8 ) * 0.85 + exp( -abs( band2 ) * 3.8 ) * 0.55;
+    float vMask = smoothstep( -0.17, -0.085, y ) * ( 1.0 - smoothstep( 0.05, 0.26, y ) );
+    float rays = 0.56 + 0.44 * sin( az * 26.0 + uTime * 0.75 + drift * 5.5 );
+    vec3 aCol = mix( vec3( 0.10, 0.96, 0.72 ), vec3( 0.56, 0.28, 0.98 ), smoothstep( -0.12, -0.03, y ) );
+    col += aCol * curtain * vMask * rays * uAurora * 0.88;
+  }
+
   col += uSun * ( pow( sunAmt, 900.0 ) * 40.0 + pow( sunAmt, 24.0 ) * 0.45 ) * smoothstep( -0.04, 0.02, y );
   float moonAmt = max( dot( d, uMoonDir ), 0.0 );
   col += uMoon * ( pow( moonAmt, 1400.0 ) * 14.0 + pow( moonAmt, 40.0 ) * 0.2 + pow( moonAmt, 6.0 ) * 0.03 ) * smoothstep( -0.04, 0.02, y );
@@ -110,6 +156,7 @@ export class FilmSky {
         uMoonDir: { value: new THREE.Vector3(0, 1, 0) },
         uNight: { value: 0 },
         uTime: { value: 0 },
+        uAurora: { value: 0 },
       },
     });
     this.mesh = new THREE.Mesh(new THREE.SphereGeometry(RADIUS, 40, 20), this.material);
@@ -123,7 +170,7 @@ export class FilmSky {
    * @param {{ x: number, y: number, z: number }} at the camera (the dome is always round it)
    * @param {number} seconds film time, drifting the clouds
    */
-  update(s, at, seconds) {
+  update(s, at, seconds, aurora = 0) {
     const u = this.material.uniforms;
     u.uZenith.value.copy(s.skyZenith);
     u.uHorizon.value.copy(s.skyHorizon);
@@ -137,6 +184,7 @@ export class FilmSky {
     u.uMoonDir.value.copy(s.moonDir);
     u.uNight.value = s.night;
     u.uTime.value = seconds;
+    u.uAurora.value = Math.max(0, Math.min(1, aurora || 0));
     this.mesh.position.set(at.x, at.y, at.z);
   }
 

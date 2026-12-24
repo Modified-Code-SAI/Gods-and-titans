@@ -83,3 +83,24 @@ test('the guided first match gets its own card: every step in order, numbered', 
   assert.equal(card.findAll('mw-ld-step').length, spec.steps.length);
   assert.equal(buildTutorialCard({}), null);
 });
+
+test('solo Ascension Mutators and Campaign difficulty/relic loadouts render cleanly on loading cards', () => {
+  const mutNode = buildMatchup({ mapSize: 'small', mutator: 'blood_moon', players: [pl(0, 1, 'greek'), pl(1, 2, 'norse', { kind: 'ai' })] }, 0);
+  const mutBadge = mutNode.find('mw-ld-badge');
+  assert.ok(mutBadge && mutBadge.textContent.includes('Blood Moon') && mutBadge.textContent.includes('+35% Favor & XP'));
+
+  const classicNode = buildMatchup({ mapSize: 'small', mutator: 'none', players: [pl(0, 1, 'greek'), pl(1, 2, 'norse', { kind: 'ai' })] }, 0);
+  assert.equal(classicNode.find('mw-ld-badge'), null, 'classic mutator shows no extra badge');
+
+  const m = CHAPTERS[0].missions[0];
+  const campCard = buildMissionCard({
+    campaign: m.id,
+    campaignDiff: 'hard',
+    campaignBoons: ['wc_forged_bronze', 'wc_deep_carts', 'crelic_aegis_thera'],
+    players: [pl(0, 1, 'greek')],
+  });
+  const badges = campCard.findAll('mw-ld-badge').map((b) => b.textContent);
+  assert.ok(badges.some((t) => t.includes('Heroic') && t.includes('1.5×')), 'difficulty badge shown');
+  assert.ok(badges.some((t) => t.includes('2 War Council Blessings')), 'War Council count badge read from setup.campaignBoons');
+  assert.ok(badges.some((t) => t.includes('Aegis of Thera')), 'equipped chapter relic badge read from setup.campaignBoons');
+});

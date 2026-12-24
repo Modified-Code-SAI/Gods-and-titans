@@ -22,10 +22,14 @@ export const ALERT_LIMITS = {
   milestone: { gap: 2, voices: 1, ui: true },
   taunt: { gap: 2, voices: 1, ui: true },
   chat: { gap: 0.8, voices: 1, ui: true },
+  boon: { gap: 0.9, voices: 1, ui: true },
+  streak: { gap: 1.4, voices: 1, ui: true },
+  star: { gap: 0.12, voices: 2, ui: true },
+  forge: { gap: 0.35, voices: 1, ui: true },
 };
 
 /** Overall loudness per sound (see LEVEL in sfx.js). */
-export const ALERT_LEVEL = { nudge: 1.0, drums: 1.05, gong: 0.9, research: 1.0, tip: 0.9, milestone: 1.0, taunt: 0.85, chat: 0.9 };
+export const ALERT_LEVEL = { nudge: 1.0, drums: 1.05, gong: 0.9, research: 1.0, tip: 0.9, milestone: 1.0, taunt: 0.85, chat: 0.9, boon: 1.0, streak: 0.95, star: 0.95, forge: 1.0 };
 
 export const ALERT_RECIPES = {
   nudge(k, t, out, rv) {
@@ -121,5 +125,58 @@ export const ALERT_RECIPES = {
     });
     k.noise(out, t + 0.11, { type: 'highpass', f: 6000, a: 0.02, r: 0.5, peak: 0.07 });
     return Math.max(end, t + 1.0);
+  },
+  boon(k, t, out, rv) {
+    // Celestial harp arpeggio (C5-E5-G5-B5-C6) with warm shimmer chord: an Oracle Boon claimed.
+    const bus = rv || out;
+    let end = t;
+    [72, 76, 79, 83, 84].forEach((n, i) => {
+      const s = t + i * 0.055;
+      end = Math.max(end, k.osc(out, s, { type: 'triangle', f: NOTE(n), a: 0.004, r: i === 4 ? 0.72 : 0.34, peak: 0.15 }));
+      end = Math.max(end, k.bell(bus, s, NOTE(n + 12), { peak: 0.035, r: 0.65 }));
+    });
+    end = Math.max(end, k.osc(out, t, { f: NOTE(60), a: 0.03, h: 0.2, r: 0.55, peak: 0.08 }));
+    return Math.max(end, t + 1.1);
+  },
+  streak(k, t, out, rv) {
+    // Punchy rising fifth brass + metallic bell edge: a killstreak or heroic feat.
+    const bus = rv || out;
+    k.boom(out, t, 96, { peak: 0.42, r: 0.28 });
+    k.brass(out, t + 0.02, NOTE(62), { a: 0.015, h: 0.08, r: 0.18, peak: 0.11, bright: 2400, dark: 420 });
+    let end = k.brass(out, t + 0.11, NOTE(69), { a: 0.015, h: 0.2, r: 0.4, peak: 0.14, bright: 3000, dark: 480 });
+    end = Math.max(end, k.bell(bus, t + 0.11, NOTE(81), { peak: 0.06, r: 0.55 }));
+    return Math.max(end, t + 0.8);
+  },
+  star(k, t, out, rv) {
+    // Bright crystalline chime: mission mastery star reveal.
+    const bus = rv || out;
+    let end = k.bell(out, t, NOTE(88), { peak: 0.14, r: 0.75 });
+    end = Math.max(end, k.bell(bus, t + 0.05, NOTE(95), { peak: 0.09, r: 0.85 }));
+    k.osc(out, t, { type: 'triangle', f: NOTE(76), a: 0.003, r: 0.32, peak: 0.1 });
+    return Math.max(end, t + 0.95);
+  },
+  forge(k, t, out, rv) {
+    // Mythic anvil ring + rising golden fifth: War Council upgrade forged.
+    const bus = rv || out;
+    k.noise(out, t, { type: 'bandpass', f: 2800, q: 1.8, a: 0.001, r: 0.045, peak: 0.16 });
+    k.bell(out, t, NOTE(84), { peak: 0.18, r: 0.55 });
+    let end = k.bell(bus, t + 0.04, NOTE(91), { peak: 0.1, r: 0.85 });
+    end = Math.max(end, k.osc(out, t + 0.06, { type: 'triangle', f: NOTE(67), a: 0.006, r: 0.48, peak: 0.13 }));
+    k.osc(out, t + 0.13, { type: 'triangle', f: NOTE(72), a: 0.006, r: 0.6, peak: 0.14 });
+    return Math.max(end, t + 0.95);
+  },
+  chapter(k, t, out, rv) {
+    // Grand heroic chapter-conquered fanfare: deep timpani, soaring brass triad & shimmering cathedral bells.
+    const bus = rv || out;
+    k.boom(out, t, 65, { peak: 0.6, r: 0.55 });
+    k.brass(out, t + 0.05, NOTE(60), { a: 0.04, h: 0.25, r: 0.55, peak: 0.13, bright: 2400, dark: 450 });
+    k.brass(out, t + 0.2, NOTE(67), { a: 0.04, h: 0.28, r: 0.65, peak: 0.14, bright: 2800, dark: 500 });
+    let end = k.brass(out, t + 0.36, NOTE(72), { a: 0.05, h: 0.48, r: 0.85, peak: 0.16, bright: 3200, dark: 560, vib: 6 });
+    k.brass(out, t + 0.36, NOTE(76), { a: 0.05, h: 0.48, r: 0.85, peak: 0.1, bright: 3000, dark: 520 });
+    k.brass(out, t + 0.36, NOTE(79), { a: 0.05, h: 0.48, r: 0.85, peak: 0.08, bright: 3000, dark: 520 });
+    [84, 88, 91, 96].forEach((n, i) => {
+      end = Math.max(end, k.bell(bus, t + 0.42 + i * 0.08, NOTE(n), { peak: 0.065, r: 1.05 }));
+    });
+    return Math.max(end, t + 1.9);
   },
 };

@@ -24,6 +24,7 @@
 import * as THREE from 'three';
 import { FOW_UNIFORMS, FOW_PARS_FRAGMENT } from './fog.js';
 import { WORLD_UNIFORMS } from './shading.js';
+import { WIND_UNIFORMS } from './models/foliage-shader.js';
 import { WATER_LEVEL, FIELD_RES, groundField } from './ground-field.js';
 
 export { WATER_LEVEL };
@@ -67,6 +68,9 @@ uniform vec3 uSkyZenith;
 uniform vec3 uSkyHorizon;
 uniform vec3 uSkyAmbient;
 uniform float uNight;
+uniform float uWetness;
+uniform float uSnow;
+uniform vec4 uWind;
 uniform vec3 uShallow;
 uniform vec3 uMid;
 uniform vec3 uDeep;
@@ -101,12 +105,30 @@ void main() {
   float depth = vDepth - 0.06 * ( nz - 0.35 ) - 0.012 * sin( t * 1.1 + p.x * 0.8 + p.y * 0.6 );
   float calm = 0.35 + 0.65 * smoothstep( 0.0, 0.14, depth );
 
-  // ---- surface normal
-  vec2 slope = ( texture2D( uFx, p * 0.19 + vec2( t * 0.027, t * 0.016 ) ).rg - 0.5 ) * 0.3;
+  // ---- surface normal (wind-steered ripples and gale chop)
+  vec2 wDir = normalize( uWind.xy + vec2( 0.001, 0.0 ) );
+  vec2 wPerp = vec2( -wDir.y, wDir.x );
+  float windStr = clamp( uWind.z, 0.35, 2.2 );
+  float wFlow = 0.76 + 0.32 * windStr;
+  float wChop = 0.78 + 0.3 * windStr;
+  vec2 slope = ( texture2D( uFx, p * 0.19 - wDir * ( t * 0.032 * wFlow ) ).rg - 0.5 ) * 0.3 * wChop;
   #ifdef WATER_HQ
-    slope += ( texture2D( uFx, p * vec2( 0.31, 0.29 ) + vec2( - t * 0.021, t * 0.033 ) + 0.41 ).gr - 0.5 ) * 0.22;
+    vec2 crossDir = normalize( wDir * 0.45 + wPerp * 0.85 );
+    slope += ( texture2D( uFx, p * vec2( 0.31, 0.29 ) - crossDir * ( t * 0.036 * wFlow ) + 0.41 ).gr - 0.5 ) * 0.22 * wChop;
   #endif
-  slope = slope * calm + swell( p, t ) * calm;
+  if ( uWetness > 0.04 ) {
+    // animated concentric raindrop ring ripples across water during showers
+    vec2 cell = floor( p * 1.45 );
+    vec2 local = fract( p * 1.45 ) - 0.5;
+    float h = fract( sin( dot( cell, vec2( 127.1, 311.7 ) ) ) * 43758.5453 );
+    float phase = fract( t * 1.35 + h * 6.2831 );
+    float dist = length( local );
+    float ring = sin( ( dist - phase * 0.52 ) * 28.0 ) * exp( -dist * 5.0 ) * ( 1.0 - phase );
+    float mask = smoothstep( 0.02, 0.12, dist ) * ( 1.0 - smoothstep( 0.36, 0.52, dist ) );
+    vec2 dir = local / max( dist, 0.001 );
+    slope += dir * ring * mask * uWetness * 0.22;
+  }
+  slope = slope * calm + swell( p, t ) * calm * ( 0.8 + 0.25 * windStr );
   vec3 N = normalize( vec3( - slope.x, 1.0, - slope.y ) );
   vec3 V = normalize( cameraPosition - vWPos );
   float NdV = saturate( dot( N, V ) );
@@ -130,6 +152,18 @@ void main() {
   float dd = 1.0 - exp( - max( depth, 0.0 ) * 3.4 );
   vec3 body = mix( uShallow, uMid, smoothstep( 0.0, 0.5, dd ) );
   body = mix( body, uDeep, smoothstep( 0.4, 0.95, dd ) );
+  #ifdef WATER_HQ
+    // animated sunlit shoreline caustics dancing across shallow submerged sand/stone
+    float c1 = texture2D( uFx, p * 0.52 + vec2( t * 0.045, t * 0.032 ) ).a;
+    float c2 = texture2D( uFx, p * 0.68 + vec2( - t * 0.038, t * 0.041 ) + 0.37 ).a;
+    float caust = pow( saturate( 1.0 - abs( c1 - c2 ) * 2.6 ), 5.0 );
+    float shallowBand = smoothstep( 0.01, 0.08, depth ) * ( 1.0 - smoothstep( 0.14, 0.36, depth ) );
+    body += uSunColor * caust * shallowBand * 0.18 * shade * ( 1.0 - uNight ) * ( 1.0 - max( uWetness, uSnow ) * 0.75 );
+  #endif
+  if ( uSnow > 0.02 ) {
+    // cold winter tint on open water during alpine snowfall
+    body = mix( body, body * vec3( 0.78, 0.89, 1.08 ), uSnow * 0.48 );
+  }
   // lit by the sky and, a little, by the sun that gets in under the surface
   body *= lightK * ( 0.62 + 0.38 * shade );
   float alpha = mix( 0.3, 0.95, smoothstep( 0.0, 0.7, dd ) );
@@ -178,6 +212,9 @@ void main() {
   float band = smoothstep( 0.7, 0.86, fract( phase ) ) * ( 1.0 - smoothstep( 0.86, 1.0, fract( phase ) ) );
   band *= ( 1.0 - smoothstep( 0.04, 0.17, depth ) ) * smoothstep( 0.32, 0.6, fn );
   float foam = saturate( edge * lace + band * 0.45 );
+  // storm-driven whitecap crest foam on steep open-water swells
+  float whitecap = smoothstep( 0.22, 0.44, length( slope ) ) * smoothstep( 0.14, 0.32, depth ) * smoothstep( 1.05, 1.75, windStr ) * smoothstep( 0.42, 0.72, fn2 );
+  foam = saturate( foam + whitecap * 0.58 );
   // a faint shadow just behind each band reads as a wave lip
   alpha = saturate( alpha + band * 0.1 );
 
@@ -187,6 +224,15 @@ void main() {
   vec3 col = body * alpha + refl + sun + glow * alpha; // premultiplied
   vec3 foamLit = uFoam * ( 0.35 + 0.65 * lightK ) * ( 0.6 + 0.4 * shade ) + uGlow * uNight * 0.9;
   col = mix( col, foamLit, foam );
+  if ( uSnow > 0.02 ) {
+    // lacy frosted ice-rim clinging to shallow winter shorelines
+    float iceZone = 1.0 - smoothstep( 0.01, 0.16 + 0.07 * fn, depth );
+    float iceCrust = smoothstep( 0.24, 0.68, fn + 0.36 * edge + 0.16 * ( fn2 - 0.5 ) );
+    float iceMask = saturate( uSnow * iceZone * iceCrust * 0.88 );
+    vec3 iceCol = vec3( 0.82, 0.90, 0.98 ) * ( 0.42 + 0.58 * lightK ) * ( 0.65 + 0.35 * shade ) + uSkyHorizon * 0.12;
+    col = mix( col, iceCol, iceMask );
+    alpha = max( alpha, iceMask * 0.94 );
+  }
   alpha = mix( alpha, 1.0, foam );
   // thin out over the noisy margin (premultiplied: color and alpha together)
   float fade = smoothstep( -0.01, 0.004, depth );
@@ -274,6 +320,9 @@ export function buildWater(map, { fx, noise, time = { value: 0 }, hq = true, fie
   uniforms.uSkyHorizon = shared('uSkyHorizon', () => lin('#cfdbe6'));
   uniforms.uSkyAmbient = shared('uSkyAmbient', () => new THREE.Color(0xbccff2).multiplyScalar(0.68));
   uniforms.uNight = shared('uNight', () => 0);
+  uniforms.uWetness = shared('uWetness', () => 0);
+  uniforms.uSnow = shared('uSnow', () => 0);
+  uniforms.uWind = WIND_UNIFORMS.uWind;
   uniforms.uFx = { value: fx };
   uniforms.uNoise = { value: noise };
   uniforms.uFowTex = FOW_UNIFORMS.uFowTex;
@@ -281,6 +330,8 @@ export function buildWater(map, { fx, noise, time = { value: 0 }, hq = true, fie
   uniforms.uFowPow = FOW_UNIFORMS.uFowPow;
   uniforms.uFowNoise = FOW_UNIFORMS.uFowNoise;
   uniforms.uFowTime = FOW_UNIFORMS.uFowTime;
+  uniforms.uFowWind = FOW_UNIFORMS.uFowWind;
+  uniforms.uFowSky = FOW_UNIFORMS.uFowSky;
   const mat = new THREE.ShaderMaterial({
     uniforms,
     vertexShader: WATER_VS,
@@ -310,4 +361,22 @@ export function setWaterQuality(mat, hq) {
   if (want === has && mat.defines) return;
   mat.defines = want ? { WATER_HQ: '' } : {};
   mat.needsUpdate = true;
+}
+
+/** Ascension Mutator water palettes (matching MUTATOR_MOODS sky/mote/raven grades). */
+export const WATER_MOODS = Object.freeze({
+  default: Object.freeze({ shallow: '#38cdb9', mid: '#119097', deep: '#07506c', glow: '#1ec8e0' }),
+  blood_moon: Object.freeze({ shallow: '#442630', mid: '#1e101c', deep: '#0e070e', glow: '#7a1c26' }),
+  wrath_titans: Object.freeze({ shallow: '#3d7d6e', mid: '#174e56', deep: '#0a2634', glow: '#b8561c' }),
+  oracle_storm: Object.freeze({ shallow: '#3a9ec0', mid: '#184e8c', deep: '#0c1d4a', glow: '#4e5ed6' }),
+});
+
+/** Retint ocean, river & lake water colors and nocturnal shoreline glow for an Ascension Mutator. */
+export function setWaterMood(mat, mutatorId = null) {
+  if (!mat || !mat.uniforms) return;
+  const p = (mutatorId && WATER_MOODS[mutatorId]) || WATER_MOODS.default;
+  if (mat.uniforms.uShallow) mat.uniforms.uShallow.value.set(p.shallow);
+  if (mat.uniforms.uMid) mat.uniforms.uMid.value.set(p.mid);
+  if (mat.uniforms.uDeep) mat.uniforms.uDeep.value.set(p.deep);
+  if (mat.uniforms.uGlow) mat.uniforms.uGlow.value.set(p.glow);
 }

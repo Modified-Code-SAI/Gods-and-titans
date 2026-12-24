@@ -10,7 +10,8 @@ import { test, before } from 'node:test';
 import assert from 'node:assert/strict';
 import { ViewState } from '../../src/game/view-state.js';
 import { Selection } from '../../src/ui/hud-selection.js';
-import { InputController } from '../../src/ui/input.js';
+import { InputController, dropOffNote } from '../../src/ui/input.js';
+import { TERRAIN } from '../../src/config.js';
 import { makeWorld } from '../sim/helpers.js';
 import { installFakeDom } from './fake-dom.js';
 
@@ -200,4 +201,20 @@ test('the tip beside the cursor says why any red ghost is red, in the sim\'s wor
   assert.equal(ghostAt(8, 13).valid, true);
   assert.equal(input.wallTip.hidden, true);
   input.dispose();
+});
+
+test('dropOffNote detects nearby Gold Mines and Forests for Storehouse placement', () => {
+  const terr = new Uint8Array(40 * 40).fill(TERRAIN.GRASS);
+  terr[15 * 40 + 18] = TERRAIN.FOREST;
+  const vs = {
+    width: 40,
+    height: 40,
+    seenTerrain: terr,
+    entities: new Map([[99, { id: 99, k: 'm', x: 12, y: 15 }]]),
+  };
+  assert.equal(dropOffNote(vs, 'house', 14, 14), '', 'non-drop-off buildings stay silent');
+  assert.equal(dropOffNote(vs, 'storehouse', 14, 14), 'Optimal Gold & Lumber drop-off');
+  assert.equal(dropOffNote(vs, 'storehouse', 8, 14), 'Optimal Gold Mine drop-off');
+  assert.equal(dropOffNote(vs, 'storehouse', 20, 14), 'Optimal Forest lumber drop-off');
+  assert.equal(dropOffNote(vs, 'storehouse', 34, 34), '');
 });

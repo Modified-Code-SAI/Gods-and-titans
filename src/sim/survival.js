@@ -339,6 +339,9 @@ export function updateSurvival(world) {
       const gold = waveReward(n);
       for (const p of world.players) if (!p.defeated) p.gold += gold;
       world.emit({ type: 'waveCleared', n, gold });
+      if (n % 3 === 0 && world.soloHuman) {
+        for (const p of world.players) if (!p.defeated && p.kind === 'human') world.offerOracleBoon(p.index, n >= 6 ? 2 : 1);
+      }
     }
   }
   // Idle monsters (their building fell, or they finished a fight) march on together per target player.

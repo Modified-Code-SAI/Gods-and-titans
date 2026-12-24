@@ -22,7 +22,7 @@ const MAX_UNITS_SCAN = 4096; // array elements looked at per command
 export const MAX_COMMANDS_PER_TICK = 256; // per player; the rest are dropped
 const MAX_NAME = 64;
 
-const COMMAND_TYPES = new Set(['move', 'attackMove', 'patrol', 'attack', 'smart', 'gather', 'pray', 'returnCargo', 'build', 'train', 'repeatTrain', 'cancelTrain', 'upgradeTier', 'cancelBuild', 'rally', 'stop', 'hold', 'cast', 'surrender', 'repair', 'research', 'autoRepair', 'trade', 'autocast', 'upgradeWall', 'kill', 'upgradeHouses', 'godPower', 'teamMark']);
+const COMMAND_TYPES = new Set(['move', 'attackMove', 'patrol', 'attack', 'smart', 'gather', 'pray', 'returnCargo', 'build', 'train', 'repeatTrain', 'cancelTrain', 'upgradeTier', 'cancelBuild', 'rally', 'stop', 'hold', 'cast', 'surrender', 'repair', 'research', 'autoRepair', 'trade', 'autocast', 'upgradeWall', 'kill', 'upgradeHouses', 'godPower', 'teamMark', 'chooseBoon']);
 
 const idOf = (v) => (Number.isSafeInteger(v) && v > 0 ? v : 0);
 const num = (v) => (typeof v === 'number' && Number.isFinite(v) ? v : undefined);
@@ -84,6 +84,7 @@ export function normalizeCommand(cmd, map) {
       ability: typeof ability === 'string' && ability.length <= MAX_NAME ? ability : undefined,
       upgrade: typeof upgrade === 'string' && upgrade.length <= MAX_NAME ? upgrade : undefined,
       power: typeof cmd.power === 'string' && cmd.power.length <= MAX_NAME ? cmd.power : undefined,
+      boon: typeof cmd.boon === 'string' && cmd.boon.length <= MAX_NAME ? cmd.boon : undefined,
       kind: typeof cmd.kind === 'string' && cmd.kind.length <= MAX_NAME ? cmd.kind : undefined,
       on: cmd.on === true,
       to: Number.isSafeInteger(cmd.to) ? cmd.to : undefined,
@@ -474,6 +475,9 @@ export function applyCommand(world, player, cmd) {
       break;
     case 'godPower':
       castPower(world, player, cmd.power, cmd.x, cmd.y);
+      break;
+    case 'chooseBoon':
+      world.applyOracleBoon(player, cmd.boon);
       break;
     case 'surrender':
       world.defeatPlayer(player, true);

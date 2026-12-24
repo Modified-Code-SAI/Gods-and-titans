@@ -30,7 +30,10 @@ test('chips in digit order, led by the highest-ranked type, with counts', () => 
   const chips = groupChips(sel, vs, new Map(), 0);
   assert.deepEqual(chips.map((c) => [c.n, c.count, c.type]), [[1, 3, 'greek_zeus'], [4, 2, 'worshipper']]);
   assert.equal(chips[0].active, true, 'group 1 is the selection');
+  assert.equal(chips[0].hero, true, 'group led by Zeus carries hero flag');
+  assert.equal(chips[0].hpFrac, 1);
   assert.equal(chips[1].active, false);
+  assert.equal(chips[1].hero, false);
 });
 
 test('a group fights while a member attacks or for a while after it was hurt', () => {

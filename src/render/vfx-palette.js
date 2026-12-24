@@ -117,6 +117,8 @@ export function getPalette(el) {
 export const COLORS = {
   dust: hexToLinear('#a08a6c'),
   dustDark: hexToLinear('#6e5c48'),
+  snowSpray: hexToLinear('#e4effa'),
+  rainSplash: hexToLinear('#b8d6ea'),
   debris: hexToLinear('#4a3a2c'),
   soul: hexToLinear('#d8e8ff'),
   gold: hexToLinear('#ffd24a'),

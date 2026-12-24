@@ -89,6 +89,9 @@ class AmbienceEngine {
     this.nextWave = 0;
     this.nextGust = 0;
     this.nextDrop = 0;
+    this.nextThunder = 0;
+    this.lastThunder = -Infinity;
+    this.nextHowl = 0;
     this.random = Math.random;
   }
 
@@ -148,6 +151,9 @@ class AmbienceEngine {
     this.nextWave = t;
     this.nextGust = t;
     this.nextDrop = t;
+    this.nextThunder = t + 4 + this.random() * 6;
+    this.lastThunder = -Infinity;
+    this.nextHowl = t + 2 + this.random() * 3;
     return this;
   }
 
@@ -177,7 +183,7 @@ class AmbienceEngine {
    * Glide toward `mix` (see ambienceMix) and schedule what comes in the next moments.
    * Call it every frame or so; it only schedules ahead, so a slow frame never stutters the sound.
    */
-  update(mix) {
+  update(mix, extra = null) {
     const L = this.layers;
     if (!L || !mix) return;
     const ctx = this.ctx;
@@ -255,6 +261,123 @@ class AmbienceEngine {
         this.nextDrop = s + (0.02 + this.random() * 0.09) / (0.3 + rain);
       }
     } else this.nextDrop = t + 0.3;
+    // distant rolling thunder during heavy storms (rain > 0.65)
+    if (rain > 0.65) {
+      if (this.nextThunder < t + AHEAD) {
+        const s = Math.max(t, this.nextThunder);
+        if (s - this.lastThunder >= 7) {
+          this.thunder(s, (rain - 0.65) / 0.35);
+          this.lastThunder = s;
+        }
+        this.nextThunder = s + 13 + this.random() * 12;
+      }
+    } else {
+      this.nextThunder = t + 3 + this.random() * 4;
+    }
+    // eerie alpine frost wind-howl swells during snowstorms (snow > 0.35)
+    const snow = extra && Number.isFinite(extra.snow) ? clamp01(extra.snow) : 0;
+    if (snow > 0.35) {
+      if (this.nextHowl < t + AHEAD) {
+        const s = Math.max(t, this.nextHowl);
+        this.frostHowl(s, (snow - 0.35) / 0.65);
+        this.nextHowl = s + (4.5 + this.random() * 5.5) / (0.6 + 0.4 * snow);
+      }
+    } else {
+      this.nextHowl = t + 2 + this.random() * 2;
+    }
+  }
+
+  /** One stereo-panned alpine winter wind-howl swell during snowfall: sweeping resonant noise band. */
+  frostHowl(t, strength = 1) {
+    const ctx = this.ctx;
+    const pan = ctx.createStereoPanner ? ctx.createStereoPanner() : null;
+    const dest = pan || this.out;
+    if (pan) {
+      pan.pan.value = (this.random() * 2 - 1) * 0.72;
+      pan.connect(this.out);
+    }
+    const len = 2.4 + this.random() * 1.8;
+    const peak = (0.024 + 0.028 * clamp01(strength)) * (0.85 + 0.3 * this.random());
+    const src = ctx.createBufferSource();
+    src.buffer = this.noise;
+    src.loop = true;
+    const bp = ctx.createBiquadFilter();
+    bp.type = 'bandpass';
+    const baseF = 380 + this.random() * 200;
+    bp.frequency.setValueAtTime(baseF, t);
+    bp.frequency.exponentialRampToValueAtTime(baseF * (1.75 + this.random() * 0.45), t + len * 0.42);
+    bp.frequency.exponentialRampToValueAtTime(baseF * 0.78, t + len);
+    bp.Q.value = 7 + this.random() * 4;
+    const g = ctx.createGain();
+    g.gain.setValueAtTime(0.0001, t);
+    g.gain.linearRampToValueAtTime(peak, t + len * 0.38);
+    g.gain.exponentialRampToValueAtTime(0.0001, t + len);
+    src.connect(bp);
+    bp.connect(g);
+    g.connect(dest);
+    src.start(t, this.random() * 1.4);
+    src.stop(t + len + 0.05);
+    if (pan) this.release(pan, t + len + 0.15);
+  }
+
+  /**
+   * Schedule a delayed distant thunder roll (e.g. ~1s after a storm lightning flash).
+   * Rate-limited so consecutive flashes never pile up.
+   */
+  triggerThunder(delay = 1.0, strength = 0.85) {
+    if (!this.layers || !this.ctx || !this.out) return;
+    const t = this.ctx.currentTime + Math.max(0.15, Math.min(3, delay));
+    if (t - this.lastThunder < 7) return;
+    this.lastThunder = t;
+    this.nextThunder = Math.max(this.nextThunder, t + 12 + this.random() * 10);
+    this.thunder(t, clamp01(strength));
+  }
+
+  /** One distant storm thunder roll: muffled crack, deep lowpass rumble, and valley echo swells. */
+  thunder(t, strength = 1) {
+    const ctx = this.ctx;
+    const pan = ctx.createStereoPanner ? ctx.createStereoPanner() : null;
+    const dest = pan || this.out;
+    if (pan) {
+      pan.pan.value = (this.random() * 2 - 1) * 0.78;
+      pan.connect(this.out);
+    }
+    const level = (0.065 + 0.065 * clamp01(strength)) * (0.85 + 0.3 * this.random());
+    const len = 2.6 + this.random() * 1.4;
+    // Deep rolling noise bed with two distant reflection swells
+    const src = ctx.createBufferSource();
+    src.buffer = this.noise;
+    src.loop = true;
+    const lp = ctx.createBiquadFilter();
+    lp.type = 'lowpass';
+    lp.frequency.setValueAtTime(220 + this.random() * 90, t);
+    lp.frequency.exponentialRampToValueAtTime(62, t + len);
+    lp.Q.value = 0.85;
+    const g = ctx.createGain();
+    g.gain.setValueAtTime(0.0001, t);
+    g.gain.linearRampToValueAtTime(level, t + 0.14);
+    g.gain.linearRampToValueAtTime(level * 0.48, t + len * 0.36);
+    g.gain.linearRampToValueAtTime(level * 0.78, t + len * 0.56);
+    g.gain.exponentialRampToValueAtTime(0.0001, t + len);
+    src.connect(lp);
+    lp.connect(g);
+    g.connect(dest);
+    src.start(t, this.random() * 1.3);
+    src.stop(t + len + 0.05);
+    // Soft sub-bass boom undertone
+    const sub = ctx.createOscillator();
+    sub.type = 'sine';
+    sub.frequency.setValueAtTime(56 + this.random() * 12, t);
+    sub.frequency.exponentialRampToValueAtTime(32, t + 1.1);
+    const sg = ctx.createGain();
+    sg.gain.setValueAtTime(0.0001, t);
+    sg.gain.linearRampToValueAtTime(level * 0.45, t + 0.08);
+    sg.gain.exponentialRampToValueAtTime(0.0001, t + 1.25);
+    sub.connect(sg);
+    sg.connect(dest);
+    sub.start(t);
+    sub.stop(t + 1.3);
+    if (pan) this.release(pan, t + len + 0.15);
   }
 
   /** One raindrop: a 10 to 25 ms tick of filtered noise, placed left or right. */

@@ -147,17 +147,32 @@ uniform float uTime;
 uniform vec3 uColor;
 varying vec2 vUv;
 varying vec2 vB;
+float hexEdge( vec2 p ) {
+  p *= 4.6;
+  vec2 s = vec2( 1.0, 1.7320508 );
+  vec2 a = mod( p, s ) - s * 0.5;
+  vec2 b = mod( p - s * 0.5, s ) - s * 0.5;
+  vec2 gv = dot( a, a ) < dot( b, b ) ? a : b;
+  float hexD = max( abs( gv.x ), dot( abs( gv ), normalize( s ) ) );
+  return smoothstep( 0.41, 0.49, hexD );
+}
 void main() {
   float r = length( vUv );
   if ( r > 1.0 ) discard;
   float aa = fwidth( r ) * 1.5;
   float edge = 1.0 - smoothstep( 1.0 - aa, 1.0, r );
-  float rim = pow( r, 6.0 ) * 0.75 + 0.07;
-  // a soft highlight up-left and a shimmer band sweeping across
-  float hl = smoothstep( 0.42, 0.0, length( vUv - vec2( -0.36, 0.42 ) ) ) * 0.45;
-  float band = smoothstep( 0.12, 0.0, abs( vUv.y + vUv.x * 0.35 - sin( uTime * 1.3 + vB.y ) * 0.8 ) ) * 0.12;
-  float a = ( rim + hl + band ) * edge * vB.x;
-  vec3 c = mix( uColor, vec3( 1.0 ), hl * 1.6 + band );
+  float nz = sqrt( max( 0.0, 1.0 - r * r ) );
+  vec2 spUv = vUv / ( 0.58 + 0.42 * nz );
+  float hex = hexEdge( spUv + vec2( uTime * 0.06, -uTime * 0.04 + vB.y * 0.25 ) );
+  float rim = pow( max( r, 0.0 ), 5.2 ) * 0.8 + 0.06;
+  // soft top-left specular gleam and sweeping crystalline shimmer band
+  float hl = ( 1.0 - smoothstep( 0.0, 0.42, length( vUv - vec2( -0.36, 0.42 ) ) ) ) * 0.45;
+  float band = ( 1.0 - smoothstep( 0.0, 0.14, abs( vUv.y + vUv.x * 0.35 - sin( uTime * 1.35 + vB.y ) * 0.78 ) ) ) * 0.22;
+  float lattice = hex * ( 0.16 + 0.44 * pow( max( r, 0.0 ), 1.8 ) + band * 1.6 );
+  float a = clamp( rim + hl + band + lattice, 0.0, 0.96 ) * edge * vB.x;
+  vec3 irid = mix( vec3( 0.55, 0.92, 1.0 ), vec3( 0.86, 0.72, 1.0 ), 0.5 + 0.5 * sin( vUv.x * 3.0 - vUv.y * 2.4 + uTime * 1.4 ) );
+  vec3 c = mix( uColor, irid, 0.35 * pow( max( r, 0.0 ), 2.0 ) + lattice * 0.45 );
+  c = mix( c, vec3( 1.0 ), clamp( hl * 1.45 + band * 1.2 + hex * band * 1.5, 0.0, 1.0 ) );
   gl_FragColor = vec4( c, a );
   #include <colorspace_fragment>
 }`;

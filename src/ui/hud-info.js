@@ -177,6 +177,37 @@ function typeMix(ents) {
   return out;
 }
 
+/** Aggregate HP, live combined DPS, and wounded unit IDs (< 65% HP) for a multi-selection (pure). */
+export function selectionSummaryMetrics(ids, vs) {
+  let hp = 0;
+  let max = 0;
+  let dps = 0;
+  const woundedIds = [];
+  for (const id of ids) {
+    const e = vs.entities.get(id);
+    if (!e || !(e.mhp > 0)) continue;
+    const cur = Math.max(0, e.hp || 0);
+    hp += cur;
+    max += e.mhp;
+    if (e.k === 'u' && cur > 0 && cur / e.mhp < 0.65) woundedIds.push(e.id);
+    const def = defOf(e);
+    if (def && def.attack && def.attack.damage > 0 && def.attack.cooldown > 0) {
+      let dmg = def.attack.damage;
+      if (e.k === 'u') {
+        const um = unitMods(modsOf(vs, e.o), def);
+        const lvMult = def.class === 'god' ? 1 + ((e.lv || 1) - 1) * GOD_LEVEL_DAMAGE : 1;
+        const rkMult = 1 + rankBonus(e.rk || 0).damage;
+        dmg = dmg * lvMult * rkMult * (1 + um.damage);
+      } else if (e.k === 'b') {
+        const bm = buildingMods(modsOf(vs, e.o), e.t);
+        dmg = dmg * (1 + bm.damage);
+      }
+      dps += dmg / def.attack.cooldown;
+    }
+  }
+  return { hp, max, dps: Math.round(dps), woundedIds };
+}
+
 export class InfoView {
   /**
    * @param {HTMLElement} root container
@@ -207,7 +238,12 @@ export class InfoView {
       this.realm = null;
       if (ents.length === 1) this.buildSingle(ents[0]);
       else if (ents.length > 1) this.buildMulti(ents, active);
-      else if (vs.me) this.realm = new RealmPanel(this.root, { onSelect: (id) => this.o.onSelectOnly && this.o.onSelectOnly(id) });
+      else if (vs.me) {
+        this.realm = new RealmPanel(this.root, {
+          onSelect: (id) => this.o.onSelectOnly && this.o.onSelectOnly(id),
+          onSelectIds: (ids) => this.o.onSelectIds && this.o.onSelectIds(ids),
+        });
+      }
       else this.root.appendChild(el('div', 'hi-empty', el('div', 'hi-empty-crest', '⚜'), el('div', 'hi-empty-text', 'Select a unit or building')));
     }
     if (this.realm) this.realm.update(vs);
@@ -427,6 +463,7 @@ export class InfoView {
     const def = s.def;
     if (s.pcanvas) setClass(s.portrait, 'is-live', !!(this.o.portraitLive && this.o.portraitLive()));
     // hp
+    const now = typeof performance !== 'undefined' && performance.now ? performance.now() : Date.now();
     if (e.k !== 'm') {
       const f = e.mhp > 0 ? e.hp / e.mhp : 0;
       const w = pct(f);
@@ -437,6 +474,7 @@ export class InfoView {
         setClass(s.hpGhost, 'is-instant', s.prevHpF === null || f >= s.prevHpF);
         setStyle(s.hpGhost, 'width', w);
       }
+      if (s.prevHpF !== null && f < s.prevHpF - 0.002) s.hurtUntil = now + 420;
       s.prevHpF = f;
       const sh = e.sh > 0 && e.mhp > 0 ? Math.min(1, e.sh / e.mhp) : 0;
       setStyle(s.shFill, 'width', pct(sh));
@@ -444,6 +482,10 @@ export class InfoView {
     } else {
       setHidden(s.hpBar, true);
       setText(s.hpText, '');
+    }
+    if (s.portrait) {
+      setClass(s.portrait, 'is-casting', e.k === 'u' && (e.st === 'cast' || e.st === 'ability'));
+      setClass(s.portrait, 'is-hurt-flash', now < (s.hurtUntil || 0));
     }
     const lv = e.lv || 1;
     const rk = e.rk || 0;
@@ -457,17 +499,34 @@ export class InfoView {
     const p = s.parts;
     if (e.k === 'u' && def) {
       const isGod = def.class === 'god';
-      const um = unitMods(modsOf(vs, e.o), def);
+      const playerMods = modsOf(vs, e.o);
+      const um = unitMods(playerMods, def);
       const rb = rankBonus(rk);
       if (p.dmg) {
-        const dmg = def.attack.damage * (isGod ? 1 + GOD_LEVEL_DAMAGE * (lv - 1) : 1) * (1 + um.damage) * (1 + rb.damage) * (e.wd > 0 ? e.wd : 1); // wd: a Trial of the Titans monster's damage boost
+        const baseDmg = def.attack.damage * (isGod ? 1 + GOD_LEVEL_DAMAGE * (lv - 1) : 1);
+        const dmg = baseDmg * (1 + um.damage) * (1 + rb.damage) * (e.wd > 0 ? e.wd : 1); // wd: a Trial of the Titans monster's damage boost
         setText(p.dmg, `${Math.round(dmg)}${def.attack.splash ? ' (splash)' : ''}`);
+        setClass(p.dmg, 'is-buffed', um.damage > 0.001 || rb.damage > 0.001);
+        const cd = def.attack.cooldown || 0;
+        const dpsText = cd > 0 ? `${(dmg / cd).toFixed(1)} DPS · ${cd}s cycle` : '';
+        p.dmg.title = um.damage > 0.001 || rb.damage > 0.001
+          ? `Base ${Math.round(baseDmg)} → ${Math.round(dmg)} (upgrades, ranks & blessings)${dpsText ? ` · ${dpsText}` : ''}`
+          : dpsText;
         setText(p.range, rangeText(def.attack));
       }
-      const armor = def.armor + (isGod ? GOD_LEVEL_ARMOR * (lv - 1) : 0) + um.armor + rb.armor;
+      const baseArmor = def.armor + (isGod ? GOD_LEVEL_ARMOR * (lv - 1) : 0);
+      const armor = baseArmor + um.armor + rb.armor;
       setText(p.armor, String(Math.round(armor * 10) / 10));
-      setText(p.speed, String(Math.round(def.speed * (1 + um.speed) * 100) / 100));
-      if (p.work) setText(p.work, workText(modsOf(vs, e.o)));
+      setClass(p.armor, 'is-buffed', um.armor > 0.001 || rb.armor > 0.001);
+      p.armor.title = um.armor > 0.001 || rb.armor > 0.001 ? `Base ${Math.round(baseArmor * 10) / 10} → ${Math.round(armor * 10) / 10} (+${Math.round((um.armor + rb.armor) * 10) / 10})` : '';
+      const spd = Math.round(def.speed * (1 + um.speed) * 100) / 100;
+      setText(p.speed, String(spd));
+      setClass(p.speed, 'is-buffed', um.speed > 0.001);
+      p.speed.title = um.speed > 0.001 ? `Base ${def.speed} → ${spd} (+${Math.round(um.speed * 100)}%)` : '';
+      if (p.work) {
+        setText(p.work, workText(playerMods));
+        setClass(p.work, 'is-buffed', (playerMods.work || 0) > 0.001 || (playerMods.chop || 0) > 0.001);
+      }
       if (p.xpFill && isGod) {
         const lo = GOD_XP_LEVELS[lv - 1] || 0;
         const hi = GOD_XP_LEVELS[lv];
@@ -506,11 +565,20 @@ export class InfoView {
     } else if (e.k === 'b' && def) {
       const bm = buildingMods(modsOf(vs, e.o), e.t);
       setText(p.armor, String(def.armor + bm.armor));
+      setClass(p.armor, 'is-buffed', bm.armor > 0);
       if (p.dmg) {
-        setText(p.dmg, String(Math.round(def.attack.damage * (1 + bm.damage))));
+        const bdmg = def.attack.damage * (1 + bm.damage);
+        setText(p.dmg, String(Math.round(bdmg)));
+        setClass(p.dmg, 'is-buffed', bm.damage > 0.001);
+        const bcd = def.attack.cooldown || 0;
+        p.dmg.title = bcd > 0 ? `${(bdmg / bcd).toFixed(1)} DPS · ${bcd}s cycle` : '';
         setText(p.range, String(def.attack.range + bm.range));
+        setClass(p.range, 'is-buffed', bm.range > 0);
       }
-      if (p.popp) setText(p.popp, `+${def.popProvided + bm.pop}`);
+      if (p.popp) {
+        setText(p.popp, `+${def.popProvided + bm.pop}`);
+        setClass(p.popp, 'is-buffed', bm.pop > 0);
+      }
       if (p.workers) {
         const n = workersAt(vs, e.id);
         setText(p.workers, buildingWorkersText({ build: n.build, repair: n.repair }) || (isComplete(e) ? '' : 'No Worshippers are building it.'));
@@ -603,8 +671,8 @@ export class InfoView {
   }
 
   /**
-   * The column beside the portraits: how many are selected, their health together, and one chip per type
-   * (icon, name, count) that selects only that type.
+   * The column beside the portraits: how many are selected, their health together, combined DPS,
+   * one-click wounded-unit triage pill, and one chip per type (icon, name, count) that selects only that type.
    */
   buildSummary(ents, active) {
     const byType = new Map();
@@ -615,6 +683,16 @@ export class InfoView {
     const vs = this.o.viewState;
     const fill = el('i', 'hi-bar-fill');
     const hpText = el('span', 'hi-sum-hp', '');
+    const dpsText = el('span', 'hi-sum-dps');
+    dpsText.hidden = true;
+    const hurtBtn = el('button', 'hi-sum-hurt');
+    hurtBtn.type = 'button';
+    hurtBtn.tabIndex = -1;
+    hurtBtn.hidden = true;
+    const sum = { el: null, fill, hpText, dpsText, hurtBtn, woundedIds: [], sig: '' };
+    hurtBtn.addEventListener('click', () => {
+      if (sum.woundedIds.length && this.o.onSelectIds) this.o.onSelectIds(sum.woundedIds);
+    });
     const chips = el('div', 'hi-sum-types');
     for (const [type, { e, n }] of byType) {
       const chip = el('button', `hi-sum-type${active && active.type === type ? ' is-active' : ''}`);
@@ -625,27 +703,33 @@ export class InfoView {
       chip.addEventListener('click', () => this.o.onSelectType(type));
       chips.appendChild(chip);
     }
-    const head = el('div', 'hi-sum-head', el('b', null, fmt(ents.length)), ' selected', hpText);
-    const node = el('div', 'hi-sum', head, el('div', 'hi-bar hi-sum-bar', fill), chips);
-    return { el: node, fill, hpText, sig: '' };
+    chips.appendChild(hurtBtn);
+    const head = el('div', 'hi-sum-head', el('b', null, fmt(ents.length)), ' selected', dpsText, hpText);
+    sum.el = el('div', 'hi-sum', head, el('div', 'hi-bar hi-sum-bar', fill), chips);
+    return sum;
   }
 
   updateSummary() {
     const vs = this.o.viewState;
     const m = this.multi;
-    let hp = 0;
-    let max = 0;
-    for (const id of m.ids) {
-      const e = vs.entities.get(id);
-      if (!e || !(e.mhp > 0)) continue;
-      hp += Math.max(0, e.hp || 0);
-      max += e.mhp;
-    }
-    const f = max > 0 ? hp / max : 0;
-    const sig = `${Math.round(hp)}/${max}`;
+    const stats = selectionSummaryMetrics(m.ids, vs);
+    const f = stats.max > 0 ? stats.hp / stats.max : 0;
+    const showHurt = stats.woundedIds.length > 0 && stats.woundedIds.length < m.ids.length;
+    const sig = `${Math.round(stats.hp)}/${stats.max}|${stats.dps}|${showHurt ? stats.woundedIds.join(',') : ''}`;
     if (sig === m.sum.sig) return;
     m.sum.sig = sig;
-    setText(m.sum.hpText, max > 0 ? `${fmt(hp)} / ${fmt(max)}` : '');
+    m.sum.woundedIds = stats.woundedIds;
+    setText(m.sum.hpText, stats.max > 0 ? `${fmt(stats.hp)} / ${fmt(stats.max)}` : '');
+    setHidden(m.sum.dpsText, !(stats.dps > 0));
+    if (stats.dps > 0) {
+      setText(m.sum.dpsText, `⚔️ ${fmt(stats.dps)}/s`);
+      m.sum.dpsText.title = `Combined attack power: ${fmt(stats.dps)} damage per second`;
+    }
+    setHidden(m.sum.hurtBtn, !showHurt);
+    if (showHurt) {
+      setText(m.sum.hurtBtn, `💖 ${stats.woundedIds.length} hurt`);
+      m.sum.hurtBtn.title = `Select only the ${stats.woundedIds.length} wounded unit${stats.woundedIds.length === 1 ? '' : 's'} (<65% HP) to pull them back for healing`;
+    }
     setStyle(m.sum.fill, 'width', pct(f));
     setStyle(m.sum.fill, 'background', hpColor(f));
   }

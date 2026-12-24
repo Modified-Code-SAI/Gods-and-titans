@@ -8,6 +8,7 @@
 // landscape has its own climate (CLIMATES): the Highlands get snow, the Great Forest mist, the Islands showers.
 import * as THREE from 'three';
 import { hashSeed } from '../sim/rng.js';
+import { WIND_UNIFORMS } from './models/foliage-shader.js';
 
 export const WEATHER = Object.freeze({
   calm: 240, // seconds of clear sky at the start of every match
@@ -78,10 +79,107 @@ export function forcedWeather(kind) {
   return out;
 }
 
+/**
+ * Deterministic distant lightning sheet flash (0..1) during heavy rain (rain > 0.65).
+ * Fires at most once per 16-second storm bucket with a soft 0.24s double-pulse envelope. Pure.
+ */
+export function stormFlashAt(simSeconds, seed, rain) {
+  if (!(rain > 0.65) || !Number.isFinite(simSeconds) || simSeconds < 0) return 0;
+  const bucket = Math.floor(simSeconds / 16);
+  const roll = hashSeed(`${seed}:flash:${bucket}:roll`) / 4294967296;
+  if (roll > 0.55) return 0;
+  const offset = 2 + 12 * (hashSeed(`${seed}:flash:${bucket}:at`) / 4294967296);
+  const dt = (simSeconds - bucket * 16) - offset;
+  if (dt < 0 || dt > 0.28) return 0;
+  const p1 = Math.exp(-((dt - 0.04) * (dt - 0.04)) / 0.0014);
+  const p2 = 0.65 * Math.exp(-((dt - 0.15) * (dt - 0.15)) / 0.0022);
+  const strength = clamp01((rain - 0.65) / 0.35);
+  return clamp01((p1 + p2) * strength);
+}
+
 const _grey = new THREE.Color();
 const RAIN_GREY = new THREE.Color(0.55, 0.6, 0.66);
 const SNOW_GREY = new THREE.Color(0.8, 0.83, 0.88);
 const MIST_GREY = new THREE.Color(0.72, 0.75, 0.76);
+
+/** Subtle painterly atmospheric accents per landscape (classic stays untouched as baseline). */
+export const BIOME_MOODS = Object.freeze({
+  classic: null,
+  highlands: { hazeTint: new THREE.Color(0.64, 0.78, 0.96), tintAmt: 0.16, hazeFarMul: 1.12, contrastMul: 1.04, satMul: 0.98, bloomMul: 1.0, shaftMul: 1.0 },
+  islands: { hazeTint: new THREE.Color(0.62, 0.88, 0.96), tintAmt: 0.15, hazeFarMul: 1.06, contrastMul: 1.02, satMul: 1.06, bloomMul: 1.08, shaftMul: 1.05 },
+  forest: { hazeTint: new THREE.Color(0.6, 0.74, 0.62), tintAmt: 0.16, hazeFarMul: 0.88, contrastMul: 1.0, satMul: 1.03, bloomMul: 1.02, shaftMul: 1.18 },
+  rivers: { hazeTint: new THREE.Color(0.7, 0.82, 0.88), tintAmt: 0.13, hazeFarMul: 0.94, contrastMul: 1.0, satMul: 1.01, bloomMul: 1.03, shaftMul: 1.04 },
+});
+
+/**
+ * Give each landscape its own subtle painterly atmospheric signature (in place), keeping classic untouched
+ * and respecting night/dusk luminance via luma-preserving tinting. Pure on AtmosphereState.
+ */
+export function applyBiomeMood(s, landscape) {
+  const m = BIOME_MOODS[landscape];
+  if (!m || !s) return s;
+  tintGrey(s.haze, m.hazeTint, m.tintAmt);
+  tintGrey(s.skyHorizon, m.hazeTint, m.tintAmt * 0.75);
+  s.hazeFar = Math.max(45, s.hazeFar * m.hazeFarMul);
+  s.contrast *= m.contrastMul;
+  s.saturation *= m.satMul;
+  s.bloom *= m.bloomMul;
+  s.shaft = Math.min(1, s.shaft * m.shaftMul);
+  return s;
+}
+
+/** Dramatic worldcraft atmospheric grades for Solo Ascension Mutators. */
+export const MUTATOR_MOODS = Object.freeze({
+  blood_moon: {
+    keyTint: new THREE.Color(1.0, 0.42, 0.34), keyAmt: 0.52,
+    skyTint: new THREE.Color(0.56, 0.16, 0.22), skyAmt: 0.48,
+    horizonTint: new THREE.Color(0.86, 0.24, 0.22), horizonAmt: 0.56,
+    hazeTint: new THREE.Color(0.72, 0.22, 0.24), hazeAmt: 0.44,
+    hemiTint: new THREE.Color(0.76, 0.34, 0.38), hemiAmt: 0.36,
+    bloomMul: 1.24, glowMul: 1.38, contrastMul: 1.07, satMul: 1.1, vignetteAdd: 0.08,
+  },
+  wrath_titans: {
+    keyTint: new THREE.Color(1.0, 0.76, 0.48), keyAmt: 0.22,
+    skyTint: new THREE.Color(0.88, 0.54, 0.34), skyAmt: 0.18,
+    horizonTint: new THREE.Color(1.0, 0.56, 0.28), horizonAmt: 0.32,
+    hazeTint: new THREE.Color(0.96, 0.62, 0.36), hazeAmt: 0.22,
+    hemiTint: new THREE.Color(0.92, 0.68, 0.48), hemiAmt: 0.14,
+    bloomMul: 1.15, glowMul: 1.24, contrastMul: 1.05, satMul: 1.04, vignetteAdd: 0.04,
+  },
+  oracle_storm: {
+    keyTint: new THREE.Color(0.86, 0.78, 1.0), keyAmt: 0.2,
+    skyTint: new THREE.Color(0.58, 0.44, 0.94), skyAmt: 0.24,
+    horizonTint: new THREE.Color(0.76, 0.56, 0.98), horizonAmt: 0.26,
+    hazeTint: new THREE.Color(0.68, 0.56, 0.92), hazeAmt: 0.2,
+    hemiTint: new THREE.Color(0.74, 0.64, 0.96), hemiAmt: 0.16,
+    bloomMul: 1.14, glowMul: 1.18, contrastMul: 1.03, satMul: 1.04, vignetteAdd: 0.03,
+  },
+});
+
+/**
+ * Apply an optional Solo Ascension Mutator atmospheric mood (in place) after biome & weather grading.
+ * Keeps tactical unit contrast readable while giving Blood Moon, Wrath of Titans, and Oracle's Crucible
+ * unmistakable signature skies, light tints, and horizon glows.
+ */
+export function applyMutatorMood(s, mutatorId) {
+  const m = mutatorId ? MUTATOR_MOODS[mutatorId] : null;
+  if (!m || !s) return s;
+  s.keyHue.lerp(m.keyTint, m.keyAmt);
+  s.keyColor.copy(s.keyHue).multiplyScalar(s.keyIntensity);
+  if (s.keyIsMoon) s.moonColor.copy(s.keyColor);
+  tintGrey(s.skyZenith, m.skyTint, m.skyAmt);
+  tintGrey(s.skyHorizon, m.horizonTint, m.horizonAmt);
+  tintGrey(s.haze, m.hazeTint, m.hazeAmt);
+  tintGrey(s.hemiSky, m.hemiTint, m.hemiAmt);
+  s.ambientSky.copy(s.hemiSky).multiplyScalar(s.hemiIntensity);
+  s.background.copy(s.haze).multiplyScalar(0.06);
+  s.bloom *= m.bloomMul;
+  s.glow *= m.glowMul;
+  s.contrast *= m.contrastMul;
+  s.saturation *= m.satMul;
+  s.vignette = Math.min(0.45, (s.vignette || 0) + m.vignetteAdd);
+  return s;
+}
 
 function tintGrey(c, base, k) {
   const l = 0.2126 * c.r + 0.7152 * c.g + 0.0722 * c.b;
@@ -167,13 +265,15 @@ void main() {
   float len = length( d );
   vec2 dir = len > 1e-4 ? d / len : vec2( 0.0, -1.0 );
   vec2 perp = vec2( -dir.y, dir.x );
-  float w = mix( 0.024, 0.04 + 0.035 * aSeed.z, uSnow );
+  float flake = aSeed.z * aSeed.z;
+  float w = mix( 0.024, 0.022 + 0.032 * flake, uSnow );
   vec4 c = a;
-  // rain: a thin streak from a to b; snow: a little square around a
+  // rain: a thin streak from a to b; snow: a delicate varied flake around a
   c.xy += mix( d * position.y + perp * w * ( position.x - 0.5 ) * 2.0, ( position.xy - 0.5 ) * 2.0 * w, uSnow );
-  // thin out toward the box's edges and right in front of the lens
+  // thin out toward the box's edges and keep snowflakes clear of the near lens so no big blobs pop in front
   vec2 off = ( xz - uCenter.xz ) / ( uBox * 0.5 );
-  vFade = ( 1.0 - smoothstep( 0.6, 1.0, length( off ) ) ) * smoothstep( 2.0, 6.0, -a.z );
+  float nearFade = mix( smoothstep( 2.0, 6.0, -a.z ), smoothstep( 3.8, 9.8, -a.z ), uSnow );
+  vFade = ( 1.0 - smoothstep( 0.6, 1.0, length( off ) ) ) * nearFade;
   gl_Position = projectionMatrix * c;
 }`;
 
@@ -186,10 +286,18 @@ varying float vFade;
 void main() {
   float a;
   if ( uSnow > 0.5 ) {
-    float r = length( vUv - 0.5 ) * 2.0;
-    a = 1.0 - smoothstep( 0.35, 1.0, r );
+    vec2 q = ( vUv - 0.5 ) * 2.0;
+    float r = length( q );
+    // Soft feathered crystal with a subtle 6-ray star glint
+    float ang = atan( q.y, q.x );
+    float crystal = 0.84 + 0.16 * cos( ang * 6.0 );
+    float core = pow( max( 0.0, 1.0 - r / crystal ), 1.65 );
+    a = clamp( core, 0.0, 1.0 );
   } else {
-    a = ( 1.0 - abs( vUv.x - 0.5 ) * 2.0 ) * smoothstep( 0.0, 0.35, vUv.y );
+    float across = 1.0 - abs( vUv.x - 0.5 ) * 2.0;
+    float taper = smoothstep( 0.0, 0.32, vUv.y ) * ( 1.0 - smoothstep( 0.82, 1.0, vUv.y ) );
+    float droplet = exp( -pow( ( vUv.y - 0.78 ) * 7.5, 2.0 ) ) * 0.35;
+    a = across * ( taper + droplet * across );
   }
   a *= vFade * uAlpha;
   if ( a < 0.004 ) discard;
@@ -271,6 +379,10 @@ export class WeatherLayer {
     U.uSnow.value = snow ? 1 : 0;
     U.uTime.value = time;
     U.uCenter.value.set(center.x, center.y, center.z);
+    // Couple rain-streak slant & snow wind-drift to global WIND_UNIFORMS.uWind
+    const wv = WIND_UNIFORMS.uWind.value;
+    const wScale = 2.4 * Math.max(0.45, wv.z || 1);
+    U.uWind.value.set((wv.x || 0.9) * wScale, (wv.y || 0.35) * wScale);
     U.uBox.value = Math.min(90, Math.max(34, distance * 1.5));
     U.uHeight.value = Math.min(40, Math.max(20, distance * 0.7));
     const l = 0.25 + 0.75 * clamp01(light);
@@ -279,7 +391,7 @@ export class WeatherLayer {
     if (this.material.blending !== blending) this.material.blending = blending;
     if (snow) U.uColor.value.setRGB(0.95 * l, 0.96 * l, 1.0 * l);
     else U.uColor.value.setRGB(0.8 * l, 0.85 * l, 0.95 * l);
-    U.uAlpha.value = snow ? 0.9 : 0.3;
+    U.uAlpha.value = snow ? 0.78 : 0.3;
   }
 
   dispose() {

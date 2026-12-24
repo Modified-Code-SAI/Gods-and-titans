@@ -197,20 +197,31 @@ void main() {
     float n = vfxNoise(q * 2.6 + o + vec2(uTime * 0.21, -uTime * 0.17)) * 0.6 + vfxNoise(q * 6.5 - o - vec2(uTime * 0.37, uTime * 0.29)) * 0.4;
     a *= mix(1.0, 0.25 + n * 1.5, uNoise);
   }
+  float runeGlow = 0.0;
   if (uRunes > 0.0) {
     float s = sin(uSpin), c = cos(uSpin);
     vec2 w = vec2(c * q.x - s * q.y, s * q.x + c * q.y);
     float wa = atan(w.y, w.x);
     float runes = band(r, 0.95, 0.022) + 0.8 * band(r, 0.78, 0.014);
-    runes += band(r, 0.865, 0.03) * step(0.42, fract(wa * 3.8197));
+    // Smooth anti-aliased carved rune blocks around the outer track with living energy pulse
+    float fg = fract(wa * 3.8197);
+    float glyph = smoothstep(0.32, 0.44, fg) * (1.0 - smoothstep(0.84, 0.94, fg));
+    runes += band(r, 0.865, 0.03) * glyph * (0.82 + 0.18 * sin(wa * 6.0 - uTime * 3.5));
+    // Counter-rotating inner celestial sigil ring with 12 sculpted star notches
+    float si = sin(-uSpin * 1.45), ci = cos(-uSpin * 1.45);
+    vec2 wi = vec2(ci * q.x - si * q.y, si * q.x + ci * q.y);
+    float ia = atan(wi.y, wi.x);
+    float innerRing = band(r, 0.54, 0.013) * (0.55 + 0.45 * smoothstep(0.35, 0.85, cos(ia * 12.0)));
     float hx = 0.0;
     for (int k = 0; k < 6; k++) {
       float th = float(k) * 1.0471976;
       hx = max(hx, band(dot(w, vec2(cos(th), sin(th))), 0.39, 0.013));
     }
-    runes += 0.85 * hx * step(r, 0.78);
+    float insideOuter = 1.0 - smoothstep(0.75, 0.79, r);
+    runes += 0.85 * hx * insideOuter + 0.65 * innerRing;
     runes += 0.6 * band(r, 0.3, 0.012);
-    a += uRunes * runes;
+    runeGlow = uRunes * runes;
+    a += runeGlow;
   }
   if (uCrack > 0.0) {
     // polar cells: long radial cracks with a few cross breaks, denser at the centre
@@ -236,7 +247,7 @@ void main() {
   }
   a *= 1.0 - smoothstep(0.96, 1.0, r);
   if (uArc.z > 0.5) a *= smoothstep(0.0, 0.14, vP.x) * (1.0 - smoothstep(0.86, 1.0, vP.x));
-  vec3 col = mix(uColor, uCore, clamp(ring * 0.6 + fill * fill * uFill.z, 0.0, 1.0));
+  vec3 col = mix(uColor, uCore, clamp(ring * 0.6 + fill * fill * uFill.z + runeGlow * 0.45, 0.0, 1.0));
   gl_FragColor = vec4(col, 1.0);
   ${OUT}
   gl_FragColor = vfxPremul(gl_FragColor.rgb, a * uOpacity);
@@ -340,8 +351,8 @@ varying float vF;
 ${VFX_OUT_GLSL}
 void main() {
   float y = vUv.y;
-  float fade = pow(1.0 - y, 1.5) * smoothstep(0.0, 0.05, y);
-  float edge = 0.3 + 0.7 * pow(1.0 - vF, 1.8);
+  float fade = pow(max(0.0, 1.0 - y), 1.5) * smoothstep(0.0, 0.05, y);
+  float edge = 0.3 + 0.7 * pow(max(0.0, 1.0 - vF), 1.8);
   float s1 = 0.5 + 0.5 * sin(vUv.x * 37.699 + y * 9.0 - uTime * 6.0);
   float s2 = 0.5 + 0.5 * sin(vUv.x * 18.85 - y * 5.0 + uTime * 3.1);
   float wEdge = edge * (0.55 + 0.45 * s1 * s2);
@@ -362,14 +373,20 @@ varying vec2 vUv;
 varying float vF;
 ${VFX_OUT_GLSL}
 void main() {
-  float rim = pow(1.0 - vF, 2.2);
-  float lon = smoothstep(0.86, 1.0, abs(sin(vUv.x * 3.14159 * 10.0)));
-  float lat = smoothstep(0.86, 1.0, abs(sin(vUv.y * 3.14159 * 6.0)));
+  float rim = pow(max(0.0, 1.0 - vF), 2.2);
+  // Seamless 18-column geodesic hex lattice (period 1.0 in x wraps cleanly across vUv.x = 0..1)
+  vec2 hp = vec2(vUv.x * 18.0, vUv.y * 10.3923);
+  vec2 hs = vec2(1.0, 1.7320508);
+  vec2 ha = mod(hp, hs) - hs * 0.5;
+  vec2 hb = mod(hp - hs * 0.5, hs) - hs * 0.5;
+  vec2 hgv = dot(ha, ha) < dot(hb, hb) ? ha : hb;
+  float hd = max(abs(hgv.x), dot(abs(hgv), vec2(0.5, 0.8660254)));
+  float hex = smoothstep(0.415, 0.49, hd) * (1.0 - smoothstep(0.84, 0.98, vUv.y));
   float scan = smoothstep(0.0, 0.06, 0.06 - abs(fract(vUv.y * 1.5 - uTime * 0.6) - 0.5));
   float base = smoothstep(0.0, 0.08, vUv.y);
-  float grid = (lon + lat) * 0.22;
-  float wBody = 0.1 + rim * 1.05 + grid * (0.35 + rim) + scan * 0.35;
-  float wCore = pow(rim, 5.0) * 0.6;
+  float grid = hex * 0.36;
+  float wBody = 0.1 + rim * 1.05 + grid * (0.38 + rim + scan * 0.45) + scan * 0.32;
+  float wCore = pow(rim, 5.0) * 0.65 + hex * scan * 0.25;
   float sum = wBody + wCore;
   gl_FragColor = vec4((uColor * wBody + uCore * wCore) / sum, 1.0);
   ${OUT}

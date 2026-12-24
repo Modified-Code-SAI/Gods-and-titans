@@ -11,6 +11,7 @@
 import * as THREE from 'three';
 import { VFX_OUT_GLSL, VFX_TONEMAP_GLSL, glowBlend } from './vfx-layers.js';
 import { SUN_DIR, CLOUD_TEXTURE } from './shading.js';
+import { WIND_UNIFORMS } from './models/foliage-shader.js';
 
 const SMOKE_PER_FIRE = 4;
 const EMBERS_PER_FIRE = 6;
@@ -32,17 +33,22 @@ float noise( vec2 p ) {
 const FLAME_VS = /* glsl */ `
 attribute vec3 aFire; // seed, size, alpha
 uniform float uTime;
+uniform vec4 uWind;
 varying vec2 vUv;
 varying float vSeed;
 varying float vAlpha;
 varying float vFlick;
 void main() {
   float s = aFire.y;
-  float flick = 1.0 + 0.12 * sin( uTime * 13.0 + aFire.x * 17.0 ) + 0.08 * sin( uTime * 23.0 + aFire.x * 5.0 );
+  float gust = max( 0.6, uWind.z );
+  float flick = 1.0 + ( 0.12 * sin( uTime * 13.0 + aFire.x * 17.0 ) + 0.08 * sin( uTime * 23.0 + aFire.x * 5.0 ) ) * ( 0.85 + 0.35 * gust );
   vec4 c = modelViewMatrix * vec4( instanceMatrix[ 3 ].xyz, 1.0 );
+  vec3 wView = ( viewMatrix * vec4( uWind.x, 0.0, uWind.y, 0.0 ) ).xyz;
+  float tip = position.y + 0.5;
+  float lean = clamp( wView.x * gust * 0.28, -0.55, 0.55 ) * tip * tip * s;
   // anchored at the bottom center, a bit taller than wide; pulled a little toward
   // the camera so the roof it burns on does not swallow its base
-  c.xy += vec2( position.x * s * 0.95, ( position.y + 0.5 ) * s * 1.3 * flick );
+  c.xy += vec2( position.x * s * 0.95 + lean, tip * s * 1.3 * flick );
   c.z += 0.3 * s;
   gl_Position = projectionMatrix * c;
   vUv = uv;
@@ -68,27 +74,32 @@ void main() {
   vec2 p = vUv;
   float t = uTime * 2.4 + vSeed * 9.0;
   float n = noise( vec2( p.x * 4.0 + vSeed * 3.0, p.y * 3.0 - t ) ) * 0.6 + noise( vec2( p.x * 9.0, p.y * 7.0 - t * 1.7 ) ) * 0.4;
-  // teardrop: wide at the base, narrowing and wavering toward the tip
+  // teardrop: wide at the base, narrowing and wavering toward the tip (strictly ascending smoothstep)
   float h = p.y;
   float hw = 0.42 * ( 1.0 - h ) * ( 0.75 + 0.5 * n ) + 0.02;
   float dx = abs( p.x - 0.5 + ( n - 0.5 ) * 0.18 * h );
-  float body = smoothstep( hw, hw * 0.45, dx ) * smoothstep( 1.0, 0.55, h + n * 0.25 ) * smoothstep( 0.0, 0.08, h );
-  if ( body < 0.01 ) discard;
+  float body = ( 1.0 - smoothstep( hw * 0.45, hw, dx ) ) * ( 1.0 - smoothstep( 0.55, 1.0, h + n * 0.25 ) ) * smoothstep( 0.0, 0.08, h );
+  // soft warm ember corona glowing around the base of each flame tongue
+  float corona = ( 1.0 - smoothstep( 0.0, 0.48, length( vec2( ( p.x - 0.5 ) * 1.1, ( h - 0.16 ) * 1.6 ) ) ) ) * 0.24 * vFlick;
+  float cov = clamp( body + corona, 0.0, 1.0 );
+  if ( cov < 0.01 ) discard;
   // the heart of the tongue burns past 1 (bloom), breathing with the flicker
-  float core = smoothstep( hw * 0.55, hw * 0.05, dx ) * smoothstep( 0.5, 0.1, h + n * 0.2 ) * smoothstep( 0.0, 0.1, h );
+  float core = ( 1.0 - smoothstep( hw * 0.05, hw * 0.55, dx ) ) * ( 1.0 - smoothstep( 0.1, 0.5, h + n * 0.2 ) ) * smoothstep( 0.0, 0.1, h );
   // (additive light at partial coverage reads dimmer in linear than it did in
   // sRGB, hence the gain on the whole tongue)
   float up = h + dx * 0.8 + ( n - 0.5 ) * 0.3;
   vec3 col = mix( mix( BASE, BODY, smoothstep( 0.05, 0.45, up ) ), TIP, smoothstep( 0.4, 0.95, up ) ) * 1.9;
   col = mix( col, HOT * ( 2.0 + 2.2 * vFlick * vFlick ), core );
+  col += BASE * corona * 1.4;
   gl_FragColor = vec4( col, 1.0 );
   ${OUT}
-  gl_FragColor = vfxPremul( gl_FragColor.rgb, body * vAlpha );
+  gl_FragColor = vfxPremul( gl_FragColor.rgb, cov * vAlpha );
 }`;
 
 const EMBER_VS = /* glsl */ `
 attribute vec3 aFire; // seed, size, alpha
 uniform float uTime;
+uniform vec4 uWind;
 varying vec2 vUv;
 varying float vA;
 varying float vHeat;
@@ -103,10 +114,11 @@ void main() {
   float r1 = fract( sin( k * 12.9898 ) * 43758.5453 );
   float r2 = fract( sin( k * 78.233 + 1.3 ) * 43758.5453 );
   float sw = ph * ( 0.12 + 0.12 * r2 ) * s;
+  vec2 wDrift = uWind.xy * max( 0.65, uWind.z ) * ( 0.78 * ph * ph );
   vec3 wpos = instanceMatrix[ 3 ].xyz + vec3(
-    ( r1 - 0.5 ) * 0.7 * s + 0.75 * ph * ph + sw * sin( uTime * 5.0 + seed * 40.0 ),
+    ( r1 - 0.5 ) * 0.7 * s + wDrift.x + sw * sin( uTime * 5.0 + seed * 40.0 ),
     ( 0.15 + ph * ( 2.0 + 1.6 * r1 ) ) * s,
-    ( r2 - 0.5 ) * 0.6 * s - 0.4 * ph * ph + sw * cos( uTime * 4.1 + seed * 29.0 ) );
+    ( r2 - 0.5 ) * 0.6 * s + wDrift.y + sw * cos( uTime * 4.1 + seed * 29.0 ) );
   vec4 c = modelViewMatrix * vec4( wpos, 1.0 );
   c.z += 0.3 * s;
   float size = ( 0.07 + 0.05 * r2 ) * ( 1.0 - 0.45 * ph ) * max( s, 0.8 );
@@ -137,6 +149,7 @@ const SMOKE_VS = /* glsl */ `
 attribute vec3 aFire; // seed, size, alpha
 uniform float uTime;
 uniform vec3 uSunDir;
+uniform vec4 uWind;
 varying vec2 vUv;
 varying float vA;
 varying float vSeed;
@@ -148,7 +161,8 @@ void main() {
   float ph = fract( uTime / 3.0 + aFire.x );
   vec3 base = instanceMatrix[ 3 ].xyz;
   float s = aFire.y;
-  vec3 wpos = base + vec3( 0.65 * ph * ph + 0.12 * sin( aFire.x * 31.0 + uTime ), ph * 2.9 * s + 0.25 * s, -0.35 * ph * ph );
+  vec2 wDrift = uWind.xy * max( 0.65, uWind.z ) * ( 0.72 * ph * ph );
+  vec3 wpos = base + vec3( wDrift.x + 0.12 * sin( aFire.x * 31.0 + uTime ), ph * 2.9 * s + 0.25 * s, wDrift.y );
   vec4 c = modelViewMatrix * vec4( wpos, 1.0 );
   float size = s * ( 0.55 + 1.6 * ph );
   c.xy += position.xy * size;
@@ -265,12 +279,17 @@ export class FireLayer {
    * @param {import('./vfx-layers.js').LightPool|null} [lights] pool the burning buildings offer their light to
    */
   constructor(parent, maxFires = 160, lights = null) {
-    this.flames = layer(parent, maxFires * 2, FLAME_VS, FLAME_FS, FLAME_OCCLUSION, 'building-flames', 9);
-    this.embers = layer(parent, maxFires * EMBERS_PER_FIRE, EMBER_VS, EMBER_FS, 0, 'building-embers', 9);
+    this.flames = layer(parent, maxFires * 2, FLAME_VS, FLAME_FS, FLAME_OCCLUSION, 'building-flames', 9, {
+      uWind: WIND_UNIFORMS.uWind,
+    });
+    this.embers = layer(parent, maxFires * EMBERS_PER_FIRE, EMBER_VS, EMBER_FS, 0, 'building-embers', 9, {
+      uWind: WIND_UNIFORMS.uWind,
+    });
     // smoke first: the flames and sparks at its foot burn in front of it
     this.smoke = layer(parent, maxFires * SMOKE_PER_FIRE, SMOKE_VS, SMOKE_FS, 1, 'building-smoke', 8, {
       uNoise: { value: CLOUD_TEXTURE },
       uSunDir: { value: SUN_DIR },
+      uWind: WIND_UNIFORMS.uWind,
     });
     this.lights = lights;
     this.time = 0;

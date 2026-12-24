@@ -8,6 +8,7 @@
 // everything fades to black past the map edge.
 import * as THREE from 'three';
 import { CLOUD_TEXTURE, WORLD_UNIFORMS } from './shading.js';
+import { WIND_UNIFORMS } from './models/foliage-shader.js';
 
 export const FOW_VISIBLE = 255;
 export const FOW_EXPLORED = 128; // ≈ 50% brightness (display space)
@@ -30,6 +31,8 @@ export const FOW_UNIFORMS = {
   uFowPow: { value: 1 },
   uFowNoise: { value: CLOUD_TEXTURE },
   uFowTime: WORLD_UNIFORMS.uTime,
+  uFowWind: WIND_UNIFORMS.uWind,
+  uFowSky: WORLD_UNIFORMS.uSkyHorizon,
 };
 
 export const FOW_PARS_VERTEX = 'varying vec2 vFowXZ;';
@@ -51,6 +54,8 @@ uniform vec4 uFowSize;
 uniform float uFowPow;
 uniform sampler2D uFowNoise;
 uniform float uFowTime;
+uniform vec4 uFowWind;
+uniform vec3 uFowSky;
 varying vec2 vFowXZ;
 float fowFactor( vec2 p ) {
   float f = texture2D( uFowTex, p * uFowSize.zw ).r;
@@ -58,7 +63,7 @@ float fowFactor( vec2 p ) {
   return f * smoothstep( -0.4, 1.6, min( d.x, d.y ) );
 }
 // Remembered ground loses its color toward a cool grey; unexplored land sits
-// under a slowly drifting dark mist instead of flat black.
+// under a wind-driven, sky-tinted dark mist instead of flat black.
 vec3 fowApply( vec3 c, vec2 p ) {
   float f = fowFactor( p );
   if ( f >= 0.995 ) return c;
@@ -66,14 +71,20 @@ vec3 fowApply( vec3 c, vec2 p ) {
   float l = dot( c, vec3( 0.2126, 0.7152, 0.0722 ) );
   c = mix( c, vec3( l ) * vec3( 0.86, 0.93, 1.06 ), fog * 0.5 );
   c *= pow( f, uFowPow );
-  float shroud = 1.0 - smoothstep( 0.04, 0.4, f );
+  float shroud = 1.0 - smoothstep( 0.04, 0.42, f );
   if ( shroud > 0.0 ) {
-    vec2 q = p * 0.045 + vec2( uFowTime * 0.006, uFowTime * 0.0035 );
-    float m = texture2D( uFowNoise, q ).g * 0.6 + texture2D( uFowNoise, q * 2.7 + 0.3 ).r * 0.4;
-    vec3 mist = vec3( 0.1, 0.092, 0.085 ) * ( 0.35 + 0.9 * smoothstep( 0.3, 0.8, m ) );
+    vec2 wDir = uFowWind.xy;
+    float wSpd = 0.0055 * ( 0.7 + 0.55 * clamp( uFowWind.z, 0.4, 2.2 ) );
+    vec2 q = p * 0.042 - wDir * ( uFowTime * wSpd );
+    vec2 q2 = p * 0.095 - wDir * ( uFowTime * wSpd * 1.45 ) + vec2( 0.37, 0.61 );
+    float m = texture2D( uFowNoise, q ).g * 0.58 + texture2D( uFowNoise, q2 ).r * 0.42;
+    vec3 baseMist = mix( vec3( 0.095, 0.09, 0.088 ), clamp( uFowSky, vec3( 0.04 ), vec3( 0.75 ) ) * 0.16, 0.38 );
+    vec3 mist = baseMist * ( 0.38 + 0.92 * smoothstep( 0.28, 0.78, m ) );
+    float edgeBand = smoothstep( 0.12, 0.36, f ) * ( 1.0 - smoothstep( 0.36, 0.58, f ) );
+    mist += baseMist * 0.35 * smoothstep( 0.45, 0.82, m ) * edgeBand;
     vec2 d = min( p, uFowSize.xy - p );
     mist *= smoothstep( -0.4, 1.6, min( d.x, d.y ) );
-    c += pow( mist, vec3( uFowPow ) ) * shroud;
+    c += pow( max( mist, vec3( 0.0 ) ), vec3( uFowPow ) ) * shroud;
   }
   return c;
 }`;
@@ -100,10 +111,12 @@ export function patchFowMaterial(mat) {
     shader.uniforms.uFowPow = FOW_UNIFORMS.uFowPow;
     shader.uniforms.uFowNoise = FOW_UNIFORMS.uFowNoise;
     shader.uniforms.uFowTime = FOW_UNIFORMS.uFowTime;
+    shader.uniforms.uFowWind = FOW_UNIFORMS.uFowWind;
+    shader.uniforms.uFowSky = FOW_UNIFORMS.uFowSky;
     if (custom) injectCustom(shader);
     else injectBuiltin(shader);
   };
-  mat.customProgramCacheKey = () => `${prevKey}|fow2`;
+  mat.customProgramCacheKey = () => `${prevKey}|fow3`;
   mat.needsUpdate = true;
   return true;
 }

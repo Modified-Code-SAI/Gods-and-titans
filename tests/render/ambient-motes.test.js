@@ -12,6 +12,7 @@ export async function resolve(spec, ctx, next) {
 
 const THREE = await import('three');
 const { AmbientMotesLayer, ambientState } = await import('../../src/render/ambient-motes.js');
+const { WIND_UNIFORMS } = await import('../../src/render/models/foliage-shader.js');
 const { BarLayer, barTicksFor } = await import('../../src/render/overlays.js');
 
 test('ambientState shifts smoothly from day motes to glowing night fireflies and fades in rain', () => {
@@ -37,6 +38,7 @@ test('AmbientMotesLayer stays off on low quality, draws on medium/high/ultra, an
   layer.update(10, { rain: 0, snow: 0 }, { x: 20, y: 0, z: 20 }, 24, 1.5);
   assert.equal(layer.mesh.visible, true);
   assert.equal(layer.uniforms.uNight.value, 0);
+  assert.equal(layer.uniforms.uWind, WIND_UNIFORMS.uWind, 'ambient motes share global world wind uniform');
 
   // Night activates firefly mode
   layer.update(23, { rain: 0, snow: 0 }, { x: 20, y: 0, z: 20 }, 24, 2.5);

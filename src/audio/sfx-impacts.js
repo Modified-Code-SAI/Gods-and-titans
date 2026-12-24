@@ -21,6 +21,7 @@ export const IMPACT_LIMITS = {
   hit_wood: { gap: 0.06, voices: 4 },
   hit_stone: { gap: 0.06, voices: 4 },
   hit_heavy: { gap: 0.09, voices: 3 },
+  hit_crit: { gap: 0.08, voices: 3 },
   death_big: { gap: 0.25, voices: 2 },
   death_titan: { gap: 1.5, voices: 1 },
   collapse: { gap: 0.35, voices: 2 },
@@ -29,7 +30,7 @@ export const IMPACT_LIMITS = {
 /** Overall loudness per sound (see LEVEL in sfx.js), set by rendered loudness (the loudest 100 ms):
 // the hits sit level with `hit`, death_big about 3 dB over `death`, collapse and death_titan 5 to 7 dB over it. */
 export const IMPACT_LEVEL = {
-  hit_armor: 1.4, hit_pierce: 1.2, hit_wood: 2.2, hit_stone: 0.9, hit_heavy: 0.5,
+  hit_armor: 1.4, hit_pierce: 1.2, hit_wood: 2.2, hit_stone: 0.9, hit_heavy: 0.5, hit_crit: 1.05,
   death_big: 0.5, death_titan: 0.6, collapse: 0.5,
 };
 
@@ -71,6 +72,17 @@ export const IMPACT_RECIPES = {
     let end = Math.max(t + 0.45, k.boom(out, t, 62 * v, { peak: 0.55, r: 0.4 }));
     end = Math.max(end, k.noise(out, t, { type: 'bandpass', f: 1400 * v, q: 1.4, a: 0.001, r: 0.05, peak: 0.22 }));
     if (rv) end = Math.max(end, k.osc(rv, t, { f: 55 * v, a: 0.003, r: 0.5, peak: 0.12 }));
+    return end;
+  },
+  hit_crit(k, t, out, rv, v) {
+    // Crisp lethal steel slice + punchy chest-thump + bright crystalline chime in hall reverb
+    let end = k.boom(out, t, 88 * v, { peak: 0.52, r: 0.22 });
+    end = Math.max(end, k.noise(out, t, { type: 'highpass', f: 2800 * v, a: 0.001, r: 0.045, peak: 0.36 }));
+    const base = 1760 * v;
+    for (const [ratio, peak, r] of [[1, 0.16, 0.24], [1.5, 0.12, 0.2], [2.25, 0.08, 0.15]]) {
+      end = Math.max(end, k.osc(out, t + 0.003, { type: 'triangle', f: base * ratio, f2: base * ratio * 0.96, glide: r, a: 0.001, r, peak }));
+    }
+    if (rv) end = Math.max(end, k.osc(rv, t + 0.004, { f: base * 1.5, a: 0.002, r: 0.34, peak: 0.06 }));
     return end;
   },
   death_big(k, t, out, rv, v) {
@@ -128,13 +140,22 @@ export const IMPACT_RECIPES = {
 /** Armor at or above this counts as plate or bronze: a melee blow on it clanks. */
 const ARMORED = 2;
 
+/** True when a critical-capable unit landed a significantly boosted critical blow. */
+export function isCriticalHit(src, amount = 0) {
+  const def = src && src.def;
+  const base = def && def.attack && def.attack.damage;
+  if (!(base > 0) || !(amount >= base * 1.45)) return false;
+  return Array.isArray(def.passives) && def.passives.some((p) => p && p.type === 'critical');
+}
+
 /**
  * The sound of a blow landing.
  * @param {{ kind: 'u'|'b', id?: string, def?: object }} dst what was hit (def is its UNITS or BUILDINGS entry)
  * @param {{ def?: object }|null} src the attacker's UNITS or BUILDINGS entry, when known
+ * @param {number} [amount] damage dealt (optional; enables critical-strike chime)
  * @returns {[string, number]} a sound name and a volume
  */
-export function impactSound(dst, src) {
+export function impactSound(dst, src, amount = 0) {
   const atk = src && src.def && src.def.attack;
   const ranged = !!(atk && atk.projectile);
   const physical = !atk || !atk.element || atk.element === 'physical';
@@ -143,6 +164,7 @@ export function impactSound(dst, src) {
     const wood = dst.id === 'wooden_wall';
     return [wood ? 'hit_wood' : 'hit_stone', siege ? 1.25 : ranged ? 0.55 : 0.8];
   }
+  if (isCriticalHit(src, amount)) return ['hit_crit', 1];
   const d = dst.def || {};
   if (d.class === 'titan') return ['hit_heavy', siege ? 1 : 0.8];
   // A spell's own sound (the projectile's, the effect's) carries a magic hit; under it, only a soft thud.

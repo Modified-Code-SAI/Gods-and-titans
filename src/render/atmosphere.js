@@ -87,18 +87,18 @@ for (const [name, kind] of FIELDS) {
 /** One keyframe: hour (unwrapped: 8 .. 32), then the look. Written for readability, parsed once. */
 const LOOKS = [
   {
-    // the first morning: a low golden sun, warm haze, cool blue shadows, a glow over everything lit
+    // the first morning: a low golden sun, crisp warm haze, deep cool cobalt shadows, luminous sunlight
     name: 'golden', hour: 8,
-    key: '#ffe0b4', keyI: 6.5,
-    hemiSky: '#7f9cff', hemiGround: '#c08a48', hemiI: 1.3,
-    envI: 0.5,
-    zenith: '#4a62c0', horizon: '#ffc080', ground: '#5a3a22',
-    haze: '#ffcc88', hazeNear: -11, hazeFar: 85,
+    key: '#ffdfa8', keyI: 6.4,
+    hemiSky: '#7496ff', hemiGround: '#b87f40', hemiI: 1.24,
+    envI: 0.56,
+    zenith: '#425dc0', horizon: '#ffbc76', ground: '#54351e',
+    haze: '#ffc880', hazeNear: -6, hazeFar: 92,
     exposure: 1.0,
-    bloom: 0.7, bloomThr: 0.85, bloomKnee: 0.5, bloomRad: 1.0,
-    contrast: 1.2, saturation: 1.14,
-    shadowTint: [0.8, 0.95, 1.25], highlightTint: [1.06, 1.0, 0.92],
-    vignette: 0.32, glow: 0.22, cloud: 1.1, rim: '#ffc98f', shaft: 0.8, lamp: 0, night: 0,
+    bloom: 0.62, bloomThr: 0.88, bloomKnee: 0.48, bloomRad: 0.92,
+    contrast: 1.22, saturation: 1.16,
+    shadowTint: [0.78, 0.94, 1.26], highlightTint: [1.07, 1.0, 0.91],
+    vignette: 0.34, glow: 0.18, cloud: 1.05, rim: '#ffc888', shaft: 0.75, lamp: 0, night: 0,
   },
   {
     // bright day: the studio look the game started with (a soft white sun, clear sky fill), a touch more vivid
@@ -129,18 +129,18 @@ const LOOKS = [
     vignette: 0.33, glow: 0.24, cloud: 1.1, rim: '#ffb87a', shaft: 0.8, lamp: 0.06, night: 0.05,
   },
   {
-    // dusk: pink light over lilac, long shadows, the lamps come on
+    // dusk: warm twilight rose light over deep violet shadow, warm hearth lanterns waking
     name: 'dusk', hour: 19,
-    key: '#ffaeb8', keyI: 9.0,
-    hemiSky: '#b8a0ff', hemiGround: '#a0607a', hemiI: 1.8,
-    envI: 0.55,
-    zenith: '#3d2a96', horizon: '#ff8fb0', ground: '#3e2038',
-    haze: '#d8a0d0', hazeNear: -15, hazeFar: 75,
-    exposure: 1.2,
-    bloom: 0.9, bloomThr: 0.85, bloomKnee: 0.55, bloomRad: 1.0,
-    contrast: 1.12, saturation: 1.1,
-    shadowTint: [0.88, 0.9, 1.15], highlightTint: [1.08, 0.98, 1.0],
-    vignette: 0.34, glow: 0.4, cloud: 0.9, rim: '#ff8cb0', shaft: 0.55, lamp: 0.75, night: 0.4,
+    key: '#ffb8be', keyI: 4.8,
+    hemiSky: '#8088e6', hemiGround: '#6c4d52', hemiI: 1.24,
+    envI: 0.52,
+    zenith: '#282476', horizon: '#f28b9a', ground: '#2e1c28',
+    haze: '#b882a6', hazeNear: -4, hazeFar: 92,
+    exposure: 1.04,
+    bloom: 0.72, bloomThr: 0.88, bloomKnee: 0.5, bloomRad: 0.92,
+    contrast: 1.18, saturation: 1.12,
+    shadowTint: [0.82, 0.88, 1.2], highlightTint: [1.04, 0.99, 0.98],
+    vignette: 0.35, glow: 0.19, cloud: 0.82, rim: '#ffa4b2', shaft: 0.52, lamp: 0.82, night: 0.42,
   },
   {
     // the blue hour: no direct light at all, just the sky; the key light changes hands here
@@ -157,18 +157,18 @@ const LOOKS = [
     vignette: 0.35, glow: 0.2, cloud: 0.6, rim: '#9fa4ff', shaft: 0, lamp: 1, night: 0.85,
   },
   {
-    // moonlit night: cool blue-green, never black; the lamps and fires carry the colour
+    // moonlit night: deep sapphire moonlit clarity, never black; warm hearths, portals & fires carry the drama
     name: 'night', hour: 21,
-    key: '#98c4ff', keyI: 3.6,
-    hemiSky: '#4a70d8', hemiGround: '#1f3f66', hemiI: 0.8,
-    envI: 0.4,
-    zenith: '#0a1442', horizon: '#1c3a78', ground: '#0c1830',
-    haze: '#1a3a70', hazeNear: -15, hazeFar: 65,
-    exposure: 1.15,
-    bloom: 1.0, bloomThr: 0.85, bloomKnee: 0.5, bloomRad: 1.0,
-    contrast: 1.22, saturation: 1.0,
-    shadowTint: [0.84, 0.95, 1.25], highlightTint: [0.94, 1.04, 1.14],
-    vignette: 0.35, glow: 0.1, cloud: 0.5, rim: '#7fd8ff', shaft: 0, lamp: 1, night: 1,
+    key: '#94c2ff', keyI: 3.4,
+    hemiSky: '#446ad4', hemiGround: '#1c3a62', hemiI: 0.78,
+    envI: 0.44,
+    zenith: '#08123c', horizon: '#183672', ground: '#0a162c',
+    haze: '#163468', hazeNear: -10, hazeFar: 76,
+    exposure: 1.14,
+    bloom: 0.88, bloomThr: 0.88, bloomKnee: 0.48, bloomRad: 0.92,
+    contrast: 1.24, saturation: 1.04,
+    shadowTint: [0.82, 0.94, 1.26], highlightTint: [0.95, 1.04, 1.14],
+    vignette: 0.35, glow: 0.08, cloud: 0.48, rim: '#7fd8ff', shaft: 0, lamp: 1, night: 1,
   },
   {
     // before dawn: the sky again, a first pink at the horizon; the key light passes back to the sun

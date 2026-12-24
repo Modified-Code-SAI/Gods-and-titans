@@ -18,7 +18,7 @@ export function toggleNote(b) {
 /** Signature of the parts of a button that need a DOM rebuild. */
 function shape(b) {
   if (!b) return '';
-  return `${b.id}|${b.title}|${b.icon}|${b.keyLabel}|${b.state}|${b.queued}|${b.autocast ? 1 : 0}|${b.toggle ? b.toggle.kind : ''}`;
+  return `${b.id}|${b.title}|${b.icon}|${b.keyLabel}|${b.state}|${b.queued}|${b.autocast ? 1 : 0}|${b.ultimate ? 1 : 0}|${b.toggle ? b.toggle.kind : ''}`;
 }
 
 /** ms a finger rests on a command button before its tooltip shows instead of the button being pressed. */
@@ -76,7 +76,7 @@ export class CardView {
       const lock = el('span', 'hc-lock', '🔒');
       btn.append(icon, cd, cdText, auto, lock, queue, key);
       wrap.append(btn, toggle);
-      const slot = { wrap, btn, icon, key, queue, cd, cdText, auto, toggle, lock, sig: null, flashTimer: 0 };
+      const slot = { wrap, btn, icon, key, queue, cd, cdText, auto, toggle, lock, sig: null, flashTimer: 0, readyTimer: 0, lastId: null, wasCooling: false };
       btn.addEventListener('mousedown', (e) => e.preventDefault());
       // Touch (DESIGN 9 "Touch"): a finger held on a button shows its tooltip and does not press it; a tap presses it.
       btn.addEventListener('pointerdown', (e) => {
@@ -148,6 +148,7 @@ export class CardView {
         for (const c of STATE_CLASSES) btn.classList.remove(c);
         if (!b) {
           btn.classList.add('is-empty');
+          btn.classList.remove('is-ultimate');
           setText(s.icon, '');
           setText(s.key, '');
           setHidden(s.queue, true);
@@ -159,6 +160,7 @@ export class CardView {
         } else {
           btn.classList.remove('is-empty');
           btn.classList.add(`is-${b.state}`);
+          btn.classList.toggle('is-ultimate', !!b.ultimate);
           btn.dataset.id = b.id;
           btn.setAttribute('aria-label', b.title);
           setText(s.icon, b.icon);
@@ -174,7 +176,21 @@ export class CardView {
         }
       }
       // Cooldown sweep (every render; cheap property writes only when changed).
+      const id = b ? b.id : null;
       const cd = b && b.cooldown > 0 ? b.cooldown : 0;
+      if (id !== s.lastId) {
+        clearTimeout(s.readyTimer);
+        s.btn.classList.remove('is-ready-pop');
+      } else if (id && s.wasCooling && cd === 0 && (b.state === 'ready' || b.state === 'active')) {
+        // Cooldown just completed on the same ability: golden peripheral shimmer burst.
+        s.btn.classList.remove('is-ready-pop');
+        void s.btn.offsetWidth;
+        s.btn.classList.add('is-ready-pop');
+        clearTimeout(s.readyTimer);
+        s.readyTimer = setTimeout(() => s.btn.classList.remove('is-ready-pop'), 520);
+      }
+      s.lastId = id;
+      s.wasCooling = cd > 0;
       setStyle(s.cd, '--cd', `${(cd * 360).toFixed(1)}deg`);
       setHidden(s.cd, !(cd > 0));
       setText(s.cdText, cd > 0 ? String(Math.ceil(b.cooldownLeft)) : '');
@@ -197,7 +213,7 @@ export class CardView {
   renderTip() {
     const b = this.hoverSlot >= 0 ? this.card[this.hoverSlot] : null;
     const short = b ? shortCosts(b.cost, this.me) : null;
-    const sig = b ? `${shape(b)}|${b.title}|${b.reason}|${b.description}|${JSON.stringify(b.cost)}|${short.join()}` : '';
+    const sig = b ? `${shape(b)}|${b.title}|${b.reason}|${b.description}|${JSON.stringify(b.cost)}|${b.fastTime || ''}|${short.join()}` : '';
     if (sig === this.tipSig) return;
     this.tipSig = sig;
     const tip = this.tip;
@@ -219,7 +235,11 @@ export class CardView {
       add('wood', '🌲', c.wood);
       add('faith', '✨', c.faith);
       add('pop', '👥', c.pop);
-      if (c.time) row.appendChild(el('span', 'ht-res is-time', el('i', 'ht-res-i', '⏳'), `${Math.round(c.time)}s`));
+      if (c.time) {
+        const faster = b.fastTime > 0 && b.fastTime < c.time - 0.1;
+        const shown = Math.round(faster ? b.fastTime : c.time);
+        row.appendChild(el('span', `ht-res is-time${faster ? ' is-buffed' : ''}`, el('i', 'ht-res-i', '⏳'), `${shown}s`));
+      }
       tip.appendChild(row);
     } else if (c && c.cooldown) {
       const row = el('div', 'ht-cost');

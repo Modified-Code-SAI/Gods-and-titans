@@ -79,5 +79,23 @@ test('rain hisses and patters, and both rain and snow quiet the birds and the cr
   const made = ctx.sources ? ctx.sources.slice(before) : [];
   assert.ok(made.length > 20, `${made.length} drops in 2 s of heavy rain`);
   for (const s of made) assert.ok(s.stopped !== null && s.stopped > s.started, 'every drop stops');
+
+  // Heavy rain triggers distant thunder cleanly, rate-limited so flashes never stack.
+  const beforeThunder = ctx.sources ? ctx.sources.length : 0;
+  eng.triggerThunder(0.8, 0.9);
+  eng.triggerThunder(0.9, 0.9); // rate-limited within 7s
+  const thunderSources = ctx.sources ? ctx.sources.slice(beforeThunder) : [];
+  assert.equal(thunderSources.length, 2, 'one thunder roll adds noise rumble + sub-bass oscillator');
+  for (const s of thunderSources) assert.ok(s.stopped !== null && s.stopped > s.started, 'thunder sources stop cleanly');
+
+  // Snowstorms schedule alpine frost wind-howl swells cleanly.
+  const beforeHowl = ctx.sources ? ctx.sources.length : 0;
+  for (let i = 0; i < 24; i++) {
+    ctx.currentTime += 0.5;
+    eng.update({ wind: 0.7, shore: 0, birds: 0, insects: 0, rain: 0 }, { snow: 0.9 });
+  }
+  const howlSources = ctx.sources ? ctx.sources.slice(beforeHowl) : [];
+  assert.ok(howlSources.length >= 1, 'snowstorm triggers at least one frost wind-howl swell');
+  for (const s of howlSources) assert.ok(s.stopped !== null && s.stopped > s.started, 'frost howl sources stop cleanly');
   eng.stop();
 });

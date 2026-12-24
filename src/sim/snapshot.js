@@ -200,6 +200,8 @@ export function buildSnapshot(world) {
       ...powerView(p),
     };
     if (p.relics.length) out.rl = p.relics.slice(); // relic types resting in their Temples
+    if (p.boons && p.boons.length) out.bn = p.boons.slice(); // active War Council / Relic / Oracle boons
+    if (p.boonOffer && p.boonOffer.length) out.bo = p.boonOffer.slice(); // pending Oracle Boon Draft choices
     if (p.surrendered) out.sur = true; // fell by surrendering, not in a fight (the career, DESIGN 9.1)
     return out;
   });

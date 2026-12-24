@@ -39,13 +39,17 @@ test('one view per relic, placed by its state, and gone when the relic list drop
   layer.update(fakeVs(relics), 1, units, buildings);
   assert.equal(root.children.length, 3);
   const [g, c, h] = [0, 1, 2].map((i) => layer.views.get(i));
-  assert.ok(g.root.visible && g.beam.visible, 'a guarded relic stands under its beam');
+  assert.ok(g.root.visible && g.beam.visible && g.halo.visible, 'a guarded relic stands under its beam and over its ground rune halo');
+  assert.equal(g.beamMat.isShaderMaterial, true, 'relic beam uses volumetric Fresnel shimmer shader');
+  assert.equal(g.haloMat.isShaderMaterial, true, 'relic ground rune halo uses animated shader');
+  assert.ok(g.beamUniforms && g.beamUniforms.uTime && g.beamUniforms.uOpacity, 'beam uniforms driven per frame');
+  assert.ok(g.beamUniforms.uOpacity.value > 0.2, 'visible relic beam has positive opacity');
   assert.deepEqual([g.root.position.x, g.root.position.y, g.root.position.z], [20, 2, 30]);
-  assert.ok(c.root.visible && !c.beam.visible);
+  assert.ok(c.root.visible && !c.beam.visible && !c.halo.visible);
   assert.equal(c.root.position.x, 5);
   assert.ok(c.root.position.y > 1 + 1.5, 'over the carrier\'s head');
   assert.ok(c.jewel.scale.x < 1, 'smaller while carried');
-  assert.ok(h.root.visible && h.root.position.y > 3.5, 'over the Temple roof');
+  assert.ok(h.root.visible && !h.halo.visible && h.root.position.y > 3.5, 'over the Temple roof');
   // the carrier walks out of sight, the ground relic out of what was explored
   units.get(7).visible = false;
   layer.update(fakeVs(relics, { explored: false }), 2, units, buildings);

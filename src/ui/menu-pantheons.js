@@ -1,10 +1,13 @@
 // Pantheon picker: a modal grid of the ten pantheons plus Random. Each card
 // shows the culture, description, the four gods, the titan and the creatures,
 // all read from the data registry.
-import { h } from './menu-dom.js';
+import { h, setChildren } from './menu-dom.js';
 import { PANTHEON_LIST } from '../data/index.js';
+import { PANTHEON_MASTERY_PERKS, CHAPTER_RELICS, pantheonMastery } from '../data/progression.js';
+import { getProgression, unlockedRelicIds } from '../game/progression.js';
 import { pantheonSummary, PANTHEON_EMBLEMS } from './menu-model.js';
 import { sfx } from '../audio/sfx.js';
+import { previewMusic, playTitleMusic } from '../audio/audio.js';
 
 let summaries = null;
 function allSummaries() {
@@ -57,7 +60,27 @@ export function styleLine(s) {
   return s.tagline ? h('p.mw-pcard-style', h('b', s.tagline), ` — ${s.playstyle}`) : null;
 }
 
-function card(s, selected, onPick, browse = false) {
+/** Compact live Pantheon Mastery & Chapter Relic progress strip for Codex cards and Lobby preview. */
+export function masteryStrip(pantheonId) {
+  if (!pantheonId || pantheonId === 'random') return null;
+  const prog = getProgression();
+  const xp = (prog.pantheonXp && prog.pantheonXp[pantheonId]) || 0;
+  const m = pantheonMastery(pantheonId, xp);
+  const perksUnlocked = PANTHEON_MASTERY_PERKS.filter((pk) => m.level >= pk.level).length;
+  const relic = CHAPTER_RELICS.find((r) => r.pantheon === pantheonId) || null;
+  const relicOpen = relic && unlockedRelicIds(prog).includes(relic.id);
+  const pct = Math.round(m.progress * 100);
+  return h('div.mw-pcard-mastery',
+    h('div.mw-pcard-m-top',
+      h('span.mw-pcard-m-lv', `👑 Mastery Lv. ${m.level}/10`),
+      h('span.mw-pcard-m-title', m.title),
+      h('span.mw-pcard-m-perks', `${perksUnlocked}/${PANTHEON_MASTERY_PERKS.length} perks`)),
+    h('div.mw-pcard-m-bar', h('i.mw-pcard-m-fill', { style: { width: `${pct}%` } })),
+    relic ? h('div.mw-pcard-m-relic', { class: relicOpen ? 'is-open' : '' },
+      h('span', relicOpen ? `${relic.icon} Relic: ${relic.name}` : `🔒 Relic: ${relic.name} (Lv. 4 or Campaign)`)) : null);
+}
+
+function card(s, selected, onPick, browse = false, onAudio = null, onShowcase = null, activeRealm = null) {
   const c = s.colors;
   const tag = browse ? 'article.mw-pcard' : 'div.mw-pcard';
   const attrs = {
@@ -77,6 +100,30 @@ function card(s, selected, onPick, browse = false) {
       }
     };
   }
+  const isRealm = browse && activeRealm === s.id;
+  const showcaseBtn = browse && typeof onShowcase === 'function' ? h('button.mw-pcard-showcase', {
+    type: 'button',
+    class: isRealm ? 'is-active' : '',
+    title: `Preview ${s.name} live 3D capital diorama on the title screen`,
+    onclick: (ev) => {
+      ev.stopPropagation();
+      onShowcase(s.id);
+    },
+  }, isRealm ? '✦ Live Now' : '✦ 3D Realm') : null;
+  const audioBtn = onAudio ? h('button.mw-pcard-audio', {
+    type: 'button',
+    title: `Listen to the ${s.name} musical theme`,
+    'aria-label': `Preview ${s.name} music`,
+    'aria-pressed': 'false',
+    onclick: (ev) => {
+      ev.stopPropagation();
+      onAudio(s.id, audioBtn);
+    },
+    onkeydown: (ev) => {
+      if (ev.key === 'Enter' || ev.key === ' ') ev.stopPropagation();
+    },
+  }, '🔊 Theme') : null;
+  const headActions = (showcaseBtn || audioBtn) ? h('span.mw-pcard-actions', showcaseBtn, audioBtn) : null;
   const el = h(tag, attrs,
   h('div.mw-pcard-head',
     h('span.mw-pcard-emblem', { 'aria-hidden': 'true' }, s.emblem),
@@ -84,12 +131,18 @@ function card(s, selected, onPick, browse = false) {
       h('span.mw-pcard-name', s.name),
       h('span.mw-pcard-culture', s.culture),
     ),
+    headActions,
     selected ? h('span.mw-pcard-check', '✓ Chosen') : null,
   ),
   h('p.mw-pcard-desc', s.description),
+  masteryStrip(s.id),
   styleLine(s),
   s.blessings.length ? h('div.mw-pcard-label', 'Blessings') : null,
   s.blessings.length ? h('ul.mw-pcard-gods', s.blessings.map(blessingRow)) : null,
+  s.powers && s.powers.length ? h('div.mw-pcard-label', 'God Powers') : null,
+  s.powers && s.powers.length ? h('ul.mw-pcard-creatures.mw-pcard-powers', s.powers.map((pw) => h('li.mw-chip.mw-chip--power', {
+    title: `${pw.name} (${tierLabel(pw.tier)} · ${pw.kind})\n${pw.description}`,
+  }, h('span', { 'aria-hidden': 'true' }, pw.icon), ` ${pw.name}`, h('span.mw-pw-tier', tierLabel(pw.tier))))) : null,
   h('div.mw-pcard-label', 'Gods'),
   h('ul.mw-pcard-gods', s.gods.map((g) => unitRow(g, 'god'))),
   h('div.mw-pcard-label', 'Titan'),
@@ -137,13 +190,38 @@ function randomCard(selected, onPick) {
  * @param {{ host: HTMLElement, current?: string|null, title?: string, onChoose?: ((id: string) => void)|null }} opts
  * @returns {{ close(): void, el: HTMLElement }}
  */
-export function openPantheonPicker({ host, current = null, title = 'Choose your pantheon', onChoose = null }) {
+export function openPantheonPicker({ host, current = null, title = 'Choose your pantheon', onChoose = null, onShowcase = null, activeRealm = null }) {
   let closed = false;
+  let playingId = null;
+  const audioBtns = new Map();
   const browse = typeof onChoose !== 'function';
   const prevFocus = typeof document !== 'undefined' ? document.activeElement : null;
+  const syncAudioBtns = () => {
+    for (const [id, btn] of audioBtns) {
+      const on = id === playingId;
+      btn.classList.toggle('is-playing', on);
+      btn.setAttribute('aria-pressed', on ? 'true' : 'false');
+      setChildren(btn, on ? '🔊 Playing' : '🔊 Theme');
+    }
+  };
+  const toggleTheme = (id, btn) => {
+    audioBtns.set(id, btn);
+    if (playingId === id) {
+      playingId = null;
+      playTitleMusic();
+    } else {
+      playingId = id;
+      previewMusic(id, 0.35);
+    }
+    syncAudioBtns();
+  };
   const close = () => {
     if (closed) return;
     closed = true;
+    if (playingId) {
+      playingId = null;
+      playTitleMusic();
+    }
     document.removeEventListener('keydown', onKey, true);
     overlay.classList.add('is-leaving');
     setTimeout(() => overlay.remove(), 160);
@@ -184,8 +262,13 @@ export function openPantheonPicker({ host, current = null, title = 'Choose your 
       }
     }
   };
+  const showcasePick = typeof onShowcase === 'function' ? (id) => {
+    sfx.play('select');
+    onShowcase(id);
+    close();
+  } : null;
   const grid = h('div.mw-pgrid',
-    allSummaries().map((s) => card(s, !browse && s.id === current, pick, browse)),
+    allSummaries().map((s) => card(s, !browse && s.id === current, pick, browse, toggleTheme, showcasePick, activeRealm)),
     browse ? null : randomCard(current === 'random', pick),
   );
   const closeBtn = h('button.mw-icon-btn.mw-modal-close', { type: 'button', title: 'Close (Esc)', 'aria-label': 'Close', onclick: () => {

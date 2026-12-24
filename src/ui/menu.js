@@ -21,21 +21,25 @@ import { playTitleMusic, previewMusic, PREVIEW_MOODS } from '../audio/audio.js';
 import { h, setChildren, copyText } from './menu-dom.js';
 import { createMenuBackdrop } from './menu-fx.js';
 import { createLiveBackdrop, liveWanted } from './menu-live.js';
-import { openPantheonPicker, pantheonLabel, pantheonEmblem, summaryFor, unitRow, blessingRow, styleLine } from './menu-pantheons.js';
+import { titleMoodFor } from '../intro/title-moods.js';
+import { openPantheonPicker, pantheonLabel, pantheonEmblem, summaryFor, unitRow, blessingRow, styleLine, masteryStrip } from './menu-pantheons.js';
 import { howToPages } from './menu-howto.js';
 import { NEWS, hasUnreadNews, unreadNews, markNewsSeen } from '../data/whats-new.js';
 import { MapPreview } from './map-preview.js';
 import { renderCareerContent } from './menu-career.js';
 import { renderReplays } from './menu-replays.js';
-import { getCareer, markSeen, hasBeatenComputer, recordCampaign } from '../game/career.js';
+import { getCareer, markSeen, hasBeatenComputer, recordCampaign, recordProgression } from '../game/career.js';
 import { loadSkirmish, launchFrom, skirmishLabel } from '../game/rematch.js';
 import { AUTO_SLOT, listSaves, deleteSave, saveTitle, saveLine } from '../game/save-store.js';
 import { dailyStatus, dailyLabel, dailyLaunch } from '../game/daily.js';
 import { tutorialSetup } from '../sim/tutorial.js';
 import { campaignSetup } from '../sim/campaign.js';
 import { campaignScreen as buildCampaignScreen } from './menu-campaign.js';
-import { CHAPTERS, MISSIONS, chapterOf } from '../data/campaign.js';
+import { CHAPTERS, MISSIONS, MISSION_BY_ID, chapterOf } from '../data/campaign.js';
 import { nextToPlay, wonCount, chaptersDone } from '../game/campaign-progress.js';
+import { getProgression, activeCampaignBoons, canPurchaseUpgrade, totalStars } from '../game/progression.js';
+import { readyBountyCount } from '../game/bounties.js';
+import { WAR_COUNCIL_UPGRADES, TRIAL_MILESTONES, ASCENSION_MUTATORS, ASCENSION_MUTATOR_BY_ID, commanderRank, pantheonMastery } from '../data/progression.js';
 import { medalLabel } from '../data/medals.js';
 import { ALERT_OPTIONS, TAB_ALERT_OPTIONS, alertNote, tabAlertNote } from './alert-options.js';
 import { chooseTabAlerts, notificationState } from './tab-attention.js';
@@ -188,9 +192,47 @@ export function createMenu({ root, onStart, onIntro = null, onLoad = null, onRep
   const search = typeof location !== 'undefined' ? location.search : '';
   const liveOk = liveWanted({ search, webdriver: typeof navigator !== 'undefined' && !!navigator.webdriver });
   const liveForced = new URLSearchParams(search).get('livemenu') === '1';
-  const live = createLiveBackdrop(sky, { quality: () => getSettings().quality, enabled: () => liveOk && getSettings().liveMenu !== false, allowSoftware: liveForced,
-    // behind the live picture the painted sky need not animate; it comes back when the live one goes (too slow, turned off)
-    onLive: (on) => (on ? backdrop.stop() : !root.hidden && backdrop.start()) });
+  const REALM_KEY = 'mythicwar-realm';
+  const pickInitialRealm = () => {
+    try {
+      const saved = typeof localStorage !== 'undefined' ? localStorage.getItem(REALM_KEY) : null;
+      if (saved && PANTHEON_LIST.some((p) => p.id === saved)) return saved;
+    } catch { /* ignore */ }
+    const pxp = (getProgression() && getProgression().pantheonXp) || {};
+    let bestId = 'greek';
+    let bestXp = 0;
+    for (const p of PANTHEON_LIST) {
+      const xp = pxp[p.id] || 0;
+      if (xp > bestXp) { bestXp = xp; bestId = p.id; }
+    }
+    return bestId;
+  };
+  let showcaseRealm = pickInitialRealm();
+  let realmMusicOn = false;
+  const live = createLiveBackdrop(sky, { quality: () => getSettings().quality, enabled: () => liveOk && getSettings().liveMenu !== false, allowSoftware: liveForced, pantheon: () => showcaseRealm,
+    // behind the live picture the painted sky need not animate; toggle .has-live so the title transitions to an editorial rail
+    onLive: (on) => {
+      root.classList.toggle('has-live', !!on);
+      if (on) backdrop.stop();
+      else if (!root.hidden) backdrop.start();
+    } });
+  const setShowcaseRealm = (id) => {
+    if (!PANTHEON_LIST.some((p) => p.id === id)) return showcaseRealm;
+    showcaseRealm = id;
+    try { if (typeof localStorage !== 'undefined') localStorage.setItem(REALM_KEY, showcaseRealm); } catch { /* ignore */ }
+    sfx.play('select');
+    if (realmMusicOn) previewMusic(showcaseRealm, 0.28);
+    if (live.running || live.shown) {
+      live.stop();
+      live.start();
+    }
+    return showcaseRealm;
+  };
+  const cycleShowcaseRealm = (step = 1) => {
+    const idx = PANTHEON_LIST.findIndex((p) => p.id === showcaseRealm);
+    const n = PANTHEON_LIST.length;
+    return setShowcaseRealm(PANTHEON_LIST[((idx < 0 ? 0 : idx) + step + n) % n].id);
+  };
   onSettingsChange((st, changed) => {
     if (root.hidden) return;
     if (changed.includes('quality') && live.running) {
@@ -333,7 +375,10 @@ export function createMenu({ root, onStart, onIntro = null, onLoad = null, onRep
     // Each screen sits in its own scroller so tall content scrolls on small windows.
     setChildren(screenLayer, h('div.mw-screen', screen.el));
     root.dataset.screen = name;
-    if (name !== 'settings') playTitleMusic(); // the menu's own score (a no-op while it already plays; Settings may be auditioning another)
+    if (name !== 'settings') {
+      if (name !== 'title') realmMusicOn = false;
+      if (!realmMusicOn) playTitleMusic(); // the menu's own score (a no-op while it already plays; Settings may be auditioning another)
+    }
     // the full sky show on the title; a quieter one behind panels full of controls
     backdrop.setMode(name === 'title' ? 'full' : 'calm');
     live.setMode(name === 'title' ? 'full' : 'calm');
@@ -401,11 +446,16 @@ export function createMenu({ root, onStart, onIntro = null, onLoad = null, onRep
     }
   }
 
-  /** A campaign mission (DESIGN 5.16): a fixed solo setup from its data, no lobby. */
-  function startMission(id) {
+  /** A campaign mission (DESIGN 5.16): a fixed solo setup from its data, with War Council boons, Mastery perks & difficulty. */
+  function startMission(id, opts = {}) {
     try {
+      const prog = getProgression();
+      const difficulty = (opts && opts.difficulty) || prog.preferredDiff || 'normal';
+      const mission = MISSION_BY_ID[id];
+      const heroPantheon = mission && mission.players && mission.players[0] ? mission.players[0].pantheon : null;
+      const boons = activeCampaignBoons(prog, heroPantheon);
       sfx.play('horn');
-      onStart({ role: 'host', setup: campaignSetup(id, { name: getSettings().name, version: GAME_VERSION }), myIndex: 0, conns: new Map(), lobby: null });
+      onStart({ role: 'host', setup: campaignSetup(id, { name: getSettings().name, version: GAME_VERSION, difficulty, boons }), myIndex: 0, conns: new Map(), lobby: null });
     } catch (err) {
       toast(err?.message || 'Could not start the mission.');
     }
@@ -448,7 +498,9 @@ export function createMenu({ root, onStart, onIntro = null, onLoad = null, onRep
     howto: howToScreen,
     news: newsScreen,
     career: careerScreen,
-    campaign: (opts) => buildCampaignScreen({ go, onBegin: startMission, mission: opts.mission || null }),
+    campaign: (opts) => buildCampaignScreen({ go, onBegin: startMission, mission: opts.mission || null, tab: opts.tab || 'map' }),
+    warcouncil: (opts) => buildCampaignScreen({ go, onBegin: startMission, mission: opts.mission || null, tab: opts.tab || 'council' }),
+    bounties: (opts) => buildCampaignScreen({ go, onBegin: startMission, mission: opts.mission || null, tab: 'bounties' }),
     settings: settingsScreen,
     load: loadScreen,
     rejoin: rejoinScreen,
@@ -531,10 +583,13 @@ export function createMenu({ root, onStart, onIntro = null, onLoad = null, onRep
     const newCount = career.unseen.length;
     // The daily challenge (src/game/daily.js, DESIGN 9.3): the same seeded game for everyone today, today's best and the streak.
     const daily = dailyStatus();
+    const dailyFavorBonus = 70 + Math.min(100, Math.max(0, daily.streak || 0) * 15);
     const dailySub = [`Today: ${dailyLabel(daily.challenge)}`];
-    if (daily.today) dailySub.push(`best ${daily.today.best.toLocaleString('en-US')}`);
+    if (daily.today && daily.today.won) dailySub.push(`✓ Won · best ${daily.today.best.toLocaleString('en-US')}`);
+    else if (daily.today) dailySub.push(`best ${daily.today.best.toLocaleString('en-US')} · +${dailyFavorBonus} ✨`);
+    else dailySub.push(`+${dailyFavorBonus} ✨ Favor`);
     const dailyBtn = mainBtn('Daily Challenge', dailySub.join(' · '), playDaily, 'mw-daily-btn');
-    dailyBtn.title = `${daily.challenge.twist.name}: ${daily.challenge.twist.desc}`;
+    dailyBtn.title = `${daily.challenge.twist.name}: ${daily.challenge.twist.desc}\nWin today for +${dailyFavorBonus} bonus Divine Favor & +100 Commander XP.`;
     if (daily.streak > 0) {
       dailyBtn.appendChild(h('span.mw-new-badge.mw-start-badge.mw-streak-badge', {
         title: daily.playedToday ? `${daily.streak} day${daily.streak === 1 ? '' : 's'} in a row` : `Play today to keep your ${daily.streak}-day streak`,
@@ -561,10 +616,84 @@ export function createMenu({ root, onStart, onIntro = null, onLoad = null, onRep
       ? `${chapter.chapter}: ${chapter.title} · ${won ? `${won} of ${total} won` : `${totalWon} of ${MISSIONS.length} missions won`}`
       : `${CHAPTERS.length} chapters · ${MISSIONS.length} narrated story missions`;
     const campaignBtn = mainBtn('Campaign', campaignSub, () => go('campaign'), 'mw-campaign-btn');
+    const prog = getProgression();
+    const cmdRank = commanderRank(prog.xp);
+    const starsTotal = totalStars(prog);
+    const readyUps = WAR_COUNCIL_UPGRADES.filter((u) => canPurchaseUpgrade(u.id, prog).ok).length;
+    const readyContracts = readyBountyCount();
+    const readyTotal = readyUps + readyContracts;
+    const warRoomTarget = readyContracts > 0 && readyUps === 0 ? 'bounties' : 'warcouncil';
+    const crestBar = h('button.mw-cmd-crest', {
+      type: 'button',
+      title: 'Open the War Council to view your Commander Rank, claim Mythic Bounties, spend Divine Favor, and equip Chapter Relics',
+      onclick: () => go(warRoomTarget),
+    },
+    h('span.mw-cmd-lv', `Lv. ${cmdRank.level}`),
+    h('span.mw-cmd-title', cmdRank.title),
+    h('span.mw-cmd-sep', '·'),
+    h('span.mw-cmd-stat', `⭐ ${starsTotal}/150`),
+    h('span.mw-cmd-sep', '·'),
+    h('span.mw-cmd-stat.is-favor', `✨ ${prog.favor.toLocaleString('en-US')} Favor`),
+    readyContracts > 0
+      ? h('span.mw-cmd-ready', `${readyContracts} claim`)
+      : readyUps > 0
+        ? h('span.mw-cmd-ready', `${readyUps} ready`)
+        : null);
     const nameEl = h('strong', getSettings().name);
     const off = onSettingsChange((s) => (nameEl.textContent = s.name));
     const isTouchNotice = titleNotice && titleNotice.startsWith('Touch controls:');
     const showNewsDot = hasUnreadNews() && !newcomer;
+    const realmIco = h('span.mw-realm-ico', { 'aria-hidden': 'true' });
+    const realmName = h('b.mw-realm-name');
+    const realmGod = h('span.mw-realm-god');
+    const syncRealmPill = () => {
+      const pan = PANTHEON_LIST.find((p) => p.id === showcaseRealm) || PANTHEON_LIST[0];
+      const mood = titleMoodFor(pan.id);
+      setChildren(realmIco, pantheonEmblem(pan.id));
+      realmName.textContent = pan.name;
+      const godName = pan.gods && pan.gods[0] ? pan.gods[0].name : '';
+      realmGod.textContent = godName ? `${godName} · ${mood.label}` : mood.label;
+    };
+    syncRealmPill();
+    const realmAudioBtn = h('button.mw-live-audio', {
+      type: 'button',
+      class: realmMusicOn ? 'is-playing' : '',
+      'aria-pressed': realmMusicOn ? 'true' : 'false',
+      title: 'Play this pantheon\'s signature musical theme on the title screen',
+      'aria-label': 'Toggle pantheon title music',
+      onclick: () => {
+        realmMusicOn = !realmMusicOn;
+        realmAudioBtn.classList.toggle('is-playing', realmMusicOn);
+        realmAudioBtn.setAttribute('aria-pressed', realmMusicOn ? 'true' : 'false');
+        if (realmMusicOn) previewMusic(showcaseRealm, 0.28);
+        else playTitleMusic();
+      },
+    }, '🔊');
+    const realmPrevBtn = h('button.mw-live-step', {
+      type: 'button',
+      title: 'Previous pantheon diorama',
+      'aria-label': 'Previous pantheon diorama',
+      onclick: () => {
+        cycleShowcaseRealm(-1);
+        syncRealmPill();
+      },
+    }, '❮');
+    const realmPill = h('div.mw-live-dock',
+      realmAudioBtn,
+      realmPrevBtn,
+      h('button.mw-live-realm', {
+        type: 'button',
+        title: 'Next pantheon diorama (drag open backdrop to orbit camera)',
+        onclick: () => {
+          cycleShowcaseRealm(1);
+          syncRealmPill();
+        },
+      },
+      realmIco,
+      h('span.mw-realm-meta',
+        h('small.mw-realm-kicker', 'Live Realm · Drag to Orbit'),
+        h('span.mw-realm-line', realmName, h('span.mw-realm-sep', '·'), realmGod)),
+      h('span.mw-realm-next', { 'aria-hidden': 'true' }, '❯')));
     const el = h('div.mw-title-screen',
       h('header.mw-hero',
         h('div.mw-crest', { 'aria-hidden': 'true' },
@@ -574,6 +703,7 @@ export function createMenu({ root, onStart, onIntro = null, onLoad = null, onRep
         h('h1.mw-logo', { 'data-text': GAME_TITLE.toUpperCase() }, GAME_TITLE.toUpperCase()),
         h('div.mw-subtitle', h('span.mw-rule'), h('span', GAME_SUBTITLE), h('span.mw-rule')),
         h('p.mw-tagline', 'Raise a city of the faithful. Pray. Summon the gods. Unleash the titans.'),
+        crestBar,
       ),
       nav = h('nav.mw-main-nav', { 'aria-label': 'Main menu', class: newcomer && !continueBtn ? 'is-newcomer' : '' },
         titleNotice ? h('p.mw-notice', { role: 'alert', class: isTouchNotice ? 'is-touch' : '' }, titleNotice) : null,
@@ -589,7 +719,17 @@ export function createMenu({ root, onStart, onIntro = null, onLoad = null, onRep
         onlineBtn('Join Online Game', 'Enter a friend\'s room code', () => go('join')),
         h('div.mw-nav-row',
           saves.length ? h('button.mw-btn.mw-btn--small', { type: 'button', onclick: () => go('load') }, 'Load Game') : null,
-          h('button.mw-btn.mw-btn--small.mw-pantheons-btn', { type: 'button', onclick: () => openPantheonPicker({ host: root, title: 'Pantheons' }) }, 'Pantheons'),
+          h('button.mw-btn.mw-btn--small.mw-warcouncil-btn', { type: 'button', title: `Commander Lv. ${cmdRank.level} (${cmdRank.title}) · ${starsTotal}/150 ★ · ${prog.favor} Divine Favor`, onclick: () => go(warRoomTarget) }, '⚒️ War Council',
+            readyTotal > 0 ? h('span.mw-new-badge', { title: `${readyUps} upgrade${readyUps === 1 ? '' : 's'} & ${readyContracts} contract${readyContracts === 1 ? '' : 's'} ready` }, String(readyTotal)) : null),
+          h('button.mw-btn.mw-btn--small.mw-pantheons-btn', { type: 'button', onclick: () => openPantheonPicker({
+            host: root,
+            title: 'Pantheons',
+            activeRealm: showcaseRealm,
+            onShowcase: (id) => {
+              setShowcaseRealm(id);
+              syncRealmPill();
+            },
+          }) }, 'Pantheons'),
           h('button.mw-btn.mw-btn--small', { type: 'button', onclick: () => go('howto') }, 'How to Play'),
           h('button.mw-btn.mw-btn--small.mw-news-btn', { type: 'button', onclick: () => go('news') }, 'What\'s New',
             showNewsDot ? h('span.mw-news-dot', { title: 'An update you have not read yet', 'aria-label': 'new' }) : null),
@@ -600,6 +740,7 @@ export function createMenu({ root, onStart, onIntro = null, onLoad = null, onRep
           h('button.mw-btn.mw-btn--small', { type: 'button', onclick: () => go('settings') }, 'Settings'),
         ),
       ),
+      realmPill,
       h('footer.mw-title-foot',
         h('span.mw-foot-item', 'Playing as ', nameEl, ' · ', h('button.mw-link', { type: 'button', onclick: () => go('settings') }, 'change')),
         h('span.mw-foot-item.mw-foot-stats', `${PANTHEON_LIST.length} pantheons · ${counts.gods} gods · ${PANTHEON_LIST.length} titans · ${counts.creatures} mythical creatures`),
@@ -956,8 +1097,10 @@ export function createMenu({ root, onStart, onIntro = null, onLoad = null, onRep
       h('div.mw-hint.mw-peace-hint', 'Creatures still fight. A horn sounds when the peace ends.'),
     );
     const survivalBest = h('span.mw-survival-best');
+    const survivalTrack = h('div.mw-trial-track', { role: 'list', 'aria-label': 'Trial of the Titans milestone chests' });
     const survivalRow = h('div.mw-peace-row.mw-survival-row',
       h('div.mw-hint.mw-peace-hint', `Everyone plays on one team. The first wave comes at ${clockText(SURVIVAL_FIRST_WAVE)}, then one every ${SURVIVAL_INTERVAL} s, and a Titan leads every ${ordinal(SURVIVAL_BOSS_EVERY)} wave. Clearing a wave pays gold. The trial ends when your last building falls.`, ' ', survivalBest),
+      survivalTrack,
     );
     const modeStatic = h('div.mw-map-static');
     // Victory: destroy every enemy building, and with Sacred Victory on, holding every sacred site for 8 minutes too.
@@ -990,6 +1133,18 @@ export function createMenu({ root, onStart, onIntro = null, onLoad = null, onRep
     }, h('span', p.name)));
     const purseNote = h('div.mw-hint.mw-purse-note');
     const purseStatic = h('div.mw-map-static');
+    // Solo Skirmish & Trial of the Titans: optional War Council Blessings & Ascension Mutators (never in online PvP)
+    let mutator = 'none';
+    const mutNote = h('div.mw-hint.mw-mutator-note');
+    const mutBtns = !online && isHost ? ASCENSION_MUTATORS.map((m) => h('button.mw-chip-btn.mw-mutator-chip', {
+      type: 'button',
+      dataset: { mutator: m.id },
+      title: m.desc,
+      onclick: () => {
+        mutator = m.id;
+        renderOptions();
+      },
+    }, h('span', `${m.icon} ${m.name}`), m.mult > 1 ? h('small.mw-mut-mult', `+${Math.round((m.mult - 1) * 100)}%`) : null)) : [];
     const options = h('div.mw-lobby-options',
       isHost ? h('div.mw-opt-group',
         h('div.mw-label', 'Presets'),
@@ -1017,6 +1172,11 @@ export function createMenu({ root, onStart, onIntro = null, onLoad = null, onRep
         h('div.mw-label', 'Starting resources'),
         isHost ? [h('div.mw-segmented', purseBtns), purseNote] : purseStatic,
       ),
+      !online && isHost ? h('div.mw-opt-group.mw-mutator-group',
+        h('div.mw-label', 'Ascension & War Council'),
+        h('div.mw-chip-row', mutBtns),
+        mutNote,
+      ) : null,
     );
 
     // ---- side panel ----
@@ -1118,10 +1278,17 @@ export function createMenu({ root, onStart, onIntro = null, onLoad = null, onRep
         h('div.mw-preview-head', { style: { '--p-accent': sum.colors.accent || '#d4af37' } },
           h('span.mw-preview-emblem', sum.emblem),
           h('div', h('div.mw-preview-name', sum.name), h('div.mw-preview-culture', sum.culture))),
+        masteryStrip(sum.id),
         h('p.mw-preview-desc', { title: sum.description }, sum.description),
         styleLine(sum),
         sum.blessings.length ? h('div.mw-pcard-label', 'Blessings') : null,
         sum.blessings.length ? h('ul.mw-pcard-gods', sum.blessings.map(blessingRow)) : null,
+        sum.powers && sum.powers.length ? h('div.mw-pcard-label', 'God Powers') : null,
+        sum.powers && sum.powers.length ? h('div.mw-preview-chips.mw-pcard-powers',
+          sum.powers.map((pw) => h('span.mw-chip.mw-chip--power', {
+            title: `${pw.name} (${['', 'Village', 'Town', 'City'][pw.tier] || ''} · ${pw.kind})\n${pw.description}`,
+          }, `${pw.icon} ${pw.name}`, h('span.mw-pw-tier', ['', 'Village', 'Town', 'City'][pw.tier] || ''))),
+        ) : null,
         h('div.mw-pcard-label', 'Gods'),
         h('ul.mw-pcard-gods', sum.gods.map((g) => unitRow(g, 'god'))),
         h('div.mw-pcard-label', 'Titan'),
@@ -1191,8 +1358,29 @@ export function createMenu({ root, onStart, onIntro = null, onLoad = null, onRep
       peaceBtns.forEach((b) => b.classList.toggle('is-active', Number(b.dataset.peace) === peace));
       peaceRow.hidden = peace === 0;
       survivalRow.hidden = !survival;
-      const best = survival ? getCareer().best.wave : 0;
-      survivalBest.textContent = best > 0 ? `Your best: wave ${best}.` : '';
+      const prog = survival ? getProgression() : null;
+      const best = survival ? Math.max(getCareer().best.wave || 0, (prog && prog.bestTrialWave) || 0) : 0;
+      const nextChest = survival ? TRIAL_MILESTONES.find((m) => best < m.wave && !(prog && prog.claimedTrialMilestones && prog.claimedTrialMilestones[m.id])) : null;
+      const bestParts = [];
+      if (best > 0) bestParts.push(`Your best: Wave ${best}.`);
+      if (nextChest) bestParts.push(`Next chest: Wave ${nextChest.wave} — ${nextChest.name} (${nextChest.reward}).`);
+      else if (survival && best >= TRIAL_MILESTONES[TRIAL_MILESTONES.length - 1].wave) bestParts.push('All Endless Trial Chests claimed!');
+      survivalBest.textContent = bestParts.join(' ');
+      if (survival) {
+        setChildren(survivalTrack, TRIAL_MILESTONES.map((m) => {
+          const claimed = !!(best >= m.wave || (prog && prog.claimedTrialMilestones && prog.claimedTrialMilestones[m.id]));
+          const isNext = !claimed && nextChest && nextChest.id === m.id;
+          return h('div.mw-trial-chest', {
+            role: 'listitem',
+            class: claimed ? 'is-claimed' : isNext ? 'is-next' : '',
+            title: `${m.name} (Wave ${m.wave}) — ${m.reward}${claimed ? ' · Claimed' : isNext ? ' · Next Milestone' : ''}`,
+          },
+          h('span.mw-trial-chest-ico', { 'aria-hidden': 'true' }, claimed ? '✓' : m.icon),
+          h('span.mw-trial-chest-body',
+            h('b', `W${m.wave}`),
+            h('small', `+${m.favor} ✨`)));
+        }));
+      }
       modeStatic.textContent = M.gameModeLabel(st());
       sacredInput.checked = M.sacredOn(st());
       victoryStatic.textContent = M.victoryLabel(st());
@@ -1200,6 +1388,16 @@ export function createMenu({ root, onStart, onIntro = null, onLoad = null, onRep
       purseBtns.forEach((b) => b.classList.toggle('is-active', b.dataset.purse === purse));
       purseNote.textContent = M.PURSES.find((p) => p.id === purse).blurb;
       purseStatic.textContent = M.purseLabel(st());
+      if (mutBtns.length) {
+        mutBtns.forEach((b) => b.classList.toggle('is-active', b.dataset.mutator === mutator));
+        const activeM = ASCENSION_MUTATOR_BY_ID[mutator] || ASCENSION_MUTATORS[0];
+        const progNow = getProgression();
+        const upN = Object.keys(progNow.upgrades || {}).length;
+        const relN = (progNow.equippedRelics || []).length;
+        mutNote.textContent = activeM.useBoons
+          ? `${activeM.desc} (${upN} War Council upgrade${upN === 1 ? '' : 's'} & ${relN} Relic${relN === 1 ? '' : 's'} active)`
+          : activeM.desc;
+      }
       if (isHost) {
         // A trial has no rival team to win against: the Sacred Victory toggle gives way to the trial's goal.
         sacredToggle.hidden = survival;
@@ -1237,6 +1435,17 @@ export function createMenu({ root, onStart, onIntro = null, onLoad = null, onRep
       try {
         const res = await lobby.start();
         if (!res || !res.setup) throw new Error('The lobby did not produce a game setup.');
+        if (!online && mutator && mutator !== 'none') {
+          const mDef = ASCENSION_MUTATOR_BY_ID[mutator];
+          if (mDef) {
+            res.setup.mutator = mDef.id;
+            if (mDef.useBoons) {
+              const myP = res.setup.players && res.setup.players[res.myIndex];
+              const myPan = myP && myP.pantheon && myP.pantheon !== 'random' ? myP.pantheon : null;
+              res.setup.campaignBoons = activeCampaignBoons(getProgression(), myPan);
+            }
+          }
+        }
         alive = false;
         launchedLobby = lobby;
         sfx.play('horn');
@@ -1661,13 +1870,28 @@ export function createMenu({ root, onStart, onIntro = null, onLoad = null, onRep
   function careerScreen() {
     const backBtn = h('button.mw-btn.mw-btn--ghost', { type: 'button', onclick: () => go('title') }, '‹ Back');
     recordCampaign(chaptersDone()); // chapters finished before their achievements existed
+    const progNow = getProgression();
+    const maxMastery = Math.max(1, ...Object.entries(progNow.pantheonXp || {}).map(([pid, xp]) => pantheonMastery(pid, xp).level));
+    recordProgression({
+      upgrades: Object.keys(progNow.upgrades || {}).length,
+      stars: totalStars(progNow),
+      mastery: maxMastery,
+    });
     const c = getCareer();
     const unseen = new Set(c.unseen);
     markSeen(); // the "New" badges show this time only
     const el = h('div.mw-center-screen.mw-wide-screen',
       h('section.mw-panel.mw-howto-panel.mw-career-panel',
         h('header.mw-panel-head', backBtn, h('h2.mw-h2', `Career of ${getSettings().name}`), h('span.mw-head-spacer')),
-        h('div.mw-scroll', renderCareerContent(c, unseen, onReplay ? renderReplays({ onWatch: (what) => onReplay(what), toast }) : null),
+        h('div.mw-scroll', renderCareerContent(c, unseen, onReplay ? renderReplays({ onWatch: (what) => onReplay(what), toast }) : null, {
+          onInspectPantheon: (id) => openPantheonPicker({
+            host: root,
+            current: id,
+            title: 'Pantheons',
+            activeRealm: showcaseRealm,
+            onShowcase: (rid) => setShowcaseRealm(rid),
+          }),
+        }),
           h('p.mw-hint', 'Your career is kept in this browser on this device. A game counts once it ends, or when you leave it after its first minute.')),
       ),
     );

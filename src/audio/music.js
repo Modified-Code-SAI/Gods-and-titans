@@ -60,6 +60,9 @@ export const DUCKS = {
   tier_up: [0.3, 2],
   horn: [0.3, 2.5],
   death_titan: [0.35, 3], // a titan crashing down is the battle's moment: the score gives it room
+  boon: [0.24, 1.5],
+  streak: [0.2, 1.2],
+  chapter: [0.55, 3.8],
 };
 
 /** A dark hall: mono noise that dies away, smoothed more the longer it lasts. */

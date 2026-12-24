@@ -92,10 +92,11 @@ function compass(x, y) {
 }
 
 /**
- * Builds the chapter's map. `isOpen(m)` and `isWon(m)` read the player's progress; `onPick(m)` chooses a mission.
+ * Builds the chapter's map. `isOpen(m)` and `isWon(m)` read the player's progress; optional `starsOf(m)`
+ * returns 0..3 earned Mastery Stars for won missions; `onPick(m)` chooses a mission.
  * Returns { el, select(m) }; select marks the chosen stop and writes its title beside it.
  */
-export function buildChapterMap(chapter, { isOpen, isWon, onPick }) {
+export function buildChapterMap(chapter, { isOpen, isWon, onPick, starsOf = () => 0 }) {
   const lay = chapterMapLayout(chapter);
   const ms = chapter.missions;
   const root = svg('svg', {
@@ -127,18 +128,24 @@ export function buildChapterMap(chapter, { isOpen, isWon, onPick }) {
   });
   root.appendChild(road);
   root.appendChild(compass(lay.compass.x, lay.compass.y));
+  const stopStars = ms.map((m) => (isWon(m) ? Math.max(0, Math.min(3, Math.floor(Number(starsOf(m)) || 0))) : 0));
   const stops = ms.map((m, i) => {
     const s = lay.stops[i];
     const open = isOpen(m);
     const won = !!isWon(m);
+    const stars = stopStars[i];
+    const starBadge = stars > 0 ? svg('g', { class: 'mw-cmap-stars', transform: 'translate(0 18.5)' },
+      svg('rect', { x: -15, y: -4.5, width: 30, height: 9, rx: 4.5 }),
+      Object.assign(svg('text', { class: 'mw-cmap-star-txt', y: 0.4 }), { textContent: '★'.repeat(stars) + '☆'.repeat(3 - stars) })) : null;
     const g = svg('g', {
-      class: ['mw-cmap-stop', open ? 'is-open' : 'is-locked', won ? 'is-won' : ''].filter(Boolean).join(' '),
+      class: ['mw-cmap-stop', open ? 'is-open' : 'is-locked', won ? 'is-won' : '', stars >= 3 ? 'is-mastered' : ''].filter(Boolean).join(' '),
       transform: `translate(${s.x} ${s.y})`,
       'data-mission': m.id,
     },
     svg('circle', { class: 'mw-cmap-halo', r: 19 }),
     svg('circle', { class: 'mw-cmap-ring', r: 12 }),
-    Object.assign(svg('text', { class: 'mw-cmap-n', y: 0.5 }), { textContent: won ? '✓' : String(m.n) }));
+    Object.assign(svg('text', { class: 'mw-cmap-n', y: 0.5 }), { textContent: won ? '✓' : String(m.n) }),
+    starBadge);
     if (open) {
       g.addEventListener('click', (ev) => {
         if (ev && ev.stopPropagation) ev.stopPropagation();
@@ -162,12 +169,14 @@ export function buildChapterMap(chapter, { isOpen, isWon, onPick }) {
     plate.style.display = i < 0 ? 'none' : '';
     if (i < 0) return;
     const s = lay.stops[i];
+    const stars = stopStars[i];
     const title = m.title;
-    const place = isOpen(m) ? m.place : 'Locked';
+    const basePlace = isOpen(m) ? m.place : 'Locked';
+    const place = stars > 0 ? `${basePlace} · ${'★'.repeat(stars)}${'☆'.repeat(3 - stars)}` : basePlace;
     // A width guess from the letter count: the plate is a backdrop, it need not be exact.
-    const w = Math.max(title.length * 7.4, place.length * 5.6) + 18;
+    const w = Math.max(title.length * 7.4, place.length * 5.8) + 18;
     const x = Math.max(6, Math.min(MAP_W - w - 6, s.x - w / 2));
-    const y = s.y < MAP_H / 2 ? s.y + 24 : s.y - 24 - 30;
+    const y = s.y < MAP_H / 2 ? s.y + (stars > 0 ? 28 : 24) : s.y - 24 - 30;
     plateBg.setAttribute('x', r1(x));
     plateBg.setAttribute('y', r1(y));
     plateBg.setAttribute('width', r1(w));

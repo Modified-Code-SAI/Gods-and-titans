@@ -9,6 +9,8 @@ import { nameOf } from './hud-data.js';
 import { safeColor, fmt } from './hud-dom.js';
 import { sanitizeName } from '../net/protocol.js';
 import { displayColor } from '../team-colors.js';
+import { UNITS, BUILDINGS } from '../data/index.js';
+import { rankName } from '../data/ranks.js';
 import { RELICS } from '../data/relics.js';
 import { SITE_FAITH } from '../config.js';
 
@@ -31,12 +33,33 @@ export function hoverTagInfo(e, vs) {
     color = displayColor(safeColor(p && p.color, '#888888'));
   } else if (rel === 'neutral' && e.k === 'u') who = 'Neutral creature';
   let frac = null;
+  let shFrac = 0;
   let note = '';
+  let stats = '';
   if (e.k === 'm') {
     const left = typeof vs.mineGold === 'function' ? vs.mineGold(e) : null;
     if (Number.isFinite(left)) note = `💰 ${fmt(left)} gold left`;
-  } else if (e.mhp > 0) frac = Math.max(0, Math.min(1, (e.hp || 0) / e.mhp));
-  return { name, who, color, rel, frac, note };
+  } else if (e.mhp > 0) {
+    frac = Math.max(0, Math.min(1, (e.hp || 0) / e.mhp));
+    if (e.sh > 0) shFrac = Math.max(0, Math.min(1, e.sh / e.mhp));
+    const hpText = `${fmt(Math.ceil(e.hp || 0))} / ${fmt(Math.ceil(e.mhp))} HP`;
+    const udef = e.k === 'u' ? UNITS[e.t] : null;
+    const bdef = e.k === 'b' ? BUILDINGS[e.t] : null;
+    if (e.k === 'u' && e.lv > 0) note = `Level ${e.lv}${e.lv >= 4 ? ' · Ultimate' : ''} · ${hpText}`;
+    else if (udef && udef.class === 'titan') note = `Titan · ${hpText}`;
+    else if (e.k === 'u' && e.rk > 0) note = `${rankName(e.rk)} · ${hpText}`;
+    else if (e.k === 'b' && Number.isFinite(e.bp) && e.bp < 1) note = `Building ${Math.round(e.bp * 100)}% · ${hpText}`;
+    else note = hpText;
+    const def = udef || bdef;
+    const parts = [];
+    if (e.sh > 0) parts.push(`✨ +${fmt(Math.ceil(e.sh))} shield`);
+    const dmg = Number.isFinite(e.atk) ? e.atk : (def && def.attack && def.attack.damage > 0 ? def.attack.damage : 0);
+    const arm = Number.isFinite(e.arm) ? e.arm : (def && def.armor > 0 ? def.armor : 0);
+    if (dmg > 0) parts.push(`⚔️ ${Math.round(dmg)}`);
+    if (arm > 0) parts.push(`🛡️ ${Math.round(arm * 10) / 10}`);
+    if (parts.length) stats = parts.join(' · ');
+  }
+  return { name, who, color, rel, frac, shFrac, note, stats };
 }
 
 /** The tag of a relic lying on the ground: its name, and what it gives once brought to a Temple. */
@@ -58,7 +81,10 @@ export function siteTagInfo(site, vs) {
     who = rel === 'own' ? 'Held by you' : `${sanitizeName(p && p.name, `Player ${o + 1}`)} · ${REL_TEXT[rel] || 'Held'}`;
     color = displayColor(safeColor(p && p.color, '#888888'));
   }
-  return { name: 'Sacred site', who, color, rel, frac: null, note: `+${SITE_FAITH} faith a second to its holder` };
+  const note = site.p > 0
+    ? `Capturing ${Math.round(Math.min(1, site.p) * 100)}%${site.cn ? ' (Contested)' : ''} · +${SITE_FAITH} faith/s`
+    : `+${SITE_FAITH} faith a second to its holder`;
+  return { name: 'Sacred site', who, color, rel, frac: null, note };
 }
 
 export class HoverTag {
@@ -72,11 +98,15 @@ export class HoverTag {
     this.whoEl.className = 'hud-hovertag-who';
     this.noteEl = doc.createElement('span');
     this.noteEl.className = 'hud-hovertag-note';
+    this.statsEl = doc.createElement('span');
+    this.statsEl.className = 'hud-hovertag-stats';
     this.bar = doc.createElement('i');
     this.bar.className = 'hud-hovertag-bar';
     this.fill = doc.createElement('i');
-    this.bar.appendChild(this.fill);
-    this.node.append(this.nameEl, this.whoEl, this.noteEl, this.bar);
+    this.shFill = doc.createElement('i');
+    this.shFill.className = 'hud-hovertag-sh';
+    this.bar.append(this.fill, this.shFill);
+    this.node.append(this.nameEl, this.whoEl, this.noteEl, this.statsEl, this.bar);
     root.appendChild(this.node);
     this.sig = '';
   }
@@ -84,7 +114,8 @@ export class HoverTag {
   /** Show (or refresh) the tag for `info` at window point x, y. */
   show(info, x, y) {
     if (!info) return this.hide();
-    const sig = `${info.name}|${info.who}|${info.color}|${info.note}|${info.frac === null ? '' : Math.round(info.frac * 100)}`;
+    const shPct = Math.round((info.shFrac || 0) * 100);
+    const sig = `${info.name}|${info.who}|${info.color}|${info.note}|${info.stats || ''}|${info.frac === null ? '' : Math.round(info.frac * 100)}|${shPct}`;
     if (sig !== this.sig) {
       this.sig = sig;
       this.nameEl.textContent = info.name;
@@ -93,10 +124,14 @@ export class HoverTag {
       this.whoEl.style.color = info.color || '';
       this.noteEl.textContent = info.note;
       this.noteEl.hidden = !info.note;
+      this.statsEl.textContent = info.stats || '';
+      this.statsEl.hidden = !info.stats;
       this.bar.hidden = info.frac === null;
       if (info.frac !== null) {
         this.fill.style.width = `${Math.round(info.frac * 100)}%`;
         this.fill.className = info.frac > 0.6 ? 'is-high' : info.frac > 0.3 ? 'is-mid' : 'is-low';
+        this.shFill.hidden = shPct <= 0;
+        this.shFill.style.width = `${shPct}%`;
       }
       this.node.className = `hud-hovertag is-${info.rel}`;
     }

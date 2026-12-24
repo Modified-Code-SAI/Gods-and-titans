@@ -43,3 +43,46 @@ test('the renown banner names the title, the renown and the next title', async (
   assert.equal(b.find('mw-renown-level').textContent, '2');
   assert.equal(b.find('mw-renown-bar').getAttribute('aria-valuenow'), String(Math.round(((112 - 60) / 140) * 100)));
 });
+
+test('career achievement filter pills filter unlocked, in-progress, and locked cards cleanly', async () => {
+  const { renderCareerContent, achievementCounts } = await import('../../src/ui/menu-career.js');
+  const c = sanitizeCareer({
+    games: 5, wins: 3, losses: 2, kills: 140,
+    pantheons: { norse: { games: 4, wins: 3 } },
+    unlocked: { first_victory: 1, win_norse: 2 },
+  });
+  const counts = achievementCounts(c);
+  assert.equal(counts.total, ACHIEVEMENTS.length);
+  assert.equal(counts.unlocked, 2);
+  assert.equal(counts.locked, ACHIEVEMENTS.length - 2);
+  assert.ok(counts.inProgress >= 1);
+
+  const root = document.createElement('div');
+  for (const n of renderCareerContent(c)) root.appendChild(n);
+  const filters = root.findAll('mw-ach-filter');
+  assert.equal(filters.length, 4);
+  const cards = root.findAll('mw-ach');
+  const unlockedBtn = filters.find((b) => b.getAttribute('data-filter') === 'unlocked');
+  unlockedBtn.click();
+  assert.equal(cards.filter((el) => !el.hidden).length, 2);
+  const progressBtn = filters.find((b) => b.getAttribute('data-filter') === 'progress');
+  progressBtn.click();
+  assert.equal(cards.filter((el) => !el.hidden).length, counts.inProgress);
+  const allBtn = filters.find((b) => b.getAttribute('data-filter') === 'all');
+  allBtn.click();
+  assert.equal(cards.filter((el) => !el.hidden).length, ACHIEVEMENTS.length);
+});
+
+test('career pantheon mastery cards render 5 perk pips and invoke onInspectPantheon when clicked', async () => {
+  const { renderCareerContent } = await import('../../src/ui/menu-career.js');
+  const c = sanitizeCareer({ games: 3, wins: 2, pantheons: { greek: { games: 3, wins: 2 } } });
+  const inspected = [];
+  const root = document.createElement('div');
+  for (const n of renderCareerContent(c, new Set(), null, { onInspectPantheon: (id) => inspected.push(id) })) root.appendChild(n);
+  const pans = root.findAll('mw-car-pan');
+  assert.equal(pans.length, 10);
+  const pips = pans[0].findAll('mw-car-perk-pip');
+  assert.equal(pips.length, 5, 'each pantheon card displays 5 mastery perk diamond pips');
+  pans[0].click();
+  assert.equal(inspected.length, 1, 'clicking a career pantheon card opens its codex inspection');
+});

@@ -13,7 +13,7 @@ export async function resolve(spec, ctx, next) {
 }`)}`);
 
 const THREE = await import('three');
-const { RangeRing, buildingReach, ringVertices, RING_SEGMENTS } = await import('../../src/render/range-ring.js');
+const { RangeRing, buildingReach, placementRingSpec, ringVertices, RING_SEGMENTS } = await import('../../src/render/range-ring.js');
 const { PlacementLayer } = await import('../../src/render/placement.js');
 const { heightAt } = await import('../../src/render/height.js');
 const { BUILDINGS } = await import('../../src/data/buildings.js');
@@ -97,6 +97,27 @@ test('a tower ghost shows its reach (dimmer when red), a house ghost none; the g
   assert.equal(layer.range.visible, false);
   layer.show('tower', 25, 20, true, null);
   assert.equal(layer.ghost.model.root.position.x, 25 + s / 2, 'shown again after hiding: snaps');
+  layer.dispose();
+  assert.equal(root.children.length, 0);
+});
+
+test('placementRingSpec provides drop-off, sacred, and Titan perimeter rings while keeping Houses uncluttered', () => {
+  assert.equal(placementRingSpec(BUILDINGS.tower, 1).kind, 'attack');
+  assert.equal(placementRingSpec(BUILDINGS.storehouse).kind, 'dropoff');
+  assert.equal(placementRingSpec(BUILDINGS.storehouse).radius, 6.5);
+  assert.equal(placementRingSpec(BUILDINGS.town_center).kind, 'sight');
+  assert.equal(placementRingSpec(BUILDINGS.shrine).kind, 'sacred');
+  assert.equal(placementRingSpec(BUILDINGS.temple).kind, 'sacred');
+  assert.equal(placementRingSpec(BUILDINGS.titan_gate).kind, 'titan');
+  assert.equal(placementRingSpec(BUILDINGS.house), null);
+  assert.equal(placementRingSpec(BUILDINGS.barracks), null);
+
+  const root = new THREE.Group();
+  const layer = new PlacementLayer(root, hillyMap(), () => ({ pantheon: null, color: '#3366ff' }));
+  layer.show('storehouse', 12, 12, true, null);
+  assert.equal(layer.range.visible, true, 'storehouse shows golden drop-off radius ring');
+  layer.show('temple', 12, 12, true, null);
+  assert.equal(layer.range.visible, true, 'temple shows sacred devotion ring');
   layer.dispose();
   assert.equal(root.children.length, 0);
 });

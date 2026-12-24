@@ -71,11 +71,14 @@ test('the capture arc shows only while a capture is under way, filled to the pro
   assert.equal(part(v, 'site-arc').visible, false);
   sites.update(0.1, [{ o: -1, p: 0.4, c: 1 }], colorOf);
   assert.equal(part(v, 'site-arc').visible, true);
+  assert.equal(part(v, 'site-beam').visible, true, 'awakening capture beam ignites as neutral site is claimed');
   assert.equal(v.arcUniforms.uProg.value, 0.4);
   assert.ok(v.arcUniforms.uColor.value.b > v.arcUniforms.uColor.value.r, 'the capturer\'s colour');
   assert.equal(v.arcUniforms.uPulse.value, 0);
   sites.update(0.1, [{ o: 0, p: 0.7, c: 1, cn: 1 }], colorOf);
   assert.equal(v.arcUniforms.uPulse.value, 1, 'contested: flickers');
+  sites.update(0.1, [{ o: -1 }], colorOf);
+  assert.equal(part(v, 'site-beam').visible, false, 'beam extinguishes when neutral capture aborts');
   sites.update(0.1, [{ o: 1 }], colorOf);
   assert.equal(part(v, 'site-arc').visible, false);
   // missing or odd rows are a neutral, idle site
@@ -90,18 +93,27 @@ test('the crystal floats and turns with its orbiting halo and animated beam shad
   const v = sites.views[0];
   const c = part(v, 'site-crystal');
   const h = part(v, 'site-halo');
+  const h2 = part(v, 'site-halo-inner');
   assert.ok(h, 'orbiting halo ring exists');
+  assert.ok(h2, 'counter-rotating inner celestial gyro ring exists');
+  assert.match(v.arcMat.fragmentShader, /float ticks =/, 'capture arc renders 8-segment astrolabe compass ticks');
   sites.update(0.3, [{ o: 0 }], colorOf);
   const y0 = c.position.y;
   const r0 = c.rotation.y;
   const hr0 = h.rotation.z;
+  const h2r0 = h2.rotation.y;
   const bt0 = v.beamUniforms.uTime.value;
   sites.update(0.5, [{ o: 0 }], colorOf);
   assert.notEqual(c.position.y, y0);
   assert.notEqual(c.rotation.y, r0);
   assert.notEqual(h.rotation.z, hr0);
+  assert.notEqual(h2.rotation.y, h2r0, 'inner gyro ring counter-rotates smoothly');
   assert.ok(v.beamUniforms.uTime.value > bt0);
   assert.ok(v.beamUniforms.uColor.value.r > v.beamUniforms.uColor.value.b);
+  assert.ok(h.scale.x > 0.95 && h.scale.x < 1.15, 'held site halo pulses cleanly');
+  sites.update(0.2, [{ o: 0, p: 0.5, c: 1, cn: 1 }], colorOf);
+  assert.equal(v.contested, true);
+  assert.ok(Number.isFinite(v.crystalMat.emissiveIntensity));
 });
 
 test('a site costs a few thousand triangles at most', () => {

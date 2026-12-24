@@ -38,6 +38,8 @@ export class MarketView {
     this.partnerSig = '';
     this.partnerEls = [];
     this.isOpen = false;
+    this.sentNote = '';
+    this.sentTimer = 0;
 
     const close = el('button', 'hud-market-close', '✕');
     close.type = 'button';
@@ -54,6 +56,7 @@ export class MarketView {
       b.tabIndex = -1;
       b.addEventListener('click', () => {
         this.res = r.id;
+        this.sentNote = '';
         this.amount = Math.min(this.amount, this.mine(r.id));
         this.update();
       });
@@ -62,9 +65,16 @@ export class MarketView {
     }
     this.amountEl = el('b', 'hud-market-amount', '0');
     const steps = el('div', 'hud-market-steps');
-    for (const s of MARKET_STEPS) steps.appendChild(this.stepButton(`+${s}`, () => this.add(s)));
-    steps.appendChild(this.stepButton('Max', () => this.setAmount(this.mine(this.res))));
-    steps.appendChild(this.stepButton('Clear', () => this.setAmount(0)));
+    this.addBtns = [];
+    for (const s of MARKET_STEPS) {
+      const b = this.stepButton(`+${s}`, () => this.add(s));
+      this.addBtns.push(b);
+      steps.appendChild(b);
+    }
+    this.halfBtn = this.stepButton('Half', () => this.setAmount(Math.floor(this.mine(this.res) / 2)));
+    this.maxBtn = this.stepButton('Max', () => this.setAmount(this.mine(this.res)));
+    this.clearBtn = this.stepButton('Clear', () => this.setAmount(0));
+    steps.append(this.halfBtn, this.maxBtn, this.clearBtn);
     this.summary = el('div', 'hud-market-summary');
     this.sendBtn = el('button', 'hud-market-send', 'Send');
     this.sendBtn.type = 'button';
@@ -103,6 +113,7 @@ export class MarketView {
   }
 
   setAmount(n) {
+    this.sentNote = '';
     this.amount = Math.max(0, Math.min(Math.floor(n), this.mine(this.res)));
     this.update();
   }
@@ -115,6 +126,8 @@ export class MarketView {
 
   close() {
     this.isOpen = false;
+    this.sentNote = '';
+    clearTimeout(this.sentTimer);
     this.root.hidden = true;
   }
 
@@ -133,8 +146,18 @@ export class MarketView {
   send() {
     const cmd = this.command();
     if (!cmd) return;
+    const got = tradeReceived(cmd.amount);
+    const partner = this.vs.players[cmd.to];
+    const name = sanitizeName(partner && partner.name, `Player ${cmd.to + 1}`);
     this.onSend(cmd);
     this.amount = 0;
+    this.sentNote = `✓ Sent ${fmt(cmd.amount)} ${cmd.res} to ${name} (${fmt(got)} received).`;
+    clearTimeout(this.sentTimer);
+    this.sentTimer = setTimeout(() => {
+      this.sentNote = '';
+      if (this.isOpen) this.update();
+    }, 2400);
+    if (this.sentTimer && typeof this.sentTimer.unref === 'function') this.sentTimer.unref();
     this.update();
   }
 
@@ -183,7 +206,13 @@ export class MarketView {
       setClass(re.b, 'is-on', r.id === this.res);
       setText(re.have, fmt(this.mine(r.id)));
     }
-    if (this.amount > this.mine(this.res)) this.amount = this.mine(this.res);
+    const haveCur = this.mine(this.res);
+    if (this.amount > haveCur) this.amount = haveCur;
+    const atCap = haveCur <= 0 || this.amount >= haveCur;
+    for (const b of this.addBtns) b.disabled = atCap;
+    this.halfBtn.disabled = haveCur < 2;
+    this.maxBtn.disabled = atCap;
+    this.clearBtn.disabled = this.amount <= 0;
     setText(this.amountEl, fmt(this.amount));
     const cmd = this.command();
     const label = this.res;
@@ -191,8 +220,11 @@ export class MarketView {
       const got = tradeReceived(this.amount);
       const name = sanitizeName(vs.players[this.to].name, `Player ${this.to + 1}`);
       setText(this.summary, `${name} receives ${fmt(got)} ${label} (the market keeps ${fmt(this.amount - got)}).`);
+    } else if (this.sentNote && this.amount === 0 && this.to >= 0) {
+      setText(this.summary, this.sentNote);
     } else setText(this.summary, this.amount > 0 || this.to < 0 ? this.reason : `Pick an amount of ${label} to send.`);
     setClass(this.summary, 'is-bad', !cmd && (this.amount > 0 || this.to < 0));
+    setClass(this.summary, 'is-sent', !cmd && !!this.sentNote && this.amount === 0 && this.to >= 0);
     this.sendBtn.disabled = !cmd;
     setHidden(this.sendBtn, !partners.length);
   }

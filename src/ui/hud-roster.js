@@ -78,14 +78,23 @@ export function standingText(row) {
 }
 
 /** The tooltip of one row. */
-export function rowTitle(row) {
+export function rowTitle(row, focusable = false) {
   const who = row.me ? `${row.name} (you)` : row.ai ? `${row.name} (computer)` : row.name;
   const lines = [who];
   if (row.pantheonName) lines.push(`${row.emblem} ${row.pantheonName} pantheon`);
   lines.push(`${row.tierName} · score ${fmt(row.score)}`);
   const st = standingText(row);
   if (st) lines.push(st);
+  if (focusable) lines.push('Click to center camera on their capital.');
   return lines.join('\n');
+}
+
+/** True if clicking this player's roster row may jump the camera without leaking fog-of-war. */
+export function canFocusPlayer(vs, playerIndex) {
+  if (!vs || !Number.isInteger(playerIndex)) return false;
+  if (vs.revealAll) return true;
+  if (playerIndex === vs.myIndex) return true;
+  return typeof vs.isAlly === 'function' && vs.isAlly(playerIndex);
 }
 
 export class RosterView {
@@ -94,12 +103,14 @@ export class RosterView {
    * @param {object} o.viewState
    * @param {boolean} [o.open] start unfolded
    * @param {(open: boolean) => void} [o.onToggle] the header was clicked (save the choice)
+   * @param {(playerIndex: number) => void} [o.onFocus] click a fog-safe row to center camera on that player
    */
-  constructor({ viewState, open = true, onToggle = null, muted = new Set(), onMute = null }) {
+  constructor({ viewState, open = true, onToggle = null, muted = new Set(), onMute = null, onFocus = null }) {
     this.vs = viewState;
     this.onToggle = onToggle;
     this.muted = muted; // players whose chat I have muted (shared with the Hud, which drops their lines)
     this.onMute = onMute;
+    this.onFocus = onFocus;
     this.sig = '';
     this.structSig = '';
     this.rowViews = new Map();
@@ -165,6 +176,8 @@ export class RosterView {
           const name = el('span', 'hud-roster-name');
           const tier = el('span', 'hud-roster-tier');
           const score = el('b', 'hud-roster-score');
+          const barFill = el('i', 'hud-roster-bar-fill');
+          const bar = el('span', 'hud-roster-bar', barFill);
           const mute = r.me ? null : this.muteButton(r.i);
           const row = el('div', 'hud-roster-row',
             swatch,
@@ -172,31 +185,45 @@ export class RosterView {
             el('span', 'hud-roster-who', name, r.me ? el('small', 'hud-roster-you', 'you') : null),
             tier,
             score,
-            mute || el('span', 'hud-roster-mute-gap'));
+            mute || el('span', 'hud-roster-mute-gap'),
+            bar);
           row.dataset.player = String(r.i);
+          row.addEventListener('click', () => {
+            if (this.onFocus && canFocusPlayer(this.vs, r.i)) this.onFocus(r.i);
+          });
           this.list.appendChild(row);
-          this.rowViews.set(r.i, { row, swatch, emblem, name, tier, score, mute, latestName: r.name });
+          this.rowViews.set(r.i, { row, swatch, emblem, name, tier, score, bar, barFill, mute, latestName: r.name });
         }
       }
     }
+    let maxScore = 0;
+    for (const g of groups) for (const r of g.rows) if (r.score > maxScore) maxScore = r.score;
     for (const g of groups) {
       for (const r of g.rows) {
         const v = this.rowViews.get(r.i);
         if (!v) continue;
         v.latestName = r.name;
         const st = standingText(r);
-        setStyle(v.swatch, 'background', safeColor(displayColor(r.color)));
+        const col = safeColor(displayColor(r.color));
+        setStyle(v.swatch, 'background', col);
         setText(v.emblem, r.emblem);
         setText(v.name, r.name);
         setText(v.tier, st ? (r.standing === 'in' ? 'Away' : st) : r.tierName);
         setClass(v.tier, 'hud-roster-state', !!st);
         setText(v.score, fmt(r.score));
+        setHidden(v.bar, maxScore <= 0);
+        if (maxScore > 0) {
+          setStyle(v.barFill, 'width', `${Math.max(4, Math.round((r.score / maxScore) * 100))}%`);
+          setStyle(v.barFill, 'background', col);
+        }
         const muted = this.muted.has(r.i);
+        const focusable = !!this.onFocus && canFocusPlayer(this.vs, r.i);
         setClass(v.row, 'is-me', r.me);
         setClass(v.row, 'is-out', r.standing !== 'in');
         setClass(v.row, 'is-away', r.away);
         setClass(v.row, 'is-muted', muted);
-        v.row.title = rowTitle(r);
+        setClass(v.row, 'is-focusable', focusable);
+        v.row.title = rowTitle(r, focusable);
         if (v.mute) {
           const tip = muted ? `Unmute ${r.name}: show their chat again` : `Mute ${r.name}: hide their chat for this match`;
           v.mute.title = tip;

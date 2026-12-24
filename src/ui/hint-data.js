@@ -130,6 +130,13 @@ export const HINTS = [
   // ---- sacred sites
   { id: 'sites', text: `Sacred sites (${SITE_ICON} on the minimap) give ${SITE_FAITH} faith a second to whoever holds them. Send a Worshipper to stand at one.`, when: (c) => c.time > 90 && c.sites > 0 && c.sitesHeld === 0 },
   { id: 'sites-guard', text: 'Any enemy unit at a sacred site stops a capture. Guard yours with a few soldiers.', when: (c) => c.sitesHeld > 0 && c.time > 300 },
+
+  // ---- war council, blessings & ascension
+  { id: 'oracle-boons', text: 'When the Oracle offers three Blessings, press [[Alt]] + [[1]], [[2]], or [[3]] to claim one immediately without leaving the fight.' },
+  { id: 'blessings-ledger', text: 'Click the Blessings badge beside the top clock at any time to inspect your active Oracle Boons, Chapter Relics, and War Council perks.' },
+  { id: 'war-council', text: 'Spend Divine Favor in the War Council to forge permanent upgrades across four branches and equip up to three Chapter Relics for the Campaign.' },
+  { id: 'pantheon-mastery', text: 'Commanding a pantheon levels its Mastery up to rank 10, unlocking five permanent perks and its Chapter Relic at Mastery 4.' },
+  { id: 'ascension-mutators', text: 'In solo Skirmish or Trial of the Titans lobbies, pick an Ascension Mutator to bring your War Council upgrades into battle for multiplied Favor and XP.' },
 ];
 
 /** [[Key]] markers → parts for the DOM: ['Press ', { key: 'Space' }, ' to go.']. */

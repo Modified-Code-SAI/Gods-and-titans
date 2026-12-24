@@ -30,12 +30,14 @@ export const TURN_SECONDS = 40;
  * rotY) or from a slowly turning angle around a building. Pure, for tests.
  * @returns {{ eye: {x,y,z}, at: {x,y,z} }}
  */
-export function portraitCamera(kind, pos, height, radius, rotY, t) {
+export function portraitCamera(kind, pos, height, radius, rotY, t, hero = false) {
   const f = FRAMING[kind] || FRAMING.unit;
   const h = Math.max(0.3, height);
-  const at = { x: pos.x, y: pos.y + h * f.aim, z: pos.z };
+  const aim = kind === 'unit' && hero ? f.aim + 0.04 : f.aim;
+  const at = { x: pos.x, y: pos.y + h * aim, z: pos.z };
   const span = kind === 'building' ? Math.max(h, radius * 1.6) : h * (1 - f.aim) * 2 + 0.2;
-  const dist = (span * f.fill) / Math.tan((f.fov * Math.PI) / 360) + (kind === 'building' ? radius * 0.55 : radius * 0.6);
+  const baseDist = (span * f.fill) / Math.tan((f.fov * Math.PI) / 360) + (kind === 'building' ? radius * 0.55 : radius * 0.6);
+  const dist = kind === 'unit' && hero ? baseDist * 1.14 : baseDist;
   // a unit faces +x at rotY 0 (the renderer sets rotation.y = -facing, facing = atan2(dy, dx))
   const yaw = kind === 'building' ? f.yaw + (t / TURN_SECONDS) * Math.PI * 2 : rotY + Math.PI / 2 + f.yaw;
   const ch = Math.cos(f.pitch);
@@ -51,10 +53,58 @@ void main() { vUv = uv; gl_Position = vec4(position.xy, 0.0, 1.0); }`;
 const QUAD_FS = /* glsl */ `
 uniform sampler2D tColor;
 uniform float uExposure;
+uniform vec3 uBgCenter;
+uniform vec3 uBgEdge;
+uniform vec3 uAccent;
+uniform float uHero;
+uniform float uAscended;
+uniform float uTime;
 varying vec2 vUv;
+float pHash( vec2 p ) { return fract( sin( dot( p, vec2( 127.1, 311.7 ) ) ) * 43758.5453 ); }
 void main() {
   vec4 c = texture2D(tColor, vUv);
-  gl_FragColor = vec4(c.rgb * uExposure, 1.0);
+  // Cinematic studio radial spotlight + deep obsidian edge framing behind the bust
+  vec2 p = vUv - vec2( 0.5, 0.56 );
+  float r = length( p * vec2( 1.05, 0.95 ) );
+  float spot = exp( -r * r * 3.8 );
+  vec3 bg = mix( uBgEdge, uBgCenter, spot );
+  if ( uHero > 0.5 ) {
+    // Gods, Titans & Champions: pulsing elemental studio halo with delicate rotating rays behind the shoulders
+    float ang = atan( p.y, p.x );
+    float rays = 0.5 + 0.5 * sin( ang * 6.0 - uTime * 0.65 );
+    float halo = exp( -r * r * 5.0 ) * ( 0.36 + 0.16 * rays * ( 0.85 + 0.15 * sin( uTime * 1.9 ) ) );
+    bg += uAccent * halo * ( uAscended > 0.5 ? 1.25 : 1.0 );
+  }
+  if ( uAscended > 0.5 ) {
+    // Ascended Lv.4+ Gods & Titans: delicate rising elemental motes behind the portrait bust
+    vec2 g = vec2( vUv.x * 7.0, vUv.y * 7.0 - uTime * 0.65 );
+    vec2 cell = floor( g );
+    vec2 f = fract( g ) - 0.5;
+    float seed = pHash( cell );
+    if ( seed > 0.68 ) {
+      vec2 off = vec2( ( pHash( cell + 3.1 ) - 0.5 ) * 0.55, ( pHash( cell + 7.7 ) - 0.5 ) * 0.55 );
+      float d = length( f - off );
+      float mote = smoothstep( 0.18, 0.02, d ) * ( 0.5 + 0.5 * sin( uTime * 3.4 + seed * 40.0 ) );
+      bg += uAccent * mote * 0.62 * smoothstep( 0.05, 0.35, vUv.y ) * ( 1.0 - smoothstep( 0.72, 0.98, vUv.y ) );
+    }
+  }
+  // Subtle lower-edge studio shadow so the bust feels grounded in its gilt frame
+  float vig = smoothstep( 0.96, 0.32, length( ( vUv - 0.5 ) * vec2( 1.25, 1.22 ) ) );
+  bg *= 0.62 + 0.38 * vig;
+  float mask = clamp( c.a, 0.0, 1.0 );
+  // 4-tap alpha silhouette rim light: crisp studio rim kiss along helm, shoulders & crown
+  float aL = texture2D( tColor, vUv + vec2( -0.018, 0.0 ) ).a;
+  float aR = texture2D( tColor, vUv + vec2( 0.018, 0.0 ) ).a;
+  float aU = texture2D( tColor, vUv + vec2( 0.0, 0.018 ) ).a;
+  float aD = texture2D( tColor, vUv + vec2( 0.0, -0.018 ) ).a;
+  float minA = min( min( aL, aR ), min( aU, aD ) );
+  float rim = clamp( mask * ( 1.0 - minA ), 0.0, 1.0 ) * ( 0.45 + 0.55 * smoothstep( 0.2, 0.85, vUv.y ) );
+  float rimGain = uAscended > 0.5 ? 0.82 : uHero > 0.5 ? 0.56 : 0.24;
+  vec3 lit = c.rgb * uExposure + uAccent * rim * rimGain;
+  vec3 outCol = mix( bg, lit, mask );
+  // Delicate corner vignette across the finished portrait
+  outCol *= mix( 0.84, 1.0, vig );
+  gl_FragColor = vec4( outCol, 1.0 );
   #include <tonemapping_fragment>
   #include <colorspace_fragment>
 }`;
@@ -78,7 +128,11 @@ export class Portrait {
     this.rectAge = Infinity;
     this.lightAge = Infinity;
     this.clear = new THREE.Color(0x120d08);
+    this.bgCenter = new THREE.Color(0x281f16);
+    this.bgEdge = new THREE.Color(0x070608);
+    this.accent = new THREE.Color(0xe6b84c);
     this._dark = new THREE.Color(0x0a0705);
+    this._obsidian = new THREE.Color(0x050508);
     this._buf = new THREE.Vector2();
     this._prevClear = new THREE.Color();
     this._meshes = [];
@@ -103,11 +157,14 @@ export class Portrait {
       this.target = null;
       return;
     }
-    if (this.target && this.target.id === t.id && this.target.root === t.root) return;
+    if (this.target && this.target.id === t.id && this.target.root === t.root && !!this.target.hero === !!t.hero && !!this.target.ascended === !!t.ascended) return;
     this.target = { ...t };
-    // the backdrop: the owner's colour, deep in shadow
-    // (three converts the clear colour for the screen or the HDR target itself)
-    this.clear.set(t.color || '#888888').lerp(this._dark, 0.9);
+    // Studio backdrop palette: soft team-tinted radial spotlight fading into deep obsidian corners
+    this.clear.set(t.color || '#888888').lerp(this._dark, 0.88);
+    this.bgCenter.set(t.color || '#888888').lerp(this._dark, t.hero ? 0.68 : 0.78);
+    this.bgEdge.set(t.color || '#888888').lerp(this._obsidian, 0.94);
+    if (t.accent) this.accent.set(t.accent);
+    else this.accent.set(0xe8be58);
     this.rectAge = Infinity;
   }
 
@@ -160,7 +217,23 @@ export class Portrait {
       this.rt.texture.name = 'portrait';
     } else if (this.rt.width !== w || this.rt.height !== h) this.rt.setSize(w, h);
     if (!this.quad) {
-      const mat = new THREE.ShaderMaterial({ uniforms: { tColor: { value: null }, uExposure: { value: 1 } }, vertexShader: QUAD_VS, fragmentShader: QUAD_FS, depthTest: false, depthWrite: false, toneMapped: true });
+      const mat = new THREE.ShaderMaterial({
+        uniforms: {
+          tColor: { value: null },
+          uExposure: { value: 1 },
+          uBgCenter: { value: new THREE.Color(0x281f16) },
+          uBgEdge: { value: new THREE.Color(0x070608) },
+          uAccent: { value: new THREE.Color(0xe6b84c) },
+          uHero: { value: 0 },
+          uAscended: { value: 0 },
+          uTime: { value: 0 },
+        },
+        vertexShader: QUAD_VS,
+        fragmentShader: QUAD_FS,
+        depthTest: false,
+        depthWrite: false,
+        toneMapped: true,
+      });
       mat.name = 'portrait-tonemap';
       this.quad = new THREE.Mesh(new THREE.PlaneGeometry(2, 2), mat);
       this.quad.frustumCulled = false;
@@ -191,7 +264,7 @@ export class Portrait {
     const byTop = Math.max(0, Math.min(buf.y - bh, Math.round(rect.y * k)));
     const by = buf.y - byTop - bh; // GL counts rows from the bottom
 
-    const cam = portraitCamera(tg.kind, root.position, tg.height, tg.radius, root.rotation.y, t);
+    const cam = portraitCamera(tg.kind, root.position, tg.height, tg.radius, root.rotation.y, t, !!tg.hero);
     this.camera.aspect = bw / bh;
     this.camera.fov = (FRAMING[tg.kind] || FRAMING.unit).fov;
     this.camera.position.set(cam.eye.x, cam.eye.y, cam.eye.z);
@@ -227,6 +300,7 @@ export class Portrait {
       if (rt) {
         r.toneMapping = THREE.NoToneMapping;
         r.setRenderTarget(rt);
+        r.setClearColor(0x000000, 0);
         r.clear(true, true, false);
         r.render(this.scene, this.camera);
         r.setRenderTarget(null);
@@ -234,8 +308,15 @@ export class Portrait {
         r.setViewport(bx / pr, by / pr, bw / pr, bh / pr);
         r.setScissor(bx / pr, by / pr, bw / pr, bh / pr);
         r.setScissorTest(true);
-        this.quad.material.uniforms.tColor.value = rt.texture;
-        this.quad.material.uniforms.uExposure.value = exposure;
+        const u = this.quad.material.uniforms;
+        u.tColor.value = rt.texture;
+        u.uExposure.value = exposure;
+        u.uBgCenter.value.copy(this.bgCenter);
+        u.uBgEdge.value.copy(this.bgEdge);
+        u.uAccent.value.copy(this.accent);
+        u.uHero.value = tg.hero ? 1 : 0;
+        u.uAscended.value = tg.ascended ? 1 : 0;
+        u.uTime.value = t;
         r.render(this.quad, this.quadCam);
       } else {
         r.setRenderTarget(null);
@@ -261,6 +342,15 @@ export class Portrait {
     }
     const c = this.canvas;
     this.ctx.drawImage(glCanvas, bx, byTop, bw, bh, 0, 0, c.width, c.height);
+    if (!rt && typeof this.ctx.createRadialGradient === 'function') {
+      const cx = c.width * 0.5;
+      const cy = c.height * 0.46;
+      const grad = this.ctx.createRadialGradient(cx, cy, c.width * 0.28, cx, cy, c.width * 0.76);
+      grad.addColorStop(0, 'rgba(0,0,0,0)');
+      grad.addColorStop(1, 'rgba(4,4,8,0.48)');
+      this.ctx.fillStyle = grad;
+      this.ctx.fillRect(0, 0, c.width, c.height);
+    }
     return true;
   }
 

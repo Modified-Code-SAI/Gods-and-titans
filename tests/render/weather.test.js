@@ -11,7 +11,8 @@ export async function resolve(spec, ctx, next) {
 }`)}`);
 
 const THREE = await import('three');
-const { WEATHER, CLIMATES, weatherAt, spellOf, forcedWeather, applyWeather, WeatherLayer } = await import('../../src/render/weather.js');
+const { WEATHER, CLIMATES, weatherAt, spellOf, forcedWeather, applyWeather, applyBiomeMood, applyMutatorMood, BIOME_MOODS, MUTATOR_MOODS, WeatherLayer } = await import('../../src/render/weather.js');
+const { WIND_UNIFORMS } = await import('../../src/render/models/foliage-shader.js');
 const { Atmosphere } = await import('../../src/render/atmosphere.js');
 const { LANDSCAPE_IDS } = await import('../../src/data/landscapes.js');
 
@@ -95,10 +96,59 @@ test('the rain layer shows only while it rains and the view is not wide', () => 
   L.update({ rain: 0, snow: 1 }, c, 30, 1);
   assert.equal(L.uniforms.uSnow.value, 1);
   assert.equal(L.material.blending, THREE.NormalBlending);
+  const prevWind = WIND_UNIFORMS.uWind.value.clone();
+  try {
+    WIND_UNIFORMS.uWind.value.set(-0.8, 0.6, 1.8, 0);
+    L.update({ rain: 0.9, snow: 0 }, c, 30, 2);
+    assert.ok(L.uniforms.uWind.value.x < -2.5 && L.uniforms.uWind.value.y > 1.8, 'WeatherLayer couples slant and drift to WIND_UNIFORMS.uWind');
+  } finally {
+    WIND_UNIFORMS.uWind.value.copy(prevWind);
+  }
   L.update({ rain: 1, snow: 0 }, c, 150, 1);
   assert.equal(L.mesh.visible, false, 'zoomed far out: the drops would be specks');
   L.setQuality('ultra');
   assert.ok(L.mesh.geometry.instanceCount > 4000);
   L.dispose();
   assert.equal(scene.children.length, 0);
+});
+
+test('applyBiomeMood gives each non-classic landscape a distinct atmospheric signature while leaving classic untouched', () => {
+  const base = new Atmosphere({ mode: 8 }).refresh();
+  const classic = new Atmosphere({ mode: 8 }).refresh();
+  applyBiomeMood(classic, 'classic');
+  assert.equal(classic.hazeFar, base.hazeFar);
+  assert.equal(classic.saturation, base.saturation);
+  for (const land of ['highlands', 'islands', 'forest', 'rivers']) {
+    assert.ok(BIOME_MOODS[land], `biome mood exists for ${land}`);
+    const s = new Atmosphere({ mode: 8 }).refresh();
+    applyBiomeMood(s, land);
+    assert.ok(Number.isFinite(s.hazeFar) && s.hazeFar >= 45 && s.saturation > 0 && s.contrast > 0, `valid mood for ${land}`);
+  }
+  const isl = new Atmosphere({ mode: 8 }).refresh();
+  const forst = new Atmosphere({ mode: 8 }).refresh();
+  applyBiomeMood(isl, 'islands');
+  applyBiomeMood(forst, 'forest');
+  assert.ok(isl.saturation > base.saturation, 'Islands lifts coastal vibrancy');
+  assert.ok(forst.shaft > base.shaft, 'Great Forest deepens sun shafts');
+});
+
+test('applyMutatorMood transforms Blood Moon, Wrath of Titans, and Oracle Crucible while leaving classic untouched', () => {
+  const base = new Atmosphere({ mode: 'night' }).refresh();
+  const none = new Atmosphere({ mode: 'night' }).refresh();
+  applyMutatorMood(none, null);
+  assert.equal(none.keyHue.r, base.keyHue.r);
+  assert.equal(none.bloom, base.bloom);
+
+  const bm = new Atmosphere({ mode: 'night' }).refresh();
+  applyMutatorMood(bm, 'blood_moon');
+  assert.ok(MUTATOR_MOODS.blood_moon);
+  assert.ok(bm.keyHue.r > base.keyHue.r, 'Blood Moon warms moonlight crimson');
+  assert.ok(bm.bloom > base.bloom && bm.glow > base.glow);
+  assert.ok(bm.vignette > base.vignette);
+
+  for (const id of ['wrath_titans', 'oracle_storm']) {
+    const s = new Atmosphere({ mode: 'dusk' }).refresh();
+    applyMutatorMood(s, id);
+    assert.ok(Number.isFinite(s.bloom) && s.bloom > 0 && s.contrast > 0, `valid mutator mood for ${id}`);
+  }
 });

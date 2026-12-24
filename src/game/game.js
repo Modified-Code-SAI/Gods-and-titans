@@ -30,6 +30,12 @@ import { tierName, RESOURCE_ICONS, underAttackText } from '../ui/hud-data.js';
 import { loadingHint, hintParts } from '../ui/hint-data.js';
 import { TabAttention } from '../ui/tab-attention.js';
 import { AlertEngine } from './alerts.js';
+import { MomentumTracker } from './momentum.js';
+import { getBoon, ASCENSION_MUTATOR_BY_ID } from '../data/progression.js';
+import { dialogueSpeaker } from '../data/saga-lore.js';
+import { claimMatchRewards, getProgression, totalStars } from './progression.js';
+import { pantheonMastery } from '../data/progression.js';
+import { recordBountyProgress } from './bounties.js';
 import { Chronicle } from './chronicle.js';
 import { MusicDirector } from './music-director.js';
 import { music } from '../audio/music.js';
@@ -38,12 +44,12 @@ import { TeamMarks } from './team-marks.js';
 import { readTicket, saveTicket, clearTicket, saveTally, saveView, readView, saveNext } from '../net/rejoin-ticket.js';
 import { CareerTracker } from './career-tracker.js';
 import { getCareer } from './career.js';
-import { recordTutorial, recordCampaign } from './career.js';
+import { recordTutorial, recordCampaign, recordProgression } from './career.js';
 import { TutorialDirector } from './tutorial.js';
 import { SlowFrameWatch } from './slow-hint.js';
 import { isSoftwareGl, afterDraw } from '../render/software-gl.js';
 import { FrameCap, FpsMeter, FRAME_CAP_MS } from './frame-pace.js';
-import { PhotoMode, saveCanvas } from '../ui/photo-mode.js';
+import { PhotoMode, PHOTO_TIMES, PHOTO_WEATHERS, saveCanvas } from '../ui/photo-mode.js';
 import { isTutorial } from '../sim/tutorial.js';
 import { recordDaily, dailyChallenge } from './daily.js';
 import { scoreOf } from '../data/score.js';
@@ -268,7 +274,7 @@ export class Game {
    * @param {Function} [o.createVoices] the AIs' chat lines with that override (tests; src/ai/voice.js)
    * @param {Function} [o.Renderer] override the renderer class (tests)
    */
-  constructor({ launch = null, session = null, settings = null, onExit = null, onRematch = null, onRematchOnline = null, onStepUp = null, onPlayVsAI = null, onNextMission = null, onRejoin = null, onLoad = null, replay = null, onReplay = null, root = null, createAI = null, createVoices = null, Renderer = null } = {}) {
+  constructor({ launch = null, session = null, settings = null, onExit = null, onRematch = null, onRematchOnline = null, onStepUp = null, onPlayVsAI = null, onNextMission = null, onWarCouncil = null, onRejoin = null, onLoad = null, replay = null, onReplay = null, root = null, createAI = null, createVoices = null, Renderer = null } = {}) {
     this.launch = launch;
     this.replay = replay && replay.record ? replay : null;
     this.onReplay = onReplay;
@@ -286,7 +292,12 @@ export class Game {
     this.rematchAsked = false; // a client asked the host for a rematch and waits for its room
     this.rematchClosed = false; // a client: the host left without a rematch
     this.onNextMission = onNextMission;
+    this.onWarCouncil = onWarCouncil;
     this.onRejoin = onRejoin;
+    this.myBuildingsLost = 0;
+    this.myGodsSummoned = 0;
+    this.myBoonsChosen = 0;
+    this.myRelicsHoused = 0;
     this.onLoad = onLoad;
     this.root = root || document.getElementById('game-root');
     this.canvas = freshCanvas(this.root.querySelector('#game-canvas') || this.root.querySelector('canvas'));
@@ -328,6 +339,7 @@ export class Game {
     this.bareHud = false;
     this.tab = null; // TabAttention: the flashing title of a tab left in the background
     this.alerts = null; // AlertEngine
+    this.momentum = null; // MomentumTracker: combat killstreak & heroic feat callouts
     this.chronicle = null; // Chronicle: the match's numbers over time, for the game-over screen
     this.director = null; // MusicDirector: the match's tension, as the music's intensity
     this.career = null; // CareerTracker: this match's facts for the career and the achievements
@@ -429,9 +441,29 @@ export class Game {
     this.audio.preloadTaunts(session.setup, this.viewState);
 
     this.hud = new Hud({ root: this.hudRoot, game: this });
-    // Photo mode (src/ui/photo-mode.js): the interface and the overlays out of the picture, P saves it.
-    this.photo = new PhotoMode({ root: this.hudRoot, onChange: (on) => {
-      if (this.renderer && typeof this.renderer.setPhotoMode === 'function') this.renderer.setPhotoMode(on);
+    // Photo mode (src/ui/photo-mode.js): the interface and the overlays out of the picture, P saves it,
+    // T / W cycle Time-of-Day & Weather live and restore cleanly when leaving Photo Mode.
+    this._photoSavedLook = null;
+    this.photo = new PhotoMode({
+      root: this.hudRoot,
+      onShot: () => this.takePhoto(),
+      onTime: () => this.cyclePhotoTime(),
+      onWeather: () => this.cyclePhotoWeather(),
+      onChange: (on) => {
+      const r = this.renderer;
+      if (r && typeof r.setPhotoMode === 'function') r.setPhotoMode(on);
+      if (on && r) {
+        const tod = r.timeOfDay;
+        const w = r.weather;
+        this._photoSavedLook = {
+          time: tod ? (tod.mode === 'hour' ? tod.hour : tod.mode) : (this.settings ? this.settings.timeOfDay : 'cycle'),
+          weather: w ? w.mode : (this.settings && this.settings.weather === false ? 'off' : 'auto'),
+        };
+      } else if (!on && this._photoSavedLook) {
+        if (r && typeof r.setTimeOfDay === 'function') r.setTimeOfDay(this._photoSavedLook.time);
+        if (r && typeof r.setWeather === 'function') r.setWeather(this._photoSavedLook.weather);
+        this._photoSavedLook = null;
+      }
       this.needsRender = true;
     } });
     this.applyUiScale();
@@ -453,10 +485,12 @@ export class Game {
       // Reminders and warnings beyond the events above (src/game/alerts.js), and the tab flash for a player who looked away.
       this.tab = new TabAttention();
       this.alerts = new AlertEngine({ viewState: this.viewState, notify: (alert) => this.onAlert(alert) }).attach();
+      this.momentum = new MomentumTracker({ viewState: this.viewState, onCallout: (c) => this.onMomentum(c) }).attach();
       // Score, army, resources and kills every 30 s of game time, for the game-over screen's timeline (src/game/chronicle.js).
       this.chronicle = new Chronicle({ viewState: this.viewState }).attach();
       this.offs.push(() => {
         this.alerts.dispose();
+        this.momentum.dispose();
         this.chronicle.dispose();
         this.tab.dispose();
       });
@@ -503,6 +537,10 @@ export class Game {
       this.hud.showTwist(tw);
       if (!resumed) this.hud.message(`Daily challenge: ${tw.name}. ${tw.desc}`, 'info', { icon: tw.icon });
     }
+    const activeMut = session.setup && typeof session.setup.mutator === 'string' ? ASCENSION_MUTATOR_BY_ID[session.setup.mutator] || null : null;
+    if (activeMut && activeMut.id !== 'none' && !resumed) {
+      this.hud.message(`Ascension — ${activeMut.name}: ${activeMut.desc}`, 'good', { icon: activeMut.icon || '🔥' });
+    }
     session.start();
     // Only a match against the computer can run faster or slower: nobody else has to keep up.
     this.solo = !this.replay && isSolo(session);
@@ -527,7 +565,8 @@ export class Game {
     if (this.loadingEl) await nextPaint();
     if (this.disposed) return;
     const tr = performance.now();
-    this.renderer = new RendererClass(this.canvas, { viewState: this.viewState, setup: session.setup, quality: this.settings.quality, timeOfDay: queryTimeOfDay() || this.settings.timeOfDay, weather: this.settings.weather === false ? 'off' : 'auto' });
+    const mutTod = activeMut && activeMut.forceTod ? activeMut.forceTod : null;
+    this.renderer = new RendererClass(this.canvas, { viewState: this.viewState, setup: session.setup, quality: this.settings.quality, timeOfDay: queryTimeOfDay() || mutTod || this.settings.timeOfDay, weather: this.settings.weather === false ? 'off' : 'auto' });
     this.stats.rendererInitMs = performance.now() - tr;
     const gl = this.renderer && this.renderer.renderer && typeof this.renderer.renderer.getContext === 'function' ? this.renderer.renderer.getContext() : null;
     this.softwareGl = isSoftwareGl(gl);
@@ -817,7 +856,11 @@ export class Game {
         if (this.wantShot) {
           // read in the same task as the frame that drew it (a WebGL canvas keeps it only until then)
           this.wantShot = false;
-          saveCanvas(this.canvas, undefined, (ok) => this.photo && this.photo.showTip(ok ? 'Picture saved to your downloads.' : 'The picture could not be saved here.'));
+          saveCanvas(this.canvas, undefined, (ok) => {
+            if (!this.photo) return;
+            if (ok) this.photo.flashShutter();
+            this.photo.showTip(ok ? 'Picture saved to your downloads.' : 'The picture could not be saved here.');
+          });
         }
         const capMs = FRAME_CAP_MS[this.settings.frameCap] || 0;
         const slow = this.slowWatch ? this.slowWatch.frame(now, this.settings.quality, capMs) : null;
@@ -974,6 +1017,32 @@ export class Game {
     if (!this.photo || !this.photo.on) return false;
     this.wantShot = true;
     this.needsRender = true;
+    return true;
+  }
+
+  /** Photo mode's T: cycle Time-of-Day presets live (restored cleanly on exit). */
+  cyclePhotoTime() {
+    if (!this.photo || !this.photo.on || !this.renderer || typeof this.renderer.setTimeOfDay !== 'function') return false;
+    const cur = this.renderer.timeOfDay ? this.renderer.timeOfDay.mode : 'cycle';
+    const idx = PHOTO_TIMES.findIndex((t) => t.id === cur);
+    const next = PHOTO_TIMES[(idx + 1) % PHOTO_TIMES.length];
+    this.renderer.setTimeOfDay(next.id);
+    this.needsRender = true;
+    this.photo.setLookLabels({ time: next.label });
+    this.photo.showTip(`Photo mode · Time: ${next.label} · T time · W weather · P saves a picture`);
+    return true;
+  }
+
+  /** Photo mode's W: cycle Weather presets live (restored cleanly on exit). */
+  cyclePhotoWeather() {
+    if (!this.photo || !this.photo.on || !this.renderer || typeof this.renderer.setWeather !== 'function') return false;
+    const cur = this.renderer.weather ? this.renderer.weather.mode : 'auto';
+    const idx = PHOTO_WEATHERS.findIndex((w) => w.id === cur);
+    const next = PHOTO_WEATHERS[(idx + 1) % PHOTO_WEATHERS.length];
+    this.renderer.setWeather(next.id);
+    this.needsRender = true;
+    this.photo.setLookLabels({ weather: next.label });
+    this.photo.showTip(`Photo mode · Weather: ${next.label} · T time · W weather · P saves a picture`);
     return true;
   }
 
@@ -1162,12 +1231,60 @@ export class Game {
         mission.next = nextMission(this.mission.id);
         if (this.voice) setTimeout(() => !this.disposed && this.voice.say(this.mission.victory), 1600);
       }
+      // Persistent Commander XP, Pantheon Mastery, 3-Star Mission Mastery, Divine Favor, Relics & Mythic Bounties.
+      let rewards = null;
+      if (!this.tutorial && !this.replay && vs.me && vs.myIndex >= 0) {
+        const cp = vs.snapshot && vs.snapshot.cp;
+        const bonusDone = !!(this.mission && cp && Array.isArray(cp.o) && this.mission.objectives.some((o, i) => o.optional && cp.o[i] && cp.o[i][0] === 1));
+        const st = vs.me.stats || {};
+        const diff = (this.setup && this.setup.campaignDiff) || 'normal';
+        rewards = claimMatchRewards({
+          result,
+          time: vs.time || 0,
+          kills: st.kills || 0,
+          buildingsLost: this.myBuildingsLost || 0,
+          pantheon: vs.me.pantheon,
+          campaign: !!this.mission,
+          mission: this.mission || null,
+          bonusDone,
+          difficulty: diff,
+          mutator: (this.setup && this.setup.mutator) || null,
+          daily: daily || null,
+          wave,
+        });
+        const bRes = recordBountyProgress({
+          result,
+          campaign: !!this.mission,
+          difficulty: diff,
+          kills: st.kills || 0,
+          razed: st.razed || 0,
+          buildingsBuilt: st.buildings || 0,
+          goldGathered: st.gold || 0,
+          buildingsLost: this.myBuildingsLost || 0,
+          peakTier: vs.me.tier || 1,
+          godsSummoned: this.myGodsSummoned || 0,
+          boonsChosen: this.myBoonsChosen || 0,
+          relicsHoused: this.myRelicsHoused || 0,
+        });
+        if (rewards && bRes) {
+          rewards.bountiesCompleted = bRes.completedNow;
+          rewards.bountiesReady = bRes.readyCount;
+        }
+        const progNow = getProgression();
+        const maxMastery = Math.max(1, ...Object.entries(progNow.pantheonXp || {}).map(([pid, xp]) => pantheonMastery(pid, xp).level));
+        const pAch = recordProgression({
+          upgrades: Object.keys(progNow.upgrades || {}).length,
+          stars: totalStars(progNow),
+          mastery: maxMastery,
+        });
+        if (pAch.length) unlocked = [...(unlocked || []), ...pAch];
+      }
       // (A defeat already heard when the local player fell is not played again.)
-      if (result === 'victory') sfx.play('victory');
+      if (result === 'victory') sfx.play(rewards && rewards.chapterCleared ? 'chapter' : 'victory');
       else if (!this.defeatSounded) sfx.play('defeat');
       const show = () => {
         this.ending = null;
-        if (!this.disposed) this.hud.overlays.showGameOver({ result, winningTeam: wt, unlocked, how: vs.gameOver.how, medal, tutorial: !!this.tutorial, wave, record, daily, mission });
+        if (!this.disposed) this.hud.overlays.showGameOver({ result, winningTeam: wt, unlocked, how: vs.gameOver.how, medal, tutorial: !!this.tutorial, wave, record, daily, mission, rewards });
       };
       startEnding(this, { result, how: vs.gameOver.how, wave, mission: !!mission, tutorial: !!this.tutorial }, show);
     } else if (!vs.gameOver && vs.me && vs.me.defeated && !this.hud.overlays.defeatShown) {
@@ -1178,16 +1295,18 @@ export class Game {
     }
   }
 
-  /** A campaign mission's scripted line: on the screen (a raid or a giant as a banner), and said by the narrator. */
+  /** A campaign mission's scripted line: painted character dialogue portrait, log entry, and narrator voice. */
   onCampaignSay(ev) {
     const e = this.mission && this.mission.events[ev.e];
     if (!e || !e.say) return;
     const hud = this.hud;
     const threat = e.spawn && e.spawn.owner !== this.myIndex;
+    const speaker = dialogueSpeaker(this.mission, e);
+    if (typeof hud.showDialogue === 'function') hud.showDialogue({ ...speaker, text: e.say });
     if (threat) {
       hud.showBanner(e.say, 'danger');
       sfx.play('horn', { volume: 0.7 });
-    } else hud.message(e.say, 'info', { icon: '📜' });
+    } else hud.message(`${speaker.name}: ${e.say}`, 'info', { icon: speaker.icon || '📜' });
     if (this.voice) this.voice.say(e.say);
   }
 
@@ -1309,6 +1428,14 @@ export class Game {
     go(next.id);
   }
 
+  /** Open War Council (or Bounties tab) directly from the post-match reward ceremony. */
+  openWarCouncil(tab = 'council') {
+    if (typeof this.onWarCouncil !== 'function' || this.disposed) return;
+    const go = this.onWarCouncil;
+    this.dispose();
+    go(tab);
+  }
+
   /** A step of the guided first match was finished: say so, chime, and ping the next objective on the minimap. */
   onTutorialStep(next, done) {
     if (this.disposed || !this.hud) return;
@@ -1338,6 +1465,7 @@ export class Game {
 
   onEvent(ev) {
     if (this.disposed || !this.hud) return;
+    if (this.chronicle && typeof this.chronicle.noteEvent === 'function') this.chronicle.noteEvent(ev);
     const vs = this.viewState;
     if (ev.type === 'death' && ev.k === 'b' && typeof vs.teamOf === 'function') {
       if (!this.falls) this.falls = new FallTracker();
@@ -1401,11 +1529,12 @@ export class Game {
         const t = UNITS[ev.t];
         if (!t) break;
         if (t.class === 'god') {
+          this.myGodsSummoned++;
           hud.message(`${t.name}, ${t.title || 'god'}, answers your call!`, 'good', { icon: t.icon });
-          hud.showArrival(t);
+          hud.showArrival(t, { id: ev.id });
           sfx.play('summon_god');
         } else if (t.class === 'titan') {
-          if (!hud.showArrival(t)) hud.showBanner(`${t.name} has risen!`, 'titan');
+          if (!hud.showArrival(t, { id: ev.id })) hud.showBanner(`${t.name} has risen!`, 'titan');
           sfx.play('summon_titan');
         } else if (t.class !== 'minion') {
           sfx.play('train', { volume: t.class === 'worker' ? 0.6 : 0.9 });
@@ -1501,8 +1630,10 @@ export class Game {
           const t = ev.k === 'b' ? BUILDINGS[ev.t] : UNITS[ev.t];
           // A wall falls piece by piece: one message for the breach, not one per segment.
           if (ev.k === 'b' && t && t.wall) this.noteBreach(hud);
-          else if (ev.k === 'b' && t) hud.message(`Your ${t.name} was destroyed.`, 'alert', { icon: '💥' });
-          else if (t && t.class === 'god') hud.message(`${t.name} has fallen! Revive them at a Temple.`, 'alert', { icon: '💀' });
+          else if (ev.k === 'b' && t) {
+            this.myBuildingsLost++;
+            hud.message(`Your ${t.name} was destroyed.`, 'alert', { icon: '💥' });
+          } else if (t && t.class === 'god') hud.message(`${t.name} has fallen! Revive them at a Temple.`, 'alert', { icon: '💀' });
           else if (t && t.class === 'titan') hud.message(`${t.name} has fallen!`, 'alert', { icon: '💀' });
         } else if (ev.k === 'u' && ev.o >= 0 && ev.o !== me && vs.isVisibleAt(ev.x, ev.y)) {
           // Another player's god or Titan falls where my team can see it: good news for a foe's, a warning for an ally's.
@@ -1527,22 +1658,47 @@ export class Game {
         const harm = isHarmfulPower(pw);
         if (ev.player === me) {
           hud.message(`${pw.name}!`, 'good', { icon: pw.icon });
+          if (pw.tier >= 2 && typeof hud.showPower === 'function') hud.showPower(pw);
           sfx.play('summon_god', { volume: 0.6 });
         } else if (vs.isAlly(ev.player)) {
           hud.message(`${this.playerName(ev.player)} calls on ${pw.name}.`, 'info', { icon: pw.icon });
           if (harm) hud.minimap.ping(ev.x, ev.y, '#ffd84a');
         } else if (harm) {
           // An enemy's strike or cataclysm: everyone hears of it, and sees where it fell.
-          if (pw.tier >= 3) hud.showBanner(`${this.playerName(ev.player)} unleashes ${pw.name}!`, 'danger');
+          if (pw.tier >= 3 && typeof hud.showPower === 'function') hud.showPower(pw, { foe: this.playerName(ev.player) });
+          else if (pw.tier >= 3) hud.showBanner(`${this.playerName(ev.player)} unleashes ${pw.name}!`, 'danger');
           else hud.message(`${this.playerName(ev.player)} unleashes ${pw.name}!`, 'alert', { icon: pw.icon, at: ev });
           hud.minimap.ping(ev.x, ev.y, '#ff3a2a');
           if (this.input) this.input.noteAlert(ev.x, ev.y);
         } else hud.message(`${this.playerName(ev.player)} calls on ${pw.name}.`, 'info', { icon: pw.icon });
         break;
       }
+      case 'boonOffer':
+        if (ev.player === me) {
+          hud.message('The Oracle offers a Blessing! Choose one above the console (Alt+1–3).', 'good', { icon: '🔮' });
+          sfx.play('milestone', { volume: 0.72 });
+        }
+        break;
+      case 'boonChosen':
+        if (ev.player === me) {
+          this.myBoonsChosen++;
+          const b = getBoon(ev.boon);
+          hud.message(b ? `Oracle's Blessing claimed: ${b.name}!` : 'Oracle\'s Blessing claimed!', 'good', { icon: (b && b.icon) || '🔮' });
+          sfx.play('boon');
+        }
+        break;
+      case 'relic':
+        if (ev.ev === 'house' && ev.player === me) this.myRelicsHoused++;
+        break;
       default:
         break;
     }
+  }
+
+  /** Combat momentum & killstreak callout ribbon + rising audio cue. */
+  onMomentum(callout) {
+    if (this.disposed || !this.hud || !callout) return;
+    if (this.hud.showMomentum(callout)) sfx.play('streak', { volume: 0.72 });
   }
 
   /** Achievements unlocked while the match runs: one line each, with a chime. */

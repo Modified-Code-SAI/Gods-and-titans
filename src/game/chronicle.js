@@ -10,6 +10,11 @@
 //   awardsFor(players, chronicle.peakArmy)
 //   chronicle.dispose();
 import { scoreOf } from '../data/score.js';
+import { UNITS } from '../data/index.js';
+import { POWERS } from '../data/powers.js';
+import { getBoon } from '../data/progression.js';
+
+const MAX_MILESTONES = 28;
 
 /** Seconds of game time between two samples. */
 export const SAMPLE_EVERY = 30;
@@ -42,15 +47,39 @@ export class Chronicle {
   reset() {
     this.samples = [];
     this.peakArmy = [];
+    this.milestones = [];
     this.next = 0; // game time of the next sample
     this.closed = false; // the game is over and its last sample is written
   }
 
-  /** Prune samples after `t` when game time rolls back (host migration). */
+  /** Prune samples and milestones after `t` when game time rolls back (host migration). */
   resetTime(t = 0) {
     while (this.samples.length && this.samples[this.samples.length - 1].t > t) this.samples.pop();
+    while (this.milestones.length && this.milestones[this.milestones.length - 1].t > t) this.milestones.pop();
     const last = this.samples[this.samples.length - 1];
     this.next = last ? (Math.floor(last.t / SAMPLE_EVERY) + 1) * SAMPLE_EVERY : 0;
+  }
+
+  /** Record key match turning points for Timeline chart markers (client-side only, zero wire traffic). */
+  noteEvent(ev) {
+    if (!ev || this.closed || this.milestones.length >= MAX_MILESTONES) return;
+    const vs = this.viewState;
+    const t = vs && Number.isFinite(vs.time) ? vs.time : 0;
+    if (ev.type === 'tierUp' && Number.isInteger(ev.player) && ev.player >= 0) {
+      const age = ev.tier === 2 ? 'Town' : ev.tier === 3 ? 'City' : `Tier ${ev.tier}`;
+      this.milestones.push({ t, kind: ev.tier >= 3 ? 'city' : 'town', player: ev.player, label: `Reached ${age}` });
+    } else if (ev.type === 'spawn' && Number.isInteger(ev.o) && ev.o >= 0) {
+      const def = UNITS[ev.t];
+      if (def && (def.class === 'god' || def.class === 'titan')) {
+        this.milestones.push({ t, kind: def.class, player: ev.o, label: `Summoned ${def.name}` });
+      }
+    } else if (ev.type === 'godPower' && Number.isInteger(ev.player) && ev.player >= 0) {
+      const pw = Object.hasOwn(POWERS, ev.power) ? POWERS[ev.power] : null;
+      this.milestones.push({ t, kind: 'power', player: ev.player, label: pw ? `Cast ${pw.name}` : 'God Power' });
+    } else if (ev.type === 'boonChosen' && Number.isInteger(ev.player) && ev.player >= 0) {
+      const bn = getBoon(ev.boon);
+      this.milestones.push({ t, kind: 'boon', player: ev.player, label: bn ? `Oracle: ${bn.name}` : 'Oracle Blessing' });
+    }
   }
 
   /** Read one view (ViewState or anything with time, players and gameOver). */

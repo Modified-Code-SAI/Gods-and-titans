@@ -24,11 +24,15 @@ varying vec2 vRing;
 void main() {
   float v = vRing.y;
   float band = smoothstep( uWash, uWash + 0.04, v ) * ( 1.0 - smoothstep( 0.93, 1.0, v ) );
-  float dash = smoothstep( 0.2, 0.32, fract( vRing.x * 0.9 - uTime * 0.35 ) );
-  float wash = smoothstep( 0.0, uWash, v ) * ( 1.0 - step( uWash, v ) ) * 0.22;
-  float a = ( band * ( 0.55 + 0.45 * dash ) + wash ) * uAlpha;
+  float dash = smoothstep( 0.2, 0.34, fract( vRing.x * 0.88 - uTime * 0.35 ) );
+  // crisp inner perimeter hairline + rhythmic architectural compass ticks
+  float innerLine = smoothstep( uWash - 0.12, uWash - 0.07, v ) * ( 1.0 - smoothstep( uWash - 0.07, uWash - 0.02, v ) ) * 0.55;
+  float tick = ( 1.0 - smoothstep( 0.0, 0.12, abs( fract( vRing.x * 0.22 - uTime * 0.08 ) - 0.5 ) ) ) * smoothstep( uWash - 0.24, uWash, v ) * ( 1.0 - smoothstep( 0.96, 1.0, v ) ) * 0.52;
+  float wash = smoothstep( 0.0, uWash, v ) * ( 1.0 - smoothstep( uWash, uWash + 0.02, v ) ) * ( 0.19 + 0.03 * sin( uTime * 2.4 ) );
+  float a = clamp( band * ( 0.56 + 0.44 * dash ) + innerLine + tick + wash, 0.0, 1.0 ) * uAlpha;
   if ( a < 0.003 ) discard;
-  gl_FragColor = vec4( uColor * ( 1.0 + 0.35 * band ), a );
+  vec3 col = uColor * ( 1.0 + 0.35 * band + 0.45 * tick );
+  gl_FragColor = vec4( col, a );
   #include <colorspace_fragment>
 }`;
 
@@ -40,6 +44,26 @@ const WASH = 0.9; // width of the wash inside the band
 export function buildingReach(def, bonus = 0) {
   if (!def || !def.attack || !(def.attack.range > 0)) return 0;
   return def.attack.range + (Number.isFinite(bonus) ? bonus : 0) + (def.size || 0) / 2;
+}
+
+/**
+ * Placement preview ring spec for a building ghost (pure):
+ * - Attack buildings (Watch Tower): exact attack reach in warm white-gold.
+ * - Storehouse: optimal 6.5-tile harvest drop-off zone in warm harvest gold.
+ * - Town Center: settlement sight perimeter in soft royal gold.
+ * - Shrine / Temple: sacred sight & devotion perimeter in celestial sky-gold.
+ * - Titan Gate: Titan awakening perimeter in molten amber.
+ * Returns null for Houses, Barracks, and Walls so fast city-building stays uncluttered.
+ */
+export function placementRingSpec(def, bonus = 0) {
+  if (!def) return null;
+  const reach = buildingReach(def, bonus);
+  if (reach > 0) return { radius: reach, color: '#ffe7a8', strength: 1, kind: 'attack' };
+  if (def.id === 'storehouse') return { radius: 6.5, color: '#f5c84c', strength: 0.72, kind: 'dropoff' };
+  if (def.id === 'town_center') return { radius: def.sight || 11, color: '#e8cc7a', strength: 0.5, kind: 'sight' };
+  if (def.prayerSlots > 0) return { radius: def.sight || 7, color: '#9fd8ff', strength: 0.56, kind: 'sacred' };
+  if (def.id === 'titan_gate') return { radius: 8, color: '#ffb85c', strength: 0.74, kind: 'titan' };
+  return null;
 }
 
 /**

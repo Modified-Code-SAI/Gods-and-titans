@@ -31,7 +31,7 @@ import { heightAt } from './height.js';
 import { patchFowMaterial, FOW_UNIFORMS } from './fog.js';
 import { patchWorldMaterial } from './shading.js';
 import { LAYER, LAYER_COUNT, createTerrainTextures } from './terrain-textures.js';
-import { WATER_LEVEL, buildWater, setWaterQuality } from './terrain-water.js';
+import { WATER_LEVEL, buildWater, setWaterQuality, setWaterMood } from './terrain-water.js';
 import { FIELD_RES, SHORE_MIN, SHORE_MAX, RISE_MAX, groundField } from './ground-field.js';
 
 export { WATER_LEVEL, buildWater };
@@ -315,6 +315,7 @@ uniform vec4 uTileSize; // width, height (tiles)
 uniform vec4 uLayer[ ${LAYER_COUNT} ];
 uniform float uTTime;
 uniform float uWaterLevel;
+uniform vec3 uSkyHorizon;
 varying vec3 vTerrainW;
 varying vec3 vTerrainN;
 
@@ -595,6 +596,39 @@ tBump *= smoothstep( 0.0, 0.06, abs( gShore + 0.6 ) );
 tAlbedo *= 1.0 - 0.22 * gForest;
 tAlbedo *= vec3( 1.0 - 0.04 * gForest, 1.0, 1.0 + 0.03 * gForest );
 tAlbedo *= 1.0 - 0.3 * max( gCav, 0.0 ) + 0.12 * max( - gCav, 0.0 );
+// rain surface wetness & glossy rain puddles pooling in flat hollows and trodden roads
+float tPuddle = 0.0;
+if ( uWetness > 0.005 ) {
+  float rainW = uWetness * ( 1.0 - tUnder ) * ( 0.72 + 0.28 * tnB.w );
+  float porous = clamp( tDirtShow * 1.0 + tbR * 0.9 + tSandShow * 0.75 + tGrassW * 0.35, 0.0, 1.0 );
+  tAlbedo *= mix( 1.0, 0.76, rainW * porous );
+  tRough = mix( tRough, 0.24, rainW * ( 0.45 + 0.45 * porous ) );
+  float flatG = smoothstep( 0.955, 0.992, wn.y ) * ( 1.0 - tUnder ) * smoothstep( 0.15, 0.72, uWetness );
+  float basin = tnB.w * 0.52 + tnC.z * 0.32 + max( gCav, 0.0 ) * 0.48 + ( tWear * 0.34 + tDirtShow * 0.16 ) - gForest * 0.28;
+  tPuddle = flatG * smoothstep( 0.46, 0.74, basin ) * ( 1.0 - smoothstep( 0.15, 0.55, uSnow ) );
+  if ( tPuddle > 0.01 ) {
+    tAlbedo *= mix( 1.0, 0.62, tPuddle );
+    tRough = mix( tRough, 0.065, tPuddle );
+    tBump *= 1.0 - 0.92 * tPuddle;
+    // animated concentric raindrop splash ripples across standing rain puddles
+    vec2 pCell = floor( tp * 1.9 );
+    vec2 pLoc = fract( tp * 1.9 ) - 0.5;
+    float pHash = fract( sin( dot( pCell, vec2( 127.1, 311.7 ) ) ) * 43758.5453 );
+    float pPhase = fract( uTTime * 1.55 + pHash * 6.2831 );
+    float pDist = length( pLoc );
+    float pRing = sin( ( pDist - pPhase * 0.46 ) * 30.0 ) * exp( - pDist * 5.2 ) * ( 1.0 - pPhase );
+    float pMask = smoothstep( 0.02, 0.10, pDist ) * ( 1.0 - smoothstep( 0.34, 0.48, pDist ) );
+    tBump += pRing * pMask * tPuddle * 0.018;
+  }
+}
+// winter snow blanket: shore-aware, canopy-sheltered alpine rime during snowfall
+if ( uSnow > 0.005 ) {
+  float snowW = uSnow * ( 1.0 - tUnder ) * smoothstep( 0.08, 0.58, gShore + 0.25 );
+  float drift = 0.65 + 0.35 * tnB.w;
+  float cover = clamp( snowW * drift * ( 1.0 - 0.35 * gForest ), 0.0, 0.82 );
+  tAlbedo = mix( tAlbedo, vec3( 0.85, 0.90, 0.97 ), cover );
+  tRough = mix( tRough, 0.52, cover * 0.7 );
+}
 diffuseColor.rgb *= tAlbedo;`;
 
 const TERRAIN_BUMP = /* glsl */ `
@@ -630,7 +664,12 @@ if ( tUnder > 0.0 ) {
   float cfade = smoothstep( 0.0, 0.08, - tAbove ) * ( 1.0 - smoothstep( 0.2, 0.6, - tAbove ) );
   reflectedLight.directDiffuse *= 1.0 + caust * 1.0 * cfade;
 }
-#endif`;
+#endif
+if ( tPuddle > 0.01 ) {
+  vec3 pView = normalize( vViewPosition );
+  float pFres = 0.08 + 0.92 * pow( clamp( 1.0 - abs( dot( normal, pView ) ), 0.0, 1.0 ), 3.4 );
+  reflectedLight.indirectSpecular += uSkyHorizon * ( 0.34 * pFres + 0.06 ) * tPuddle * ( 1.0 - 0.45 * uNight );
+}`;
 
 /**
  * The ground material: a MeshStandardMaterial (rough, so it takes the sky's
@@ -666,10 +705,10 @@ function terrainMaterial(textures, tiles, gdata, field, map, time, quality) {
       .replace('#include <normal_fragment_maps>', `#include <normal_fragment_maps>\n${TERRAIN_BUMP}`)
       .replace('#include <lights_fragment_end>', `#include <lights_fragment_end>\n${TERRAIN_CAUSTICS}`);
   };
-  mat.customProgramCacheKey = () => 'mythicwar-terrain-v6';
+  mat.customProgramCacheKey = () => 'mythicwar-terrain-v7';
   setTerrainQuality(mat, quality);
   // order matters: the fog-of-war patch keeps the hooks installed before it
-  patchWorldMaterial(mat, { cloud: true });
+  patchWorldMaterial(mat, { cloud: true, snow: false, wet: false });
   patchFowMaterial(mat);
   return mat;
 }
@@ -925,6 +964,10 @@ export function createTerrain(map, { quality = 'medium' } = {}) {
         textures.detail.anisotropy = ANISOTROPY[next];
         textures.detail.needsUpdate = true;
       }
+    },
+    /** Harmonize water palette & nocturnal glow with Solo Ascension Mutators. */
+    setMutatorMood(id) {
+      if (water) setWaterMood(water.material, id);
     },
     dispose() {
       group.removeFromParent();

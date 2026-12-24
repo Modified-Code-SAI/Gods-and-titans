@@ -66,6 +66,11 @@ export class Minimap {
     this.W = viewState.width;
     this.H = viewState.height;
     this.pings = [];
+    this.titanBeacons = [];
+    this.relicBeacons = [];
+    this.siteBeacons = [];
+    this.objectiveBeacon = null;
+    this.beaconsShown = false;
     this.lastDraw = -Infinity;
     this.lastTerrain = -Infinity;
     this.terrainVersion = -1;
@@ -200,9 +205,24 @@ export class Minimap {
           shade = t === TERRAIN.WATER ? 0.85 + Math.max(-0.6, h0) * 0.35 : 0.9 + h0 * 0.25 + (h0 - h1) * 0.6;
         }
         shade *= 0.94 + hash2(tx, ty) * 0.12;
-        d[i * 4] = Math.min(255, base[0] * shade);
-        d[i * 4 + 1] = Math.min(255, base[1] * shade);
-        d[i * 4 + 2] = Math.min(255, base[2] * shade);
+        let r = base[0] * shade;
+        let g = base[1] * shade;
+        let b = base[2] * shade;
+        // Subtle coastal shallows tint where water meets land so islands & rivers read crisply on the chart.
+        if (t === TERRAIN.WATER) {
+          const shore = (tx > 0 && terrain[i - 1] !== TERRAIN.WATER)
+            || (tx + 1 < W && terrain[i + 1] !== TERRAIN.WATER)
+            || (ty > 0 && terrain[i - W] !== TERRAIN.WATER)
+            || (ty + 1 < H && terrain[i + W] !== TERRAIN.WATER);
+          if (shore) {
+            r += 20;
+            g += 34;
+            b += 30;
+          }
+        }
+        d[i * 4] = Math.min(255, r);
+        d[i * 4 + 1] = Math.min(255, g);
+        d[i * 4 + 2] = Math.min(255, b);
         d[i * 4 + 3] = 255;
       }
     }
@@ -298,7 +318,8 @@ export class Minimap {
     };
     for (const e of vs.entities.values()) {
       if (e.k === 'm') {
-        if (vs.isEntityVisible(e)) drawRect(e.tx, e.ty, 3, '#ffd34a', '#3a2a00');
+        const seen = vs.isEntityVisible(e) || vs.revealAll || (typeof vs.isExplored === 'function' && vs.isExplored(Math.floor(e.x), Math.floor(e.y)));
+        if (seen) drawRect(e.tx, e.ty, 3, '#ffd34a', '#3a2a00');
         continue;
       }
       if (e.k !== 'b') continue;
@@ -316,10 +337,13 @@ export class Minimap {
     // Fog over terrain and remembered things, under live units.
     ctx.drawImage(this.fog, 0, 0, w, h);
     // Sacred sites (DESIGN 5.11): public knowledge, so drawn over the fog: a diamond in the holder's colour, pale gold when nobody holds it.
+    this.siteBeacons.length = 0;
     const r = Math.max(3.2, k * 1.9);
     for (const site of vs.sites || []) {
       const x = site.x * k;
       const y = site.y * k;
+      const contested = !!(site.cn || site.c === true);
+      if ((site.p > 0 && site.p < 1) || contested) this.siteBeacons.push({ x: site.x, y: site.y, contested });
       ctx.beginPath();
       ctx.moveTo(x, y - r);
       ctx.lineTo(x + r, y);
@@ -350,11 +374,21 @@ export class Minimap {
       ctx.fillStyle = this.colorOf(e.o);
       ctx.fillRect(x - dot / 2, y - dot / 2, dot, dot);
     }
+    this.titanBeacons.length = 0;
+    this.relicBeacons.length = 0;
     for (const { e, titan } of heroes) {
       const x = (e.ix ?? e.x) * k;
       const y = (e.iy ?? e.y) * k;
+      if (titan) this.titanBeacons.push({ x: e.ix ?? e.x, y: e.iy ?? e.y, o: e.o });
       const outer = Math.max(titan ? 5.6 : 4.2, dot * (titan ? 1.95 : 1.5));
       const inner = outer * 0.48;
+      // Soft golden presence halo behind God & Titan stars so hero locations read instantly amid dense armies
+      ctx.save();
+      ctx.beginPath();
+      ctx.arc(x, y, outer * 1.48, 0, Math.PI * 2);
+      ctx.fillStyle = titan ? 'rgba(255, 236, 150, 0.24)' : 'rgba(240, 200, 96, 0.18)';
+      ctx.fill();
+      ctx.restore();
       // dark outline star under the gilded insignia so it reads over snow, sand, and grass
       drawStar(ctx, x, y, outer + 1.1, inner + 0.6, 5);
       ctx.fillStyle = 'rgba(0,0,0,0.92)';
@@ -370,6 +404,7 @@ export class Minimap {
     const rs = Math.max(3, k * 1.6);
     for (const r of vs.relics || []) {
       if ((r.s !== 'g' && r.s !== 'k') || !vs.relicKnown(r)) continue;
+      if (r.s === 'g') this.relicBeacons.push({ x: r.x, y: r.y });
       const x = r.x * k;
       const y = r.y * k;
       ctx.beginPath();
@@ -384,6 +419,11 @@ export class Minimap {
       ctx.strokeStyle = 'rgba(40,20,0,0.9)';
       ctx.stroke();
     }
+    // Active campaign mission objective spot (visible over fog so players always know where the next target lies).
+    const cp = typeof vs.campaign === 'function' ? vs.campaign() : null;
+    this.objectiveBeacon = cp && cp.at && Number.isFinite(cp.at.x) && Number.isFinite(cp.at.y)
+      ? { x: cp.at.x, y: cp.at.y }
+      : null;
   }
 
   /**
@@ -416,12 +456,14 @@ export class Minimap {
       this.quadSig = quadSig;
       dirty = true;
     }
-    // Nothing moved: keep the last frame (pings and marks animate, so they always redraw).
+    // Nothing moved: keep the last frame (pings, marks and live hero/relic beacons animate).
     const marks = this.marks ? this.marks.active(now) : null;
     const marked = !!marks && marks.length > 0;
-    if (!dirty && !this.pings.length && !this.pingsShown && !marked && !this.marksShown) return;
+    const hasBeacons = this.titanBeacons.length > 0 || this.relicBeacons.length > 0 || this.siteBeacons.length > 0 || !!this.objectiveBeacon;
+    if (!dirty && !this.pings.length && !this.pingsShown && !marked && !this.marksShown && !hasBeacons && !this.beaconsShown) return;
     this.pingsShown = this.pings.length > 0;
     this.marksShown = marked;
+    this.beaconsShown = hasBeacons;
     const ctx = this.ctx;
     const w = this.canvas.width;
     const h = this.canvas.height;
@@ -429,23 +471,88 @@ export class Minimap {
     ctx.clearRect(0, 0, w, h);
     ctx.drawImage(this.layer, 0, 0);
 
-    // Camera view quad.
+    // Live pulsing beacons for colossal Titans and unclaimed ground Relics so strategic threats/prizes pop immediately.
+    if (hasBeacons) {
+      const unit = w / 200;
+      const tSafe = Number.isFinite(now) ? now : 0;
+      ctx.save();
+      for (const tb of this.titanBeacons) {
+        const pulse = 0.5 + 0.5 * Math.sin(tSafe * 0.0055);
+        const rad = Math.max(1, (6.2 + pulse * 3.8) * unit);
+        ctx.beginPath();
+        ctx.arc(tb.x * k, tb.y * k, rad, 0, Math.PI * 2);
+        ctx.lineWidth = Math.max(1.3, 1.8 * unit);
+        ctx.strokeStyle = '#fff0a8';
+        ctx.globalAlpha = 0.34 + 0.52 * (1 - pulse);
+        ctx.stroke();
+      }
+      for (const rb of this.relicBeacons) {
+        const pulse = 0.5 + 0.5 * Math.sin(tSafe * 0.0045 + 1.2);
+        const rad = Math.max(1, (4.2 + pulse * 3.0) * unit);
+        ctx.beginPath();
+        ctx.arc(rb.x * k, rb.y * k, rad, 0, Math.PI * 2);
+        ctx.lineWidth = Math.max(1.1, 1.4 * unit);
+        ctx.strokeStyle = '#ffe998';
+        ctx.globalAlpha = 0.3 + 0.48 * (1 - pulse);
+        ctx.stroke();
+      }
+      for (const sb of this.siteBeacons) {
+        const pulse = 0.5 + 0.5 * Math.sin(tSafe * (sb.contested ? 0.009 : 0.0055));
+        const rad = Math.max(1, (4.8 + pulse * 3.6) * unit);
+        ctx.beginPath();
+        ctx.arc(sb.x * k, sb.y * k, rad, 0, Math.PI * 2);
+        ctx.lineWidth = Math.max(1.2, 1.6 * unit);
+        ctx.strokeStyle = sb.contested ? '#ff8a6a' : '#fff6cf';
+        ctx.globalAlpha = 0.36 + 0.52 * (1 - pulse);
+        ctx.stroke();
+      }
+      if (this.objectiveBeacon) {
+        const ob = this.objectiveBeacon;
+        const ox = ob.x * k;
+        const oy = ob.y * k;
+        const pulse = (tSafe * 0.00075) % 1;
+        const rad = Math.max(1, (4.5 + pulse * 8.5) * unit);
+        ctx.beginPath();
+        ctx.arc(ox, oy, rad, 0, Math.PI * 2);
+        ctx.lineWidth = Math.max(1.4, 2.0 * unit);
+        ctx.strokeStyle = '#ffd966';
+        ctx.globalAlpha = (1 - pulse) * 0.88;
+        ctx.stroke();
+        // Crisp gilded mission star reticle at the objective center
+        ctx.globalAlpha = 0.96;
+        const sR = Math.max(3.6, 4.4 * unit);
+        drawStar(ctx, ox, oy, sR + 1, sR * 0.45 + 0.5, 4);
+        ctx.fillStyle = 'rgba(0,0,0,0.9)';
+        ctx.fill();
+        drawStar(ctx, ox, oy, sR, sR * 0.45, 4);
+        ctx.fillStyle = '#ffe680';
+        ctx.fill();
+      }
+      ctx.restore();
+    }
+
+    // Camera view quad: subtle interior tint, high-contrast shadow + gilded ivory rim, and crisp golden corner pins.
     if (quad && quad.length === 4) {
+      const pts = quad.map((p) => [Math.max(-1, Math.min(w + 1, p.x * k)), Math.max(-1, Math.min(h + 1, p.y * k))]);
       ctx.save();
       ctx.beginPath();
-      quad.forEach((p, i) => {
-        const x = Math.max(-1, Math.min(w + 1, p.x * k));
-        const y = Math.max(-1, Math.min(h + 1, p.y * k));
+      pts.forEach(([x, y], i) => {
         if (i === 0) ctx.moveTo(x, y);
         else ctx.lineTo(x, y);
       });
       ctx.closePath();
-      ctx.lineWidth = Math.max(1.2, w / 160);
-      ctx.strokeStyle = 'rgba(0,0,0,0.55)';
+      ctx.fillStyle = 'rgba(255, 236, 170, 0.06)';
+      ctx.fill();
+      ctx.lineWidth = Math.max(1.8, w / 120);
+      ctx.strokeStyle = 'rgba(0,0,0,0.68)';
       ctx.stroke();
-      ctx.lineWidth = Math.max(0.8, w / 260);
-      ctx.strokeStyle = 'rgba(255,255,255,0.92)';
+      ctx.lineWidth = Math.max(0.95, w / 230);
+      ctx.strokeStyle = 'rgba(255,248,224,0.95)';
       ctx.stroke();
+      // Subtle golden corner pins so the frustum stays razor-sharp across bright snow, desert, and dark lava
+      const pin = Math.max(1.4, w / 145);
+      ctx.fillStyle = '#ffe39a';
+      for (const [x, y] of pts) ctx.fillRect(x - pin * 0.5, y - pin * 0.5, pin, pin);
       ctx.restore();
     }
 

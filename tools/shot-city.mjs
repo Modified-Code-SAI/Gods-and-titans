@@ -38,7 +38,7 @@ const showStats = args.includes('--stats');
 const root = join(dirname(fileURLToPath(import.meta.url)), '..');
 mkdirSync(out, { recursive: true });
 
-const server = spawn(join(root, 'node_modules/.bin/http-server'), ['.', '-p', String(port), '-c-1', '--silent'], { cwd: root, stdio: 'ignore' });
+const server = spawn(process.execPath, [join(root, 'node_modules', 'http-server', 'bin', 'http-server'), '.', '-p', String(port), '-c-1', '--silent'], { cwd: root, stdio: 'ignore' });
 await new Promise((r) => setTimeout(r, 800));
 const browser = await chromium.launch({ args: ['--use-angle=swiftshader', '--enable-unsafe-swiftshader', '--ignore-gpu-blocklist'] });
 let failures = 0;
