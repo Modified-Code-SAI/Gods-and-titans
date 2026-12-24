@@ -12,6 +12,7 @@ export async function resolve(spec, ctx, next) {
 
 const THREE = await import('three');
 const { WEATHER, CLIMATES, weatherAt, spellOf, forcedWeather, applyWeather, applyBiomeMood, applyMutatorMood, BIOME_MOODS, MUTATOR_MOODS, WeatherLayer } = await import('../../src/render/weather.js');
+const { WIND_UNIFORMS } = await import('../../src/render/models/foliage-shader.js');
 const { Atmosphere } = await import('../../src/render/atmosphere.js');
 const { LANDSCAPE_IDS } = await import('../../src/data/landscapes.js');
 
@@ -95,6 +96,14 @@ test('the rain layer shows only while it rains and the view is not wide', () => 
   L.update({ rain: 0, snow: 1 }, c, 30, 1);
   assert.equal(L.uniforms.uSnow.value, 1);
   assert.equal(L.material.blending, THREE.NormalBlending);
+  const prevWind = WIND_UNIFORMS.uWind.value.clone();
+  try {
+    WIND_UNIFORMS.uWind.value.set(-0.8, 0.6, 1.8, 0);
+    L.update({ rain: 0.9, snow: 0 }, c, 30, 2);
+    assert.ok(L.uniforms.uWind.value.x < -2.5 && L.uniforms.uWind.value.y > 1.8, 'WeatherLayer couples slant and drift to WIND_UNIFORMS.uWind');
+  } finally {
+    WIND_UNIFORMS.uWind.value.copy(prevWind);
+  }
   L.update({ rain: 1, snow: 0 }, c, 150, 1);
   assert.equal(L.mesh.visible, false, 'zoomed far out: the drops would be specks');
   L.setQuality('ultra');

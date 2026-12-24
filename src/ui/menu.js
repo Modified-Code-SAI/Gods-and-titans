@@ -21,6 +21,7 @@ import { playTitleMusic, previewMusic, PREVIEW_MOODS } from '../audio/audio.js';
 import { h, setChildren, copyText } from './menu-dom.js';
 import { createMenuBackdrop } from './menu-fx.js';
 import { createLiveBackdrop, liveWanted } from './menu-live.js';
+import { titleMoodFor } from '../intro/title-moods.js';
 import { openPantheonPicker, pantheonLabel, pantheonEmblem, summaryFor, unitRow, blessingRow, styleLine, masteryStrip } from './menu-pantheons.js';
 import { howToPages } from './menu-howto.js';
 import { NEWS, hasUnreadNews, unreadNews, markNewsSeen } from '../data/whats-new.js';
@@ -642,9 +643,11 @@ export function createMenu({ root, onStart, onIntro = null, onLoad = null, onRep
     const realmGod = h('span.mw-realm-god');
     const syncRealmPill = () => {
       const pan = PANTHEON_LIST.find((p) => p.id === showcaseRealm) || PANTHEON_LIST[0];
+      const mood = titleMoodFor(pan.id);
       setChildren(realmIco, pantheonEmblem(pan.id));
       realmName.textContent = pan.name;
-      realmGod.textContent = pan.gods && pan.gods[0] ? pan.gods[0].name : '';
+      const godName = pan.gods && pan.gods[0] ? pan.gods[0].name : '';
+      realmGod.textContent = godName ? `${godName} · ${mood.label}` : mood.label;
     };
     syncRealmPill();
     const realmAudioBtn = h('button.mw-live-audio', {

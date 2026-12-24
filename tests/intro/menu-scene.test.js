@@ -14,7 +14,7 @@ export async function resolve(spec, ctx, next) {
 }`)}`);
 
 const THREE = await import('three');
-const { MenuScene, menuPose, ORBIT_SECONDS, MENU_HOUR } = await import('../../src/intro/menu-scene.js');
+const { MenuScene, menuPose, ORBIT_SECONDS, MENU_HOUR, PANTHEON_TITLE_MOODS, titleMoodFor } = await import('../../src/intro/menu-scene.js');
 const { IntroStage } = await import('../../src/intro/stage.js');
 const { createLiveBackdrop, liveWanted, tooSlow, WINDOW, SLOW_FRAME } = await import('../../src/ui/menu-live.js');
 const { installFakeDom } = await import('../ui/fake-dom.js');
@@ -36,6 +36,10 @@ class FakeRenderer {
     };
     this.frames = 0;
     this.disposed = false;
+    this.weatherMode = 'off';
+  }
+  setWeather(m) {
+    this.weatherMode = m;
   }
   update() {}
   render() {
@@ -93,7 +97,13 @@ test('showcase peaceful stage supports all 10 pantheons with patron god and myth
   }
   const scene = new MenuScene({ canvas: {}, Renderer: FakeRenderer, pantheon: 'egyptian' });
   assert.equal(scene.pantheon, 'egyptian');
+  assert.equal(scene.renderer.opts.timeOfDay, PANTHEON_TITLE_MOODS.egyptian.hour);
   scene.dispose();
+  const norse = new MenuScene({ canvas: {}, Renderer: FakeRenderer, pantheon: 'norse' });
+  assert.equal(norse.renderer.weatherMode, 'snow', 'Norse showcase diorama enables gentle Nordic snowfall');
+  assert.equal(titleMoodFor('unknown').hour, MENU_HOUR);
+  norse.dispose();
+  for (const pan of PANTHEON_LIST) assert.ok(PANTHEON_TITLE_MOODS[pan.id] && PANTHEON_TITLE_MOODS[pan.id].label, `mood exists for ${pan.id}`);
 });
 
 test('liveWanted: an automated browser keeps the painted sky unless the address asks', () => {

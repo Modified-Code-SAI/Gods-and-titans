@@ -7,11 +7,12 @@
 //   scene.dispose();                      // frees the renderer's GL context (before a match or the film)
 import { IntroStage } from './stage.js';
 import { FilmSky } from './sky.js';
+import { MENU_HOUR, PANTHEON_TITLE_MOODS, titleMoodFor } from './title-moods.js';
+
+export { MENU_HOUR, PANTHEON_TITLE_MOODS, titleMoodFor };
 
 /** Seconds for one full circle of the camera round the village. */
 export const ORBIT_SECONDS = 240;
-/** The hour the backdrop holds: late golden light, long shadows. */
-export const MENU_HOUR = 17.4;
 const MAX_DT = 0.1;
 // the circle: frame the Town Center, Temple, and bustling village slightly right of center for the editorial title rail
 const AIM = { dx: 1.5, dy: 2.5 };
@@ -43,11 +44,12 @@ export class MenuScene {
   constructor({ canvas, Renderer, quality = 'medium', webgl = null, pantheon = 'greek', showcase = true }) {
     this.stage = new IntroStage({ density: quality === 'low' ? 0.6 : 1, peaceful: true, pantheon, showcase });
     this.pantheon = this.stage.pantheon;
+    this.mood = titleMoodFor(this.pantheon);
     // a few seconds of the village at work before the renderer builds, so workers are already busy on frame 1
     for (let i = 0; i < 40; i++) this.stage.advance(0.1);
     this.t = 0;
     this.pose = menuPose(this.stage.anchors.village, 0);
-    this.renderer = new Renderer(canvas, { viewState: this.stage.vs, setup: this.stage.setup, quality, webgl, timeOfDay: MENU_HOUR });
+    this.renderer = new Renderer(canvas, { viewState: this.stage.vs, setup: this.stage.setup, quality, webgl, timeOfDay: this.mood.hour });
     this.renderer.camera.setFree(this.pose);
     // no health bars, rank pips or status icons: a picture, not a match
     const quiet = () => {};
@@ -59,7 +61,8 @@ export class MenuScene {
     this.sky = new FilmSky();
     this.renderer.scene.add(this.sky.mesh);
     if (this.renderer.terrain && this.renderer.terrain.border) this.renderer.terrain.border.visible = false;
-    if (this.renderer.atmo) this.renderer.atmo.setMode(MENU_HOUR);
+    if (this.renderer.atmo) this.renderer.atmo.setMode(this.mood.hour);
+    if (typeof this.renderer.setWeather === 'function') this.renderer.setWeather(this.mood.weather);
     this.paintSky();
   }
 

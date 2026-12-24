@@ -8,6 +8,7 @@
 // landscape has its own climate (CLIMATES): the Highlands get snow, the Great Forest mist, the Islands showers.
 import * as THREE from 'three';
 import { hashSeed } from '../sim/rng.js';
+import { WIND_UNIFORMS } from './models/foliage-shader.js';
 
 export const WEATHER = Object.freeze({
   calm: 240, // seconds of clear sky at the start of every match
@@ -375,6 +376,10 @@ export class WeatherLayer {
     U.uSnow.value = snow ? 1 : 0;
     U.uTime.value = time;
     U.uCenter.value.set(center.x, center.y, center.z);
+    // Couple rain-streak slant & snow wind-drift to global WIND_UNIFORMS.uWind
+    const wv = WIND_UNIFORMS.uWind.value;
+    const wScale = 2.4 * Math.max(0.45, wv.z || 1);
+    U.uWind.value.set((wv.x || 0.9) * wScale, (wv.y || 0.35) * wScale);
     U.uBox.value = Math.min(90, Math.max(34, distance * 1.5));
     U.uHeight.value = Math.min(40, Math.max(20, distance * 0.7));
     const l = 0.25 + 0.75 * clamp01(light);
