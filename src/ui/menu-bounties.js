@@ -129,11 +129,52 @@ export function renderBountiesAndMastery({ onChanged = null } = {}) {
         h('div.mw-mp-list', ...perkChips));
     });
 
+    const readySlots = state.slots.filter((sl) => {
+      const d = MYTHIC_BOUNTY_BY_ID[sl.id];
+      return d && (sl.progress || 0) >= d.target;
+    });
+    const readyFavorSum = readySlots.reduce((sum, sl) => sum + ((MYTHIC_BOUNTY_BY_ID[sl.id] && MYTHIC_BOUNTY_BY_ID[sl.id].favor) || 0), 0);
+    const claimAllBtn = readySlots.length >= 2
+      ? h('button.mw-btn.mw-btn--small.mw-btn--primary.mw-bounty-claim-all', {
+        type: 'button',
+        onclick: () => {
+          let totFavor = 0;
+          let totXp = 0;
+          let totLv = 0;
+          let claimed = 0;
+          let finalRank = null;
+          for (const sl of readySlots) {
+            const d = MYTHIC_BOUNTY_BY_ID[sl.id];
+            const res = claimBounty(sl.id);
+            if (res.ok) {
+              claimed++;
+              totFavor += (res.grant && res.grant.favorGained) || (d ? d.favor : 0);
+              totXp += (res.grant && res.grant.xpGained) || (d ? d.xp : 0);
+              if (res.grant && res.grant.levelsGained > 0) {
+                totLv += res.grant.levelsGained;
+                finalRank = res.grant.nextRank;
+              }
+            }
+          }
+          if (claimed > 0) {
+            sfx.play(totLv > 0 ? 'milestone' : 'forge');
+            claimFlash = totLv > 0 && finalRank
+              ? `Claimed ${claimed} contracts: +${fmt(totFavor)} Favor & +${fmt(totXp)} XP — LEVEL UP to Lv. ${finalRank.level}!`
+              : `Claimed ${claimed} contracts: +${fmt(totFavor)} Divine Favor & +${fmt(totXp)} Commander XP!`;
+            rebuild();
+            if (onChanged) onChanged();
+          }
+        },
+      }, `✨ Claim All (+${fmt(readyFavorSum)} Favor)`)
+      : null;
+
     setChildren(root,
       h('div.mw-wc-section',
         h('div.mw-wc-sec-head',
           h('h3.mw-label', `Active Mythic Contracts${readyN > 0 ? ` (${readyN} Ready to Claim!)` : ''}`),
-          h('span.mw-wc-sec-sub', `${fmt(state.completedTotal)} fulfilled · Progresses in Campaign, Skirmish, Daily & Trial`)),
+          h('div.mw-wc-sec-actions',
+            h('span.mw-wc-sec-sub', `${fmt(state.completedTotal)} fulfilled · Progresses in Campaign, Skirmish, Daily & Trial`),
+            claimAllBtn)),
         claimFlash ? h('div.mw-bounty-toast', { role: 'status' }, h('span', '✨'), h('b', claimFlash)) : null,
         h('div.mw-bounty-grid', ...cards)),
       h('div.mw-wc-section',

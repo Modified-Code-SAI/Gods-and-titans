@@ -213,7 +213,7 @@ class SiteView {
     root.position.set(x, ground, y);
     this.glowMat = new THREE.MeshBasicMaterial({ color: new THREE.Color(NEUTRAL_GLOW).multiplyScalar(0.6) });
     this.crystalMat = new THREE.MeshStandardMaterial({ color: '#ffffff', emissive: NEUTRAL_GLOW, emissiveIntensity: 1.6, roughness: 0.25, metalness: 0.1, flatShading: true });
-    patchWorldMaterial(this.crystalMat, { cloud: true, rim: 0.2 });
+    patchWorldMaterial(this.crystalMat, { cloud: true, rim: 0.2, snow: false });
     this.beamUniforms = { uColor: { value: new THREE.Color(NEUTRAL_GLOW) }, uTime: { value: 0 }, uOpacity: { value: 0.28 } };
     this.beamMat = new THREE.ShaderMaterial({
       uniforms: this.beamUniforms, vertexShader: BEAM_VS, fragmentShader: BEAM_FS,
@@ -254,10 +254,13 @@ class SiteView {
     this.phase = (x * 0.37 + y * 0.61) % (Math.PI * 2);
     this.owner = -2;
     this.colorKey = '';
+    this.held = false;
+    this.contested = false;
   }
 
   /** Recolour for a holder (colour string, or null when neutral). */
   setHolder(color) {
+    this.held = !!color;
     const key = color || 'neutral';
     if (key === this.colorKey) return;
     this.colorKey = key;
@@ -271,6 +274,7 @@ class SiteView {
 
   setCapture(prog, color, contested) {
     const on = prog > 0;
+    this.contested = on && !!contested;
     this.arc.visible = on;
     if (!on) return;
     this.arcUniforms.uProg.value = Math.min(1, prog);
@@ -280,15 +284,19 @@ class SiteView {
 
   animate(t) {
     const p = t + this.phase;
-    const bob = Math.sin(p * 1.3) * 0.08;
+    const bob = Math.sin(p * (this.held ? 1.55 : 1.3)) * (this.held ? 0.1 : 0.08);
     this.crystal.position.y = CRYSTAL_Y + bob;
-    this.crystal.rotation.y = p * 0.6;
+    this.crystal.rotation.y = p * (this.held ? 0.85 : 0.6);
     this.halo.position.y = CRYSTAL_Y + bob;
-    this.halo.rotation.z = -p * 0.85;
+    this.halo.rotation.z = -p * (this.held ? 1.35 : 0.85);
     this.halo.rotation.x = Math.PI * 0.36 + Math.sin(p * 0.7) * 0.18;
-    this.crystalMat.emissiveIntensity = 1.4 + 0.35 * Math.sin(p * 2.1);
+    const hScale = this.held ? 1.04 + 0.06 * Math.sin(p * 2.2) : 1;
+    this.halo.scale.setScalar(hScale);
+    this.crystalMat.emissiveIntensity = this.contested
+      ? 1.7 + 0.65 * Math.sin(p * 6.5)
+      : (this.held ? 1.65 : 1.35) + 0.35 * Math.sin(p * 2.1);
     this.beamUniforms.uTime.value = p;
-    this.beamUniforms.uOpacity.value = 0.28 + 0.08 * Math.sin(p * 1.7);
+    this.beamUniforms.uOpacity.value = (this.contested ? 0.42 : 0.34) + 0.1 * Math.sin(p * 1.9);
     this.arcUniforms.uTime.value = t;
   }
 

@@ -102,6 +102,10 @@ test('the crystal floats and turns with its orbiting halo and animated beam shad
   assert.notEqual(h.rotation.z, hr0);
   assert.ok(v.beamUniforms.uTime.value > bt0);
   assert.ok(v.beamUniforms.uColor.value.r > v.beamUniforms.uColor.value.b);
+  assert.ok(h.scale.x > 0.95 && h.scale.x < 1.15, 'held site halo pulses cleanly');
+  sites.update(0.2, [{ o: 0, p: 0.5, c: 1, cn: 1 }], colorOf);
+  assert.equal(v.contested, true);
+  assert.ok(Number.isFinite(v.crystalMat.emissiveIntensity));
 });
 
 test('a site costs a few thousand triangles at most', () => {

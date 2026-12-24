@@ -13,6 +13,7 @@ import {
   unlockedRelicIds, toggleEquipRelic, activeCampaignBoons,
 } from '../game/progression.js';
 import { recordProgression } from '../game/career.js';
+import { pantheonEmblem } from './menu-pantheons.js';
 import { sfx } from '../audio/sfx.js';
 
 const fmt = (n) => Math.round(n || 0).toLocaleString('en-US');
@@ -343,11 +344,13 @@ export function renderCodex({ progress }) {
     for (const [id, b] of buttons) b.classList.toggle('is-selected', id === entry.id);
     const unlocked = isCodexUnlocked(entry, progress);
     const ch = CHAPTER_BY_ID[entry.chapter];
+    const chPan = ch && ch.missions && ch.missions[0] && ch.missions[0].players && ch.missions[0].players[0] ? ch.missions[0].players[0].pantheon : null;
+    const chEmblem = chPan ? `${pantheonEmblem(chPan)} ` : '';
     const idx = visible.indexOf(entry);
     const prev = idx > 0 ? visible[idx - 1] : null;
     const next = idx >= 0 && idx < visible.length - 1 ? visible[idx + 1] : null;
     setChildren(reader,
-      h('div.mw-codex-kicker', `${ch ? `${ch.chapter}: ${ch.title}` : 'Chronicle'} · ${entry.kind === 'prologue' ? 'Chapter Prologue' : 'Secret Chronicle'}`),
+      h('div.mw-codex-kicker', `${chEmblem}${ch ? `${ch.chapter}: ${ch.title}` : 'Chronicle'} · ${entry.kind === 'prologue' ? 'Chapter Prologue' : 'Secret Chronicle'}`),
       h('h3.mw-codex-title', h('span.mw-codex-ico', unlocked ? entry.icon : '🔒'), ' ', unlocked ? entry.title : 'Sealed Chronicle'),
       h('p.mw-codex-sub', unlocked ? entry.subtitle : (entry.kind === 'prologue'
         ? `Unlock ${ch ? ch.chapter : 'this chapter'} to read this chronicle.`
