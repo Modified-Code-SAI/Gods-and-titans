@@ -59,6 +59,49 @@ export function abilityTargetingInfo(ab) {
   const element = (ab.vfx && ab.vfx.element) || 'gold';
   return { range, radius, element, color: ABILITY_ELEMENT_COLORS[element] || '#ffe078' };
 }
+
+/**
+ * Placement efficiency hint for resource drop-off buildings (Storehouse, Town Center).
+ * Checks known Gold Mines and Forest tiles within 6.5 tiles of the footprint centre (pure).
+ */
+export function dropOffNote(vs, typeId, tx, ty) {
+  const def = BUILDINGS[typeId];
+  if (!vs || !def || !def.dropOff) return '';
+  const cx = tx + def.size / 2;
+  const cy = ty + def.size / 2;
+  const R = 6.5;
+  let nearGold = false;
+  if (vs.entities) {
+    for (const e of vs.entities.values()) {
+      if (e.k === 'm' && Math.hypot(e.x - cx, e.y - cy) <= R) {
+        nearGold = true;
+        break;
+      }
+    }
+  }
+  let nearWood = false;
+  const terr = vs.seenTerrain || (vs.map && vs.map.terrain);
+  const W = vs.width || (vs.map && vs.map.width) || 0;
+  const H = vs.height || (vs.map && vs.map.height) || 0;
+  if (terr && W > 0 && H > 0) {
+    const x0 = Math.max(0, Math.floor(cx - R));
+    const x1 = Math.min(W - 1, Math.ceil(cx + R));
+    const y0 = Math.max(0, Math.floor(cy - R));
+    const y1 = Math.min(H - 1, Math.ceil(cy + R));
+    for (let y = y0; y <= y1 && !nearWood; y++) {
+      for (let x = x0; x <= x1; x++) {
+        if (terr[y * W + x] === TERRAIN.FOREST && Math.hypot(x + 0.5 - cx, y + 0.5 - cy) <= R) {
+          nearWood = true;
+          break;
+        }
+      }
+    }
+  }
+  if (nearGold && nearWood) return 'Optimal Gold & Lumber drop-off';
+  if (nearGold) return 'Optimal Gold Mine drop-off';
+  if (nearWood) return 'Optimal Forest lumber drop-off';
+  return '';
+}
 const PING_CLICK_MS = 350; // a middle press that ends sooner than this without moving is a ping; otherwise it was a camera drag
 const EDGE_PX = 4;
 
@@ -1991,6 +2034,9 @@ export class InputController {
               } else if (snap.snapped) note = 'Aligned for a 2×2 Manor';
             }
             const chk = checkPlacement(this.vs, this.vs.myIndex, this.mode.building, px, py, planned);
+            if (!note && chk.valid && BUILDINGS[this.mode.building] && BUILDINGS[this.mode.building].dropOff) {
+              note = dropOffNote(this.vs, this.mode.building, px, py);
+            }
             const mSig = manorOrigin ? `${manorOrigin.tx},${manorOrigin.ty}` : '';
             const sig = `${this.mode.building}|${px}|${py}|${mSig}|${chk.tiles.map((t) => (t ? 1 : 0)).join('')}`;
             if (sig !== this.placeSig || now - this.placeAt > 400) {

@@ -10,7 +10,7 @@ import { MAX_WALL_LINE } from '../config.js';
 import { buildBuildingModel } from './models/building-models.js';
 import { footprintHeight, heightAt } from './height.js';
 import { NoBuildZone } from './no-build-zone.js';
-import { RangeRing, buildingReach } from './range-ring.js';
+import { RangeRing, placementRingSpec } from './range-ring.js';
 
 const GRID_VS = `
 attribute vec3 aCol;
@@ -39,7 +39,6 @@ const OK_COLOR = new THREE.Color('#3cff5a');
 const BAD_COLOR = new THREE.Color('#ff3328');
 const GOLD_COLOR = new THREE.Color('#ffd64a');
 const MAX_TILES = 36; // up to 6×6
-const RANGE_COLOR = new THREE.Color('#ffe7a8'); // the ghost's range ring: warm white-gold, whatever the tint
 const GLIDE = 28; // 1/s: how fast the ghost catches up with the tile under the cursor
 
 /** Footprint tile grid draped on the terrain. */
@@ -236,7 +235,8 @@ export class PlacementLayer {
     this.manorGrid.mesh.renderOrder = 4;
     this.lineGrid = new FootprintGrid(parent, map, MAX_WALL_LINE);
     this.zone = new NoBuildZone(parent, map); // shown with the ghost, whichever kind
-    this.range = new RangeRing(parent, map); // a shooting building's reach, under its ghost
+    this.range = new RangeRing(parent, map); // attack / drop-off / sacred perimeter under the ghost
+    this._ringColor = new THREE.Color('#ffe7a8');
     this.at = new THREE.Vector3(); // where the ghost is heading (it glides there in update)
     this.ghost = null; // { type, model, mats }
     this.line = { type: null, ghosts: [] }; // the segments of a dragged wall line: { model, valid, mask }
@@ -310,9 +310,11 @@ export class PlacementLayer {
     g.model.root.visible = true;
     this.at.set(tx + size / 2, footprintHeight(this.map, tx, ty, size), ty + size / 2);
     if (snap) g.model.root.position.copy(this.at);
-    const reach = buildingReach(def, rangeBonus);
-    if (reach > 0) this.range.set(this.at.x, this.at.z, reach, RANGE_COLOR, allOk ? 1 : 0.45);
-    else this.range.hide();
+    const ring = placementRingSpec(def, rangeBonus);
+    if (ring && ring.radius > 0) {
+      this._ringColor.set(ring.color);
+      this.range.set(this.at.x, this.at.z, ring.radius, this._ringColor, allOk ? ring.strength : 0.45 * ring.strength);
+    } else this.range.hide();
     this.grid.set(tx, ty, size, valid, tiles);
     if (allOk && manorOrigin && manorOrigin.size > 0) this.manorGrid.setGold(manorOrigin.tx, manorOrigin.ty, manorOrigin.size);
     else this.manorGrid.hide();

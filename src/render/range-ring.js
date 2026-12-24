@@ -43,6 +43,26 @@ export function buildingReach(def, bonus = 0) {
 }
 
 /**
+ * Placement preview ring spec for a building ghost (pure):
+ * - Attack buildings (Watch Tower): exact attack reach in warm white-gold.
+ * - Storehouse: optimal 6.5-tile harvest drop-off zone in warm harvest gold.
+ * - Town Center: settlement sight perimeter in soft royal gold.
+ * - Shrine / Temple: sacred sight & devotion perimeter in celestial sky-gold.
+ * - Titan Gate: Titan awakening perimeter in molten amber.
+ * Returns null for Houses, Barracks, and Walls so fast city-building stays uncluttered.
+ */
+export function placementRingSpec(def, bonus = 0) {
+  if (!def) return null;
+  const reach = buildingReach(def, bonus);
+  if (reach > 0) return { radius: reach, color: '#ffe7a8', strength: 1, kind: 'attack' };
+  if (def.id === 'storehouse') return { radius: 6.5, color: '#f5c84c', strength: 0.72, kind: 'dropoff' };
+  if (def.id === 'town_center') return { radius: def.sight || 11, color: '#e8cc7a', strength: 0.5, kind: 'sight' };
+  if (def.prayerSlots > 0) return { radius: def.sight || 7, color: '#9fd8ff', strength: 0.56, kind: 'sacred' };
+  if (def.id === 'titan_gate') return { radius: 8, color: '#ffb85c', strength: 0.74, kind: 'titan' };
+  return null;
+}
+
+/**
  * Vertices of a ring draped on the terrain: `segments + 1` pairs (inner, outer), each lifted just off the ground.
  * @returns {{ pos: Float32Array, ring: Float32Array }}
  */
