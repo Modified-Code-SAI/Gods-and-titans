@@ -3,6 +3,7 @@
 // draw call moved entirely on the GPU, zero per-frame CPU allocation, disabled on Low.
 import * as THREE from 'three';
 import { FOW_UNIFORMS } from './fog.js';
+import { WIND_UNIFORMS } from './models/foliage-shader.js';
 
 const COUNT = { low: 0, medium: 90, high: 160, ultra: 240 };
 
@@ -106,6 +107,7 @@ uniform float uDensity;
 uniform float uNight;
 uniform float uSize;
 uniform float uDrift;
+uniform vec4 uWind;
 varying vec2 vUv;
 varying float vFade;
 varying float vTwinkle;
@@ -119,8 +121,11 @@ void main() {
     return;
   }
   float t = uTime;
-  // gentle wind drift by day (scaled per biome); wandering lazy orbit at night
-  vec2 drift = mix( vec2( 0.38, 0.14 ) * uDrift, vec2( 0.08, -0.06 ) * ( 0.6 + 0.4 * uDrift ), uNight );
+  // gentle wind drift by day (coupled to global wind direction & gusts); lazy breeze at night
+  float gust = max( 0.35, uWind.z );
+  vec2 dayDrift = uWind.xy * ( 0.28 + 0.24 * gust ) * uDrift;
+  vec2 nightDrift = uWind.xy * ( 0.06 + 0.05 * gust ) * ( 0.6 + 0.4 * uDrift );
+  vec2 drift = mix( dayDrift, nightDrift, uNight );
   vec2 home = aSeed.xy * uBox + drift * t;
   vec2 xz = uCenter.xz + ( fract( ( home - uCenter.xz ) / uBox + 0.5 ) - 0.5 ) * uBox;
   float phase = aSeed.z * 6.283185 + aSeed.x * 13.7;
@@ -205,6 +210,7 @@ export class AmbientMotesLayer {
       uNight: { value: 0 },
       uSize: { value: 0.11 },
       uDrift: { value: 1 },
+      uWind: WIND_UNIFORMS.uWind,
       uColorA: { value: new THREE.Color(1.0, 0.91, 0.68) },
       uColorB: { value: new THREE.Color(1.0, 0.82, 0.45) },
       uAlpha: { value: 0.4 },

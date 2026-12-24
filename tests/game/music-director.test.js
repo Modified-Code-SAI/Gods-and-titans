@@ -3,7 +3,7 @@
 // is a stub that records what it was told.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { MusicDirector, TensionMeter, HEAT, HEAT_TAU, HEAT_SCALE, PEACE_CEILING } from '../../src/game/music-director.js';
+import { MusicDirector, TensionMeter, HEAT, AMBIENT_FLOOR, HEAT_TAU, HEAT_SCALE, PEACE_CEILING } from '../../src/game/music-director.js';
 import { ViewState } from '../../src/game/view-state.js';
 import { godsFor, titanFor } from '../../src/data/index.js';
 import { makeWorld } from '../sim/helpers.js';
@@ -239,4 +239,26 @@ test('the music hears only real changes: a steady level is not repeated every fr
   const sends = s.calls.length - n;
   assert.ok(sends >= 1 && sends <= 100, `${sends} updates for a fading level`);
   for (const [kind, v] of s.calls.slice(n)) assert.ok(kind === 'intensity' && v >= 0 && v <= 1);
+});
+
+test('climactic endgame floors: a live Titan or Sacred Victory countdown sustains battle tension until match end', () => {
+  const s = scene();
+  const titan = titanFor('greek').id;
+  s.at(10, [{ type: 'siteCaptured', site: 0, player: 0 }]);
+  assert.ok(s.director.update(0) > 0.15, 'capturing a sacred site spikes tension');
+  // Cool completely with an own Titan alive -> holds at AMBIENT_FLOOR.titan
+  s.at(20, [], (snap) => {
+    snap.entities.push({ id: 901, k: 'u', t: titan, o: 0, x: 10, y: 10, hp: 3000, mhp: 3000 });
+  });
+  const titanFloor = s.director.update(600);
+  assert.ok(Math.abs(titanFloor - AMBIENT_FLOOR.titan) < 1e-6, `live Titan holds floor (${titanFloor})`);
+  // Sacred Victory countdown active -> lifts floor to AMBIENT_FLOOR.sacredCountdown
+  s.at(30, [{ type: 'sacredHold', team: 1, end: 330 }], (snap) => {
+    snap.sacred = { tm: 1, end: 330 };
+  });
+  const sacredFloor = s.director.update(600);
+  assert.ok(Math.abs(sacredFloor - AMBIENT_FLOOR.sacredCountdown) < 1e-6, `sacred countdown holds higher floor (${sacredFloor})`);
+  // Game over clears floor cleanly back to 0
+  s.at(40, [], (snap) => { snap.gameOver = { winningTeam: 1 }; snap.sacred = { tm: 1, end: 330 }; });
+  assert.equal(s.director.update(1), 0);
 });

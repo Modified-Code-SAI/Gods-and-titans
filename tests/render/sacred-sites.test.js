@@ -71,11 +71,14 @@ test('the capture arc shows only while a capture is under way, filled to the pro
   assert.equal(part(v, 'site-arc').visible, false);
   sites.update(0.1, [{ o: -1, p: 0.4, c: 1 }], colorOf);
   assert.equal(part(v, 'site-arc').visible, true);
+  assert.equal(part(v, 'site-beam').visible, true, 'awakening capture beam ignites as neutral site is claimed');
   assert.equal(v.arcUniforms.uProg.value, 0.4);
   assert.ok(v.arcUniforms.uColor.value.b > v.arcUniforms.uColor.value.r, 'the capturer\'s colour');
   assert.equal(v.arcUniforms.uPulse.value, 0);
   sites.update(0.1, [{ o: 0, p: 0.7, c: 1, cn: 1 }], colorOf);
   assert.equal(v.arcUniforms.uPulse.value, 1, 'contested: flickers');
+  sites.update(0.1, [{ o: -1 }], colorOf);
+  assert.equal(part(v, 'site-beam').visible, false, 'beam extinguishes when neutral capture aborts');
   sites.update(0.1, [{ o: 1 }], colorOf);
   assert.equal(part(v, 'site-arc').visible, false);
   // missing or odd rows are a neutral, idle site

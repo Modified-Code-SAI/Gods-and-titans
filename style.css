@@ -1008,7 +1008,7 @@ kbd {
   box-shadow: 0 0 0.8em color-mix(in srgb, var(--p-accent) 45%, transparent);
 }
 .mw-pcard-titles { display: flex; flex-direction: column; min-width: 0; flex: 1; }
-.mw-pcard-name { font: 700 1.3em/1.1 var(--mw-font-display); letter-spacing: 0.12em; text-transform: uppercase; color: #fff4d8; text-shadow: 0 1px 3px rgba(0, 0, 0, 0.8); }
+.mw-pcard-name { font: 700 1.2em/1.1 var(--mw-font-display); letter-spacing: 0.08em; text-transform: uppercase; color: #fff4d8; text-shadow: 0 1px 3px rgba(0, 0, 0, 0.8); }
 .mw-pcard-culture { font: italic max(0.88em, var(--mw-min-text))/1.3 var(--mw-font-body); color: rgba(255, 240, 215, 0.8); }
 .mw-pcard-check {
   flex: none;
@@ -2487,8 +2487,37 @@ button.mw-mastery-ch:hover {
   cursor: pointer;
   transition: border-color 0.18s ease, transform 0.18s ease, box-shadow 0.18s ease;
 }
-.mw-pcard-audio {
+.mw-pcard-actions {
   margin-left: auto;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  gap: 0.26em;
+  flex-shrink: 0;
+}
+.mw-pcard-showcase {
+  padding: 0.18em 0.54em;
+  border: 1px solid rgba(164, 212, 255, 0.45);
+  border-radius: 999px;
+  background: rgba(16, 26, 44, 0.78);
+  color: #cfe8ff;
+  font: 600 0.74em/1.2 var(--mw-font-ui);
+  white-space: nowrap;
+  cursor: pointer;
+  transition: border-color 0.15s ease, background 0.15s ease, color 0.15s ease;
+}
+.mw-pcard-showcase:hover {
+  border-color: #ffe28a;
+  color: #fff4d2;
+  background: rgba(48, 42, 24, 0.88);
+}
+.mw-pcard-showcase.is-active {
+  border-color: #ffe28a;
+  background: linear-gradient(180deg, rgba(128, 92, 30, 0.9), rgba(76, 50, 16, 0.94));
+  color: #fff4d2;
+  box-shadow: 0 0 10px rgba(244, 203, 102, 0.32);
+}
+.mw-pcard-audio {
   padding: 0.22em 0.6em;
   border: 1px solid rgba(212, 168, 78, 0.45);
   border-radius: 999px;

@@ -216,10 +216,9 @@ export function createMenu({ root, onStart, onIntro = null, onLoad = null, onRep
       if (on) backdrop.stop();
       else if (!root.hidden) backdrop.start();
     } });
-  const cycleShowcaseRealm = (step = 1) => {
-    const idx = PANTHEON_LIST.findIndex((p) => p.id === showcaseRealm);
-    const n = PANTHEON_LIST.length;
-    showcaseRealm = PANTHEON_LIST[((idx < 0 ? 0 : idx) + step + n) % n].id;
+  const setShowcaseRealm = (id) => {
+    if (!PANTHEON_LIST.some((p) => p.id === id)) return showcaseRealm;
+    showcaseRealm = id;
     try { if (typeof localStorage !== 'undefined') localStorage.setItem(REALM_KEY, showcaseRealm); } catch { /* ignore */ }
     sfx.play('select');
     if (realmMusicOn) previewMusic(showcaseRealm, 0.28);
@@ -228,6 +227,11 @@ export function createMenu({ root, onStart, onIntro = null, onLoad = null, onRep
       live.start();
     }
     return showcaseRealm;
+  };
+  const cycleShowcaseRealm = (step = 1) => {
+    const idx = PANTHEON_LIST.findIndex((p) => p.id === showcaseRealm);
+    const n = PANTHEON_LIST.length;
+    return setShowcaseRealm(PANTHEON_LIST[((idx < 0 ? 0 : idx) + step + n) % n].id);
   };
   onSettingsChange((st, changed) => {
     if (root.hidden) return;
@@ -717,7 +721,15 @@ export function createMenu({ root, onStart, onIntro = null, onLoad = null, onRep
           saves.length ? h('button.mw-btn.mw-btn--small', { type: 'button', onclick: () => go('load') }, 'Load Game') : null,
           h('button.mw-btn.mw-btn--small.mw-warcouncil-btn', { type: 'button', title: `Commander Lv. ${cmdRank.level} (${cmdRank.title}) · ${starsTotal}/150 ★ · ${prog.favor} Divine Favor`, onclick: () => go(warRoomTarget) }, '⚒️ War Council',
             readyTotal > 0 ? h('span.mw-new-badge', { title: `${readyUps} upgrade${readyUps === 1 ? '' : 's'} & ${readyContracts} contract${readyContracts === 1 ? '' : 's'} ready` }, String(readyTotal)) : null),
-          h('button.mw-btn.mw-btn--small.mw-pantheons-btn', { type: 'button', onclick: () => openPantheonPicker({ host: root, title: 'Pantheons' }) }, 'Pantheons'),
+          h('button.mw-btn.mw-btn--small.mw-pantheons-btn', { type: 'button', onclick: () => openPantheonPicker({
+            host: root,
+            title: 'Pantheons',
+            activeRealm: showcaseRealm,
+            onShowcase: (id) => {
+              setShowcaseRealm(id);
+              syncRealmPill();
+            },
+          }) }, 'Pantheons'),
           h('button.mw-btn.mw-btn--small', { type: 'button', onclick: () => go('howto') }, 'How to Play'),
           h('button.mw-btn.mw-btn--small.mw-news-btn', { type: 'button', onclick: () => go('news') }, 'What\'s New',
             showNewsDot ? h('span.mw-news-dot', { title: 'An update you have not read yet', 'aria-label': 'new' }) : null),

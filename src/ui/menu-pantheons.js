@@ -80,7 +80,7 @@ export function masteryStrip(pantheonId) {
       h('span', relicOpen ? `${relic.icon} Relic: ${relic.name}` : `🔒 Relic: ${relic.name} (Lv. 4 or Campaign)`)) : null);
 }
 
-function card(s, selected, onPick, browse = false, onAudio = null) {
+function card(s, selected, onPick, browse = false, onAudio = null, onShowcase = null, activeRealm = null) {
   const c = s.colors;
   const tag = browse ? 'article.mw-pcard' : 'div.mw-pcard';
   const attrs = {
@@ -100,6 +100,16 @@ function card(s, selected, onPick, browse = false, onAudio = null) {
       }
     };
   }
+  const isRealm = browse && activeRealm === s.id;
+  const showcaseBtn = browse && typeof onShowcase === 'function' ? h('button.mw-pcard-showcase', {
+    type: 'button',
+    class: isRealm ? 'is-active' : '',
+    title: `Preview ${s.name} live 3D capital diorama on the title screen`,
+    onclick: (ev) => {
+      ev.stopPropagation();
+      onShowcase(s.id);
+    },
+  }, isRealm ? '✦ Live Now' : '✦ 3D Realm') : null;
   const audioBtn = onAudio ? h('button.mw-pcard-audio', {
     type: 'button',
     title: `Listen to the ${s.name} musical theme`,
@@ -113,6 +123,7 @@ function card(s, selected, onPick, browse = false, onAudio = null) {
       if (ev.key === 'Enter' || ev.key === ' ') ev.stopPropagation();
     },
   }, '🔊 Theme') : null;
+  const headActions = (showcaseBtn || audioBtn) ? h('span.mw-pcard-actions', showcaseBtn, audioBtn) : null;
   const el = h(tag, attrs,
   h('div.mw-pcard-head',
     h('span.mw-pcard-emblem', { 'aria-hidden': 'true' }, s.emblem),
@@ -120,7 +131,7 @@ function card(s, selected, onPick, browse = false, onAudio = null) {
       h('span.mw-pcard-name', s.name),
       h('span.mw-pcard-culture', s.culture),
     ),
-    audioBtn,
+    headActions,
     selected ? h('span.mw-pcard-check', '✓ Chosen') : null,
   ),
   h('p.mw-pcard-desc', s.description),
@@ -179,7 +190,7 @@ function randomCard(selected, onPick) {
  * @param {{ host: HTMLElement, current?: string|null, title?: string, onChoose?: ((id: string) => void)|null }} opts
  * @returns {{ close(): void, el: HTMLElement }}
  */
-export function openPantheonPicker({ host, current = null, title = 'Choose your pantheon', onChoose = null }) {
+export function openPantheonPicker({ host, current = null, title = 'Choose your pantheon', onChoose = null, onShowcase = null, activeRealm = null }) {
   let closed = false;
   let playingId = null;
   const audioBtns = new Map();
@@ -251,8 +262,13 @@ export function openPantheonPicker({ host, current = null, title = 'Choose your 
       }
     }
   };
+  const showcasePick = typeof onShowcase === 'function' ? (id) => {
+    sfx.play('select');
+    onShowcase(id);
+    close();
+  } : null;
   const grid = h('div.mw-pgrid',
-    allSummaries().map((s) => card(s, !browse && s.id === current, pick, browse, toggleTheme)),
+    allSummaries().map((s) => card(s, !browse && s.id === current, pick, browse, toggleTheme, showcasePick, activeRealm)),
     browse ? null : randomCard(current === 'random', pick),
   );
   const closeBtn = h('button.mw-icon-btn.mw-modal-close', { type: 'button', title: 'Close (Esc)', 'aria-label': 'Close', onclick: () => {

@@ -18,6 +18,12 @@ export const HEAT_SCALE = 55;
 /** During the Decade of Peace the fights are with creatures only: the music stays below the war drums. */
 export const PEACE_CEILING = 0.3;
 
+/** Sustained tension floors during climactic endgame states (a live Titan on the field or Sacred Victory countdown). */
+export const AMBIENT_FLOOR = {
+  titan: 0.24,
+  sacredCountdown: 0.34,
+};
+
 /** How much heat each thing adds. Blows are the steady part; the rest are single shocks. */
 export const HEAT = {
   ownHit: 1, // a unit or building of mine or an ally's was struck
@@ -31,6 +37,8 @@ export const HEAT = {
   titanRising: 36, // a Titan is being summoned, or has appeared, anywhere
   godPower: 26, // a cataclysmic god power struck the battlefield
   relicHoused: 14, // a relic was enshrined in a Temple
+  siteCaptured: 12, // a Sacred Site changed hands
+  sacredHold: 28, // all Sacred Sites held — countdown ticking!
   peaceEnd: 40,
   wave: 20, // Trial of the Titans: a wave comes out (a Titan's wave counts as titanRising too)
 };
@@ -157,6 +165,12 @@ export class MusicDirector {
       case 'relic':
         if (ev.ev === 'house' && ev.player === vs.myIndex) add(HEAT.relicHoused);
         break;
+      case 'siteCaptured':
+        add(HEAT.siteCaptured);
+        break;
+      case 'sacredHold':
+        add(HEAT.sacredHold);
+        break;
       case 'peaceEnd':
         add(HEAT.peaceEnd);
         break;
@@ -168,11 +182,31 @@ export class MusicDirector {
     }
   }
 
+  /** Sustained musical floor when a live Titan walks the field or Sacred Victory is counting down. */
+  endgameFloor() {
+    const vs = this.vs;
+    if (!vs || vs.gameOver || (vs.me && vs.me.defeated)) return 0;
+    let floor = 0;
+    if (typeof vs.sacredLeft === 'function' && vs.sacredLeft() > 0) floor = Math.max(floor, AMBIENT_FLOOR.sacredCountdown);
+    if (vs.entities) {
+      for (const e of vs.entities.values()) {
+        if (e.k !== 'u') continue;
+        const def = UNITS[e.t];
+        if (!def || def.class !== 'titan') continue;
+        if (this.isMine(e) || this.seen(e)) {
+          floor = Math.max(floor, AMBIENT_FLOOR.titan);
+          break;
+        }
+      }
+    }
+    return floor;
+  }
+
   /** Once a frame. `dt` is the real seconds since the last one. Returns the intensity. */
   update(dt) {
     const vs = this.vs;
     if (vs.gameOver || (vs.me && vs.me.defeated)) this.meter.reset();
-    let level = this.meter.step(Number.isFinite(dt) ? dt : 0);
+    let level = Math.max(this.meter.step(Number.isFinite(dt) ? dt : 0), this.endgameFloor());
     if (vs.peaceActive()) level = Math.min(level, PEACE_CEILING);
     this.level = level;
     // The music only hears real changes (and the way back to exactly calm).
