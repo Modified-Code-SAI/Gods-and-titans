@@ -238,7 +238,12 @@ export class InfoView {
       this.realm = null;
       if (ents.length === 1) this.buildSingle(ents[0]);
       else if (ents.length > 1) this.buildMulti(ents, active);
-      else if (vs.me) this.realm = new RealmPanel(this.root, { onSelect: (id) => this.o.onSelectOnly && this.o.onSelectOnly(id) });
+      else if (vs.me) {
+        this.realm = new RealmPanel(this.root, {
+          onSelect: (id) => this.o.onSelectOnly && this.o.onSelectOnly(id),
+          onSelectIds: (ids) => this.o.onSelectIds && this.o.onSelectIds(ids),
+        });
+      }
       else this.root.appendChild(el('div', 'hi-empty', el('div', 'hi-empty-crest', '⚜'), el('div', 'hi-empty-text', 'Select a unit or building')));
     }
     if (this.realm) this.realm.update(vs);

@@ -40,6 +40,9 @@ test('one view per relic, placed by its state, and gone when the relic list drop
   assert.equal(root.children.length, 3);
   const [g, c, h] = [0, 1, 2].map((i) => layer.views.get(i));
   assert.ok(g.root.visible && g.beam.visible, 'a guarded relic stands under its beam');
+  assert.equal(g.beamMat.isShaderMaterial, true, 'relic beam uses volumetric Fresnel shimmer shader');
+  assert.ok(g.beamUniforms && g.beamUniforms.uTime && g.beamUniforms.uOpacity, 'beam uniforms driven per frame');
+  assert.ok(g.beamUniforms.uOpacity.value > 0.2, 'visible relic beam has positive opacity');
   assert.deepEqual([g.root.position.x, g.root.position.y, g.root.position.z], [20, 2, 30]);
   assert.ok(c.root.visible && !c.beam.visible);
   assert.equal(c.root.position.x, 5);
