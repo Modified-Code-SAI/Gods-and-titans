@@ -35,15 +35,22 @@ test('pick a teammate, resource and amount, then send one trade command', () => 
   root.button('Send').click();
   assert.deepEqual(sent, [{ type: 'trade', to: 3, res: 'gold', amount: 150 }]);
   assert.equal(view.amount, 0, 'the amount resets after sending');
+  assert.match(root.textContent, /Sent 150 gold to P3/, 'shows shipment confirmation banner');
 });
 
-test('quick-add stops at what the player has; Max and Clear', () => {
+test('quick-add stops at what the player has; Half, Max, Clear, and disabled step guards', () => {
   const { view, root } = setup([P(0, 1, { wood: 120 }), P(1, 1)]);
   view.open();
   root.findAll('hud-market-resbtn')[1].click();
   assert.equal(view.res, 'wood');
+  assert.equal(root.button('Clear').disabled, true, 'Clear disabled at 0');
+  root.button('Half').click();
+  assert.equal(view.amount, 60, 'Half sets 50% of stock');
+  assert.equal(root.button('Clear').disabled, false);
   root.button('+500').click();
   assert.equal(view.amount, 120);
+  assert.equal(root.button('+50').disabled, true, 'add steps disabled once capped');
+  assert.equal(root.button('Max').disabled, true, 'Max disabled once capped');
   root.button('Clear').click();
   assert.equal(view.amount, 0);
   root.button('Max').click();

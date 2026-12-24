@@ -882,10 +882,14 @@
 .hud-hovertag.is-ally { border-color: rgba(120, 200, 140, 0.55); }
 .hud-hovertag-who { font-weight: 700; }
 .hud-hovertag-note { color: #ffd862; }
-.hud-hovertag-bar { display: block; height: 3px; margin-top: 0.15em; border-radius: 2px; background: rgba(0, 0, 0, 0.55); overflow: hidden; }
+.hud-hovertag-stats { font: 600 max(0.84em, 11px)/1.25 var(--mw-font-ui); color: #d8e6f8; letter-spacing: 0.02em; }
+.hud-hovertag-bar { position: relative; display: block; height: 4px; margin-top: 0.18em; border-radius: 2px; background: rgba(0, 0, 0, 0.55); overflow: hidden; }
 .hud-hovertag-bar > i { display: block; height: 100%; background: #6fd36f; }
 .hud-hovertag-bar > i.is-mid { background: #e8c24a; }
 .hud-hovertag-bar > i.is-low { background: #e8553f; }
+.hud-hovertag-bar > i.hud-hovertag-sh { position: absolute; left: 0; top: 0; bottom: 0; background: linear-gradient(90deg, #5cc8ff, #bfeaff); box-shadow: 0 0 6px rgba(110, 210, 255, 0.7); }
+.hud-market-step:disabled { opacity: 0.36; cursor: default; }
+.hud-market-summary.is-sent { color: #a8f4b8; }
 .hud-walltip.is-bad { color: #ff8a6a; border-color: rgba(255, 110, 80, 0.7); }
 
 /* ------------------------------------------------------------ bottom console */

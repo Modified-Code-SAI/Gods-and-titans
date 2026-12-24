@@ -22,8 +22,11 @@ test('an enemy unit is named with its owner, in the owner\'s colour, and its hea
   assert.equal(t.rel, 'enemy');
   assert.equal(t.frac, 0.25);
   assert.equal(t.note, '30 / 120 HP');
-  const god = hoverTagInfo({ k: 'u', t: 'greek_zeus', o: 0, hp: 1120, mhp: 1250, lv: 5 }, vs);
+  const god = hoverTagInfo({ k: 'u', t: 'greek_zeus', o: 0, hp: 1120, mhp: 1250, lv: 5, sh: 250 }, vs);
   assert.match(god.note, /Level 5 · Ultimate · 1,120 \/ 1,250 HP/);
+  assert.ok(god.shFrac > 0.19 && god.shFrac < 0.21, 'shield fraction computed');
+  assert.match(god.stats, /\+250 shield/, 'shield value shown in hover stats');
+  assert.match(god.stats, /⚔️/, 'combat damage shown in hover stats');
   const vet = hoverTagInfo({ k: 'u', t: 'warrior', o: 0, hp: 140, mhp: 160, rk: 2 }, vs);
   assert.match(vet.note, /Elite · 140 \/ 160 HP/);
   const site = hoverTagInfo({ k: 'b', t: 'temple', o: 0, hp: 300, mhp: 1000, bp: 0.45 }, vs);

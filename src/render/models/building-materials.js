@@ -5,6 +5,7 @@
 // dusk). Also the team, construction-clip, gold and gate-vortex materials and the animation clock.
 import * as THREE from 'three';
 import { patchWorldMaterial, WORLD_UNIFORMS } from '../shading.js';
+import { WIND_UNIFORMS } from './foliage-shader.js';
 import {
   PLINTH, C, clamp01, CLS, CONTACT_RANGE, GLOW,
   INTERIOR_FLOOR, INTERIOR_DARK,
@@ -140,13 +141,17 @@ function detailTexture() {
 // ---- shader chunks
 
 const ANIM_PARS = '\nattribute vec2 aAnim;\nuniform float uBldTime;';
-const WAVE_PARS = '\nuniform float uWetness;';
+const WAVE_PARS = '\nuniform float uWetness;\nuniform vec4 uWind;';
 const WAVE_GLSL = `
 if (aAnim.x > 0.0) {
-  float gust = 1.0 + uWetness * 0.85;
-  float wph = uBldTime * (3.6 + uWetness * 2.4) + position.x * 6.5 + position.y * 2.3;
-  transformed.z += sin(wph) * 0.055 * gust * aAnim.x;
-  transformed.y += cos(wph * 0.8) * 0.012 * gust * aAnim.x;
+  float wStr = max(0.45, uWind.z);
+  float gust = 0.72 + wStr * 0.42 + uWetness * 0.45;
+  float wph = uBldTime * (3.2 + wStr * 1.45 + uWetness * 1.6) + position.x * 6.5 + position.y * 2.3;
+  float wave = sin(wph) * 0.052 * gust * aAnim.x;
+  float lean = (0.018 * wStr + 0.014 * sin(wph * 0.52)) * aAnim.x;
+  transformed.x += uWind.x * (wave + lean);
+  transformed.z += uWind.y * (wave + lean) + wave * 0.35;
+  transformed.y += cos(wph * 0.82) * 0.013 * gust * aAnim.x;
 }`;
 const FLICKER_GLSL = `
 if (aAnim.x > 0.0) {
@@ -522,6 +527,7 @@ function patchBuilding(mat, { anim = null, clip = false, base = false } = {}) {
     if (anim) {
       sh.uniforms.uBldTime = TIME;
       sh.uniforms.uWetness = WORLD_UNIFORMS.uWetness;
+      sh.uniforms.uWind = WIND_UNIFORMS.uWind;
       vsPars += ANIM_PARS + WAVE_PARS;
       vsBegin += WAVE_GLSL;
     }
