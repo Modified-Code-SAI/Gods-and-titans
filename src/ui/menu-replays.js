@@ -122,11 +122,10 @@ export function renderReplays({ onWatch, toast = () => {} }) {
 
   async function refresh() {
     const rows = await listReplays();
-    if (!rows.length) setChildren(list, h('li.mw-hint', 'No replays yet. Every game you host or play against the computer is kept here once it has run for half a minute, the newest 12 of them.'));
+    if (!rows.length) setChildren(list, h('li.mw-hint', 'No replays yet. Matches over 30s are saved here automatically (up to 12).'));
     else setChildren(list, ...rows.map(row));
   }
   refresh();
 
-  return h('div.mw-rp-section', list, h('div.mw-rp-foot', openBtn, fileInput,
-    h('span.mw-hint', 'Replays are kept in this browser on this device.')));
+  return h('div.mw-rp-section', list, h('div.mw-rp-foot', openBtn, fileInput));
 }

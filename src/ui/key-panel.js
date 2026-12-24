@@ -97,12 +97,13 @@ export function buildKeyPanel({ win = typeof window !== 'undefined' ? window : n
       b.setAttribute('aria-pressed', isWaiting ? 'true' : 'false');
     }
     gridNote.textContent = s.cardKeys === 'grid'
-      ? 'Each key presses the button in that place on the card, whatever the selection.'
-      : 'Used when Command keys is set to Grid. The Classic layout keeps each command\'s own letter (M Move, A Attack…).';
+      ? 'Click any slot to rebind its 4×3 grid key.'
+      : 'Applies when Command keys is set to Grid.';
+    grid.classList.toggle('is-inactive', s.cardKeys !== 'grid');
     let text = note;
     if (!text && s.cardKeys !== 'grid') {
       const clash = cameraLetterClashes(binds);
-      if (clash.length) text = `${clash.map((c) => keyLabel(c.key)).join(', ')} now move${clash.length === 1 ? 's' : ''} the camera, so ${clash.length === 1 ? 'that command letter no longer works' : 'those command letters no longer work'} on the card. The Grid layout avoids this.`;
+      if (clash.length) text = `${clash.map((c) => keyLabel(c.key)).join(', ')} bound to camera — switch to Grid to avoid command clashes.`;
     }
     noteEl.textContent = text;
     wasd.disabled = s.cardKeys === 'grid' && isWasdPreset(s.keyBindings);

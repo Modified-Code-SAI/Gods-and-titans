@@ -140,11 +140,11 @@ export class MapPreview {
       clearTimeout(this.timer);
       this.timer = 0;
       this.el.classList.remove('is-busy');
-      this.caption.textContent = 'A landscape drawn at random when the battle begins.';
+      this.caption.textContent = 'Landscape drawn at random on start.';
       return;
     }
     const name = landscapeInfo(spec.landscape).name;
-    this.caption.textContent = `A sample ${name} map: the bases in your seats' colours, gold mines in gold, sacred sites in white. Every battle draws its own.`;
+    this.caption.textContent = `A sample ${name} map · Bases · Gold Mines · Sacred Sites`;
     clearTimeout(this.timer);
     this.el.classList.add('is-busy');
     this.timer = setTimeout(() => {

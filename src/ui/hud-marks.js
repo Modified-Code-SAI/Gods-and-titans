@@ -296,15 +296,13 @@ export class MarkPalette {
     if (n === this.teammates && ai === this.aiAllies) return;
     this.teammates = n;
     this.aiAllies = ai;
-    const who = n > 0 ? `Only your ${n === 1 ? 'teammate sees' : `${n} teammates see`} it.` : ai > 0 ? 'No other person sees it.' : 'You have no teammates in this match, so only you see it.';
-    const answer = ai > 0 ? ` Your computer ${ai === 1 ? 'ally sends its' : 'allies send their'} army there.` : '';
+    const who = n > 0 ? `Team only (${n})` : ai > 0 ? 'AI allies only' : 'Only you (no teammates)';
+    const answer = ai > 0 ? ` · Computer ${ai === 1 ? 'ally responds' : 'allies respond'}` : '';
     for (const [id, b] of this.buttons) {
       const def = MARKS[id];
-      const how = id === 'ping'
-        ? 'Alt+click or middle-click the map or minimap pings at once; this button makes your next click a ping.'
-        : `Click, then click the map or the minimap to call "${def.text}"`;
+      const how = id === 'ping' ? 'Alt+click or middle-click map/minimap' : `Click map to call "${def.text}"`;
       const ans = id === 'attack' || id === 'defend' || id === 'help' ? answer : '';
-      b.title = `${def.name}: ${how} ${who}${ans} (Esc cancels)`;
+      b.title = `${def.name}: ${how} · ${who}${ans} (Esc cancels)`;
     }
   }
 }

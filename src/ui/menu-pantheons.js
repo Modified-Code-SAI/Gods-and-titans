@@ -33,7 +33,7 @@ export function pantheonEmblem(id) {
 
 const tierLabel = (t) => ['', 'Village', 'Town', 'City'][t] || '';
 
-/** One god / titan / elite row: icon, name · title, and (for gods and elites) a one-line description. */
+/** One god / titan / elite row: icon, name · title, and (for gods and elites) a concise role line. */
 export function unitRow(u, kind) {
   return h('li.mw-unit', { title: `${u.name}${u.title ? ` — ${u.title}` : ''}\n${u.description}` },
     h('span.mw-unit-icon', { 'aria-hidden': 'true' }, u.icon),
@@ -44,7 +44,7 @@ export function unitRow(u, kind) {
   );
 }
 
-/** One blessing row: icon, name and what it does (wraps onto two lines). */
+/** One blessing row: icon, name and concise effect. */
 export function blessingRow(b) {
   return h('li.mw-unit.mw-blessing', { title: `${b.name}\n${b.description}` },
     h('span.mw-unit-icon', { 'aria-hidden': 'true' }, b.icon),
@@ -55,12 +55,12 @@ export function blessingRow(b) {
   );
 }
 
-/** How the pantheon plays: its tagline in bold, then one sentence. */
+/** How the pantheon plays: its tagline in bold, then one concise line. */
 export function styleLine(s) {
   return s.tagline ? h('p.mw-pcard-style', h('b', s.tagline), ` — ${s.playstyle}`) : null;
 }
 
-/** Compact live Pantheon Mastery & Chapter Relic progress strip for Codex cards and Lobby preview. */
+/** Compact live Pantheon Mastery & Chapter Relic progress strip for Codex & Lobby spotlight. */
 export function masteryStrip(pantheonId) {
   if (!pantheonId || pantheonId === 'random') return null;
   const prog = getProgression();
@@ -72,140 +72,96 @@ export function masteryStrip(pantheonId) {
   const pct = Math.round(m.progress * 100);
   return h('div.mw-pcard-mastery',
     h('div.mw-pcard-m-top',
-      h('span.mw-pcard-m-lv', `👑 Mastery Lv. ${m.level}/10`),
+      h('span.mw-pcard-m-lv', `👑 Mastery Lv.${m.level}/10`),
       h('span.mw-pcard-m-title', m.title),
       h('span.mw-pcard-m-perks', `${perksUnlocked}/${PANTHEON_MASTERY_PERKS.length} perks`)),
     h('div.mw-pcard-m-bar', h('i.mw-pcard-m-fill', { style: { width: `${pct}%` } })),
     relic ? h('div.mw-pcard-m-relic', { class: relicOpen ? 'is-open' : '' },
-      h('span', relicOpen ? `${relic.icon} Relic: ${relic.name}` : `🔒 Relic: ${relic.name} (Lv. 4 or Campaign)`)) : null);
+      h('span', relicOpen ? `${relic.icon} ${relic.name}` : `🔒 ${relic.name} (Lv.4 / Campaign)`)) : null);
 }
 
-function card(s, selected, onPick, browse = false, onAudio = null, onShowcase = null, activeRealm = null) {
+function compactTile(s, { selected, inspecting, browse, onSelect, onPreview }) {
   const c = s.colors;
-  const tag = browse ? 'article.mw-pcard' : 'div.mw-pcard';
+  const prog = getProgression();
+  const m = pantheonMastery(s.id, (prog.pantheonXp && prog.pantheonXp[s.id]) || 0);
   const attrs = {
-    class: selected ? 'is-selected' : '',
-    dataset: { pantheon: s.id },
-    style: { '--p-accent': c.accent || '#d4af37', '--p-head-a': s.head[0], '--p-head-b': s.head[1] },
-  };
-  if (!browse) {
-    attrs.role = 'button';
-    attrs.tabindex = '0';
-    attrs['aria-pressed'] = selected ? 'true' : 'false';
-    attrs.onclick = () => onPick(s.id);
-    attrs.onkeydown = (e) => {
-      if (e.key === 'Enter' || e.key === ' ') {
-        e.preventDefault();
-        onPick(s.id);
-      }
-    };
-  }
-  const isRealm = browse && activeRealm === s.id;
-  const showcaseBtn = browse && typeof onShowcase === 'function' ? h('button.mw-pcard-showcase', {
-    type: 'button',
-    class: isRealm ? 'is-active' : '',
-    title: `Preview ${s.name} live 3D capital diorama on the title screen`,
-    onclick: (ev) => {
-      ev.stopPropagation();
-      onShowcase(s.id);
-    },
-  }, isRealm ? '✦ Live Now' : '✦ 3D Realm') : null;
-  const audioBtn = onAudio ? h('button.mw-pcard-audio', {
-    type: 'button',
-    title: `Listen to the ${s.name} musical theme`,
-    'aria-label': `Preview ${s.name} music`,
-    'aria-pressed': 'false',
-    onclick: (ev) => {
-      ev.stopPropagation();
-      onAudio(s.id, audioBtn);
-    },
-    onkeydown: (ev) => {
-      if (ev.key === 'Enter' || ev.key === ' ') ev.stopPropagation();
-    },
-  }, '🔊 Theme') : null;
-  const headActions = (showcaseBtn || audioBtn) ? h('span.mw-pcard-actions', showcaseBtn, audioBtn) : null;
-  const el = h(tag, attrs,
-  h('div.mw-pcard-head',
-    h('span.mw-pcard-emblem', { 'aria-hidden': 'true' }, s.emblem),
-    h('span.mw-pcard-titles',
-      h('span.mw-pcard-name', s.name),
-      h('span.mw-pcard-culture', s.culture),
-    ),
-    headActions,
-    selected ? h('span.mw-pcard-check', '✓ Chosen') : null,
-  ),
-  h('p.mw-pcard-desc', s.description),
-  masteryStrip(s.id),
-  styleLine(s),
-  s.blessings.length ? h('div.mw-pcard-label', 'Blessings') : null,
-  s.blessings.length ? h('ul.mw-pcard-gods', s.blessings.map(blessingRow)) : null,
-  s.powers && s.powers.length ? h('div.mw-pcard-label', 'God Powers') : null,
-  s.powers && s.powers.length ? h('ul.mw-pcard-creatures.mw-pcard-powers', s.powers.map((pw) => h('li.mw-chip.mw-chip--power', {
-    title: `${pw.name} (${tierLabel(pw.tier)} · ${pw.kind})\n${pw.description}`,
-  }, h('span', { 'aria-hidden': 'true' }, pw.icon), ` ${pw.name}`, h('span.mw-pw-tier', tierLabel(pw.tier))))) : null,
-  h('div.mw-pcard-label', 'Gods'),
-  h('ul.mw-pcard-gods', s.gods.map((g) => unitRow(g, 'god'))),
-  h('div.mw-pcard-label', 'Titan'),
-  h('ul.mw-pcard-gods', s.titan ? unitRow(s.titan, 'god') : null),
-  h('div.mw-pcard-label', 'Creatures'),
-  h('ul.mw-pcard-creatures', s.creatures.map((u) => h('li.mw-chip', { title: `${u.name} (tier ${u.tier}, ${tierLabel(u.tier)}${u.air ? ', flying' : ''})\n${u.description}` },
-    h('span', { 'aria-hidden': 'true' }, u.icon), ` ${u.name}`, u.air ? h('span.mw-air', { title: 'Flying' }, '✈') : null))),
-  s.elite ? h('div.mw-pcard-label', 'Elite soldier') : null,
-  s.elite ? h('ul.mw-pcard-gods.mw-pcard-last', unitRow(s.elite, 'elite')) : null,
-  );
-  return el;
-}
-
-function randomCard(selected, onPick) {
-  const icons = allSummaries().map((s) => s.emblem).join(' ');
-  return h('div.mw-pcard.mw-pcard--random', {
     role: 'button',
     tabindex: '0',
-    class: selected ? 'is-selected' : '',
-    dataset: { pantheon: 'random' },
-    onclick: () => onPick('random'),
+    class: [selected ? 'is-selected' : '', inspecting ? 'is-inspecting' : ''].filter(Boolean).join(' '),
+    dataset: { pantheon: s.id },
+    style: { '--p-accent': c.accent || '#d4af37', '--p-head-a': s.head[0], '--p-head-b': s.head[1] },
+    'aria-pressed': selected || (browse && inspecting) ? 'true' : 'false',
+    title: `${s.name} — ${s.tagline || s.culture}`,
+    onclick: () => (browse ? onPreview(s.id) : onSelect(s.id)),
+    onpointerenter: () => { if (!browse) onPreview(s.id); },
+    onfocus: () => onPreview(s.id),
     onkeydown: (e) => {
       if (e.key === 'Enter' || e.key === ' ') {
         e.preventDefault();
-        onPick('random');
+        if (browse) onPreview(s.id);
+        else onSelect(s.id);
       }
     },
+  };
+  return h('div.mw-pcard.mw-ptile', attrs,
+    h('span.mw-pcard-emblem', { 'aria-hidden': 'true' }, s.emblem),
+    h('span.mw-ptile-text',
+      h('span.mw-pcard-name', s.name),
+      h('span.mw-ptile-tag', s.tagline || s.culture)),
+    selected
+      ? h('span.mw-pcard-check', '✓')
+      : h('span.mw-ptile-lv', `Lv.${m.level}`));
+}
+
+function randomTile({ selected, inspecting, onSelect, onPreview }) {
+  return h('div.mw-pcard.mw-ptile.mw-pcard--random', {
+    role: 'button',
+    tabindex: '0',
+    class: [selected ? 'is-selected' : '', inspecting ? 'is-inspecting' : ''].filter(Boolean).join(' '),
+    dataset: { pantheon: 'random' },
     'aria-pressed': selected ? 'true' : 'false',
+    title: 'Random — Draw a pantheon by lot on match start',
+    onclick: () => onSelect('random'),
+    onpointerenter: () => onPreview('random'),
+    onfocus: () => onPreview('random'),
+    onkeydown: (e) => {
+      if (e.key === 'Enter' || e.key === ' ') {
+        e.preventDefault();
+        onSelect('random');
+      }
+    },
   },
-  h('div.mw-pcard-head',
-    h('span.mw-pcard-emblem', { 'aria-hidden': 'true' }, PANTHEON_EMBLEMS.random),
-    h('span.mw-pcard-titles',
-      h('span.mw-pcard-name', 'Random'),
-      h('span.mw-pcard-culture', 'Let the Fates decide'),
-    ),
-    selected ? h('span.mw-pcard-check', '✓ Chosen') : null,
-  ),
-  h('p.mw-pcard-desc', 'A pantheon is drawn by lot when the battle begins. Choose any other card to pick your gods yourself.'),
-  h('div.mw-random-icons', { 'aria-hidden': 'true' }, icons),
-  );
+  h('span.mw-pcard-emblem', { 'aria-hidden': 'true' }, PANTHEON_EMBLEMS.random),
+  h('span.mw-ptile-text',
+    h('span.mw-pcard-name', 'Random'),
+    h('span.mw-ptile-tag', 'Drawn at start')),
+  selected ? h('span.mw-pcard-check', '✓') : null);
 }
 
 /**
- * Open the picker (or read-only Pantheons Codex when `onChoose` is omitted) over `host`.
+ * Open the 2-pane Master-Detail picker (or Pantheons Codex when `onChoose` is omitted) over `host`.
  * @param {{ host: HTMLElement, current?: string|null, title?: string, onChoose?: ((id: string) => void)|null }} opts
  * @returns {{ close(): void, el: HTMLElement }}
  */
 export function openPantheonPicker({ host, current = null, title = 'Choose your pantheon', onChoose = null, onShowcase = null, activeRealm = null }) {
   let closed = false;
   let playingId = null;
-  const audioBtns = new Map();
+  let audioBtnRef = null;
   const browse = typeof onChoose !== 'function';
+  const list = allSummaries();
+  let focusedId = (current && (current === 'random' ? !browse : list.some((s) => s.id === current)))
+    ? current
+    : list[0].id;
   const prevFocus = typeof document !== 'undefined' ? document.activeElement : null;
-  const syncAudioBtns = () => {
-    for (const [id, btn] of audioBtns) {
-      const on = id === playingId;
-      btn.classList.toggle('is-playing', on);
-      btn.setAttribute('aria-pressed', on ? 'true' : 'false');
-      setChildren(btn, on ? '🔊 Playing' : '🔊 Theme');
-    }
+
+  const syncAudioBtn = () => {
+    if (!audioBtnRef) return;
+    const on = playingId === focusedId;
+    audioBtnRef.classList.toggle('is-playing', on);
+    audioBtnRef.setAttribute('aria-pressed', on ? 'true' : 'false');
+    setChildren(audioBtnRef, on ? '🔊 Playing' : '🔊 Theme');
   };
-  const toggleTheme = (id, btn) => {
-    audioBtns.set(id, btn);
+  const toggleTheme = (id) => {
     if (playingId === id) {
       playingId = null;
       playTitleMusic();
@@ -213,7 +169,7 @@ export function openPantheonPicker({ host, current = null, title = 'Choose your 
       playingId = id;
       previewMusic(id, 0.35);
     }
-    syncAudioBtns();
+    syncAudioBtn();
   };
   const close = () => {
     if (closed) return;
@@ -224,7 +180,7 @@ export function openPantheonPicker({ host, current = null, title = 'Choose your 
     }
     document.removeEventListener('keydown', onKey, true);
     overlay.classList.add('is-leaving');
-    setTimeout(() => overlay.remove(), 160);
+    setTimeout(() => overlay.remove(), 140);
     if (prevFocus && typeof prevFocus.focus === 'function' && prevFocus.isConnected !== false) {
       try { prevFocus.focus({ preventScroll: true }); } catch { /* ignore */ }
     }
@@ -235,9 +191,116 @@ export function openPantheonPicker({ host, current = null, title = 'Choose your 
     onChoose(id);
     close();
   };
+  const showcasePick = typeof onShowcase === 'function' ? (id) => {
+    sfx.play('select');
+    onShowcase(id);
+    close();
+  } : null;
+
+  const tileMap = new Map();
+  const detail = h('section.mw-pdetail', { 'aria-live': 'polite' });
+
+  function renderDetail(id) {
+    focusedId = id;
+    for (const [tid, el] of tileMap) {
+      el.classList.toggle('is-inspecting', tid === id);
+      if (browse) el.setAttribute('aria-pressed', tid === id ? 'true' : 'false');
+    }
+    audioBtnRef = null;
+    if (id === 'random') {
+      const icons = list.map((s) => s.emblem).join(' ');
+      setChildren(detail,
+        h('div.mw-pdetail-head', { style: { '--p-accent': '#c9a6ff', '--p-head-a': '#4a3a7a', '--p-head-b': '#1a2a4a' } },
+          h('span.mw-pdetail-emblem', { 'aria-hidden': 'true' }, PANTHEON_EMBLEMS.random),
+          h('div.mw-pdetail-titles',
+            h('h3.mw-pdetail-name', 'Random Pantheon'),
+            h('span.mw-pdetail-culture', 'Let the Fates decide')),
+          !browse ? h('button.mw-btn.mw-btn--primary.mw-btn--small', { type: 'button', onclick: () => pick('random') }, 'Choose Random') : null),
+        h('div.mw-pdetail-body',
+          h('p.mw-pdetail-desc', 'Draws one of the 10 mythologies at random when the match begins.'),
+          h('div.mw-random-icons', { 'aria-hidden': 'true' }, icons)));
+      return;
+    }
+    const s = summaryFor(id) || list[0];
+    const c = s.colors;
+    const isRealm = browse && activeRealm === s.id;
+    const showcaseBtn = browse && showcasePick ? h('button.mw-pcard-showcase', {
+      type: 'button',
+      class: isRealm ? 'is-active' : '',
+      title: `Set ${s.name} as the live 3D title realm`,
+      onclick: () => showcasePick(s.id),
+    }, isRealm ? '✦ Live Now' : '✦ Set 3D Realm') : null;
+    audioBtnRef = h('button.mw-pcard-audio', {
+      type: 'button',
+      title: `Listen to the ${s.name} theme`,
+      'aria-label': `Preview ${s.name} music`,
+      'aria-pressed': playingId === s.id ? 'true' : 'false',
+      class: playingId === s.id ? 'is-playing' : '',
+      onclick: () => toggleTheme(s.id),
+    }, playingId === s.id ? '🔊 Playing' : '🔊 Theme');
+    const chooseBtn = !browse ? h('button.mw-btn.mw-btn--primary.mw-btn--small', {
+      type: 'button',
+      onclick: () => pick(s.id),
+    }, s.id === current ? `✓ Keep ${s.name}` : `Choose ${s.name}`) : null;
+
+    setChildren(detail,
+      h('div.mw-pdetail-head', { style: { '--p-accent': c.accent || '#d4af37', '--p-head-a': s.head[0], '--p-head-b': s.head[1] } },
+        h('span.mw-pdetail-emblem', { 'aria-hidden': 'true' }, s.emblem),
+        h('div.mw-pdetail-titles',
+          h('h3.mw-pdetail-name', s.name),
+          h('span.mw-pdetail-culture', `${s.culture}${s.tagline ? ` · ${s.tagline}` : ''}`)),
+        h('div.mw-pdetail-actions', audioBtnRef, showcaseBtn, chooseBtn)),
+      h('div.mw-pdetail-body',
+        h('div.mw-pdetail-top',
+          h('p.mw-pdetail-desc', s.playstyle || s.description),
+          masteryStrip(s.id)),
+        h('div.mw-pdetail-cols',
+          h('div.mw-pdetail-col',
+            s.blessings.length ? h('div.mw-pcard-label', 'Blessings') : null,
+            s.blessings.length ? h('ul.mw-pcard-gods', s.blessings.map(blessingRow)) : null,
+            s.powers && s.powers.length ? h('div.mw-pcard-label', 'God Powers') : null,
+            s.powers && s.powers.length ? h('ul.mw-pcard-creatures.mw-pcard-powers', s.powers.map((pw) => h('li.mw-chip.mw-chip--power', {
+              title: `${pw.name} (${tierLabel(pw.tier)} · ${pw.kind})\n${pw.description}`,
+            }, h('span', { 'aria-hidden': 'true' }, pw.icon), ` ${pw.name}`, h('span.mw-pw-tier', tierLabel(pw.tier))))) : null,
+            h('div.mw-pcard-label', 'Creatures'),
+            h('ul.mw-pcard-creatures', s.creatures.map((u) => h('li.mw-chip', { title: `${u.name} (${tierLabel(u.tier)}${u.air ? ', flying' : ''})\n${u.description}` },
+              h('span', { 'aria-hidden': 'true' }, u.icon), ` ${u.name}`, u.air ? h('span.mw-air', { title: 'Flying' }, '✈') : null)))),
+          h('div.mw-pdetail-col',
+            h('div.mw-pcard-label', 'Gods'),
+            h('ul.mw-pcard-gods', s.gods.map((g) => unitRow(g, 'god'))),
+            h('div.mw-pcard-label', 'Titan & Elite'),
+            h('ul.mw-pcard-gods',
+              s.titan ? unitRow(s.titan, 'god') : null,
+              s.elite ? unitRow(s.elite, 'elite') : null)))));
+  }
+
+  const grid = h('div.mw-pgrid',
+    list.map((s) => {
+      const t = compactTile(s, {
+        selected: !browse && s.id === current,
+        inspecting: s.id === focusedId,
+        browse,
+        onSelect: pick,
+        onPreview: (pid) => { if (pid !== focusedId) renderDetail(pid); },
+      });
+      tileMap.set(s.id, t);
+      return t;
+    }),
+    browse ? null : (() => {
+      const rt = randomTile({
+        selected: current === 'random',
+        inspecting: focusedId === 'random',
+        onSelect: pick,
+        onPreview: (pid) => { if (pid !== focusedId) renderDetail(pid); },
+      });
+      tileMap.set('random', rt);
+      return rt;
+    })(),
+  );
+  renderDetail(focusedId);
+
   const onKey = (e) => {
     if (overlay.isConnected === false) {
-      // The menu removed the overlay without closing it (the match started, or we were kicked).
       document.removeEventListener('keydown', onKey, true);
       return;
     }
@@ -262,37 +325,28 @@ export function openPantheonPicker({ host, current = null, title = 'Choose your 
       }
     }
   };
-  const showcasePick = typeof onShowcase === 'function' ? (id) => {
-    sfx.play('select');
-    onShowcase(id);
-    close();
-  } : null;
-  const grid = h('div.mw-pgrid',
-    allSummaries().map((s) => card(s, !browse && s.id === current, pick, browse, toggleTheme, showcasePick, activeRealm)),
-    browse ? null : randomCard(current === 'random', pick),
-  );
   const closeBtn = h('button.mw-icon-btn.mw-modal-close', { type: 'button', title: 'Close (Esc)', 'aria-label': 'Close', onclick: () => {
     sfx.play('click');
     close();
   } }, '✕');
-  const dialog = h('div.mw-modal.mw-panel', { role: 'dialog', 'aria-modal': 'true', 'aria-label': title, class: browse ? 'is-browse' : '' },
+  const dialog = h('div.mw-modal.mw-panel.mw-picker-modal', { role: 'dialog', 'aria-modal': 'true', 'aria-label': title, class: browse ? 'is-browse' : '' },
     h('div.mw-modal-head',
       h('h2.mw-h2', title),
-      h('p.mw-modal-sub', 'Ten mythologies, each with four gods, a titan, three mythical creatures, two blessings and an elite soldier. Hover anything for its full story.'),
+      h('p.mw-modal-sub', browse ? 'Select a pantheon to inspect its gods, powers, and roster.' : 'Hover to preview · Click any pantheon to select.'),
       closeBtn,
     ),
-    h('div.mw-modal-body', grid),
+    h('div.mw-modal-body.mw-picker-split', grid, detail),
   );
   const overlay = h('div.mw-overlay', { onclick: (e) => {
     if (e.target === overlay) close();
   } }, dialog);
   host.appendChild(overlay);
   document.addEventListener('keydown', onKey, true);
-  const sel = grid.querySelector && grid.querySelector('.is-selected');
+  const sel = tileMap.get(focusedId) || grid.firstElementChild;
   requestAnimationFrame(() => {
     if (closed) return;
     if (sel && sel.scrollIntoView) sel.scrollIntoView({ block: 'nearest' });
-    (sel || (browse ? closeBtn : grid.firstElementChild))?.focus({ preventScroll: true });
+    (sel || closeBtn)?.focus({ preventScroll: true });
   });
   return { close, el: overlay };
 }

@@ -42,28 +42,28 @@ export function tipSteps(vs, { touch = false, grid = false } = {}) {
   const built = buildings.length > 1 || workers.some((u) => u.bo || u.st === 'build');
   if (touch) {
     return [
-      { id: 'mine', icon: '⛏️', text: 'Hold and drag around your Worshippers, then tap the gold mine.', keys: [], done: mining },
-      { id: 'build', icon: '🔨', text: 'Tap Build on the card. Houses raise your population limit.', keys: [], done: built },
-      { id: 'pray', icon: '🙏', text: 'Build a Shrine, then tap it with Worshippers selected to pray for Faith.', keys: [], done: !!(me && me.faithRate > 0) },
-      { id: 'god', icon: BUILDINGS.temple.icon, text: 'Build a Temple and tap it to summon your gods with Faith.', keys: [], done: gods },
-      { id: 'titan', icon: '🌀', text: 'Tap your Town Center to grow into a Town and City, then raise a Titan Gate for your Titan.', keys: [], done: has('titan_gate') || !!(me && me.titan) },
+      { id: 'mine', icon: '⛏️', text: 'Hold and drag Worshippers, then tap a gold mine.', keys: [], done: mining },
+      { id: 'build', icon: '🔨', text: 'Tap Build on the card. Houses raise pop cap.', keys: [], done: built },
+      { id: 'pray', icon: '🙏', text: 'Build a Shrine, then tap it to pray for Faith.', keys: [], done: !!(me && me.faithRate > 0) },
+      { id: 'god', icon: BUILDINGS.temple.icon, text: 'Build a Temple and tap it to summon a god.', keys: [], done: gods },
+      { id: 'titan', icon: '🌀', text: 'Grow Town Center to City, then build a Titan Gate.', keys: [], done: has('titan_gate') || !!(me && me.titan) },
     ];
   }
   if (grid) {
     return [
-      { id: 'mine', icon: '⛏️', text: 'Select your Worshippers (drag a box around them) and right-click the gold mine.', keys: [], done: mining },
-      { id: 'build', icon: '🔨', text: 'Open the Build menu on the card. Houses raise your population limit.', keys: [], done: built },
-      { id: 'pray', icon: '🙏', text: 'Build a Shrine, then right-click it with Worshippers to pray for Faith.', keys: [], done: !!(me && me.faithRate > 0) },
-      { id: 'god', icon: BUILDINGS.temple.icon, text: 'A Temple summons your gods with Faith.', keys: [], done: gods },
-      { id: 'titan', icon: '🌀', text: 'Grow the Town Center into a Town, then a City, and raise a Titan Gate for your Titan.', keys: [], done: has('titan_gate') || !!(me && me.titan) },
+      { id: 'mine', icon: '⛏️', text: 'Drag-select Worshippers, right-click a gold mine.', keys: [], done: mining },
+      { id: 'build', icon: '🔨', text: 'Open Build on the card. Houses raise pop cap.', keys: [], done: built },
+      { id: 'pray', icon: '🙏', text: 'Build a Shrine, right-click it for Faith.', keys: [], done: !!(me && me.faithRate > 0) },
+      { id: 'god', icon: BUILDINGS.temple.icon, text: 'Build a Temple to summon gods with Faith.', keys: [], done: gods },
+      { id: 'titan', icon: '🌀', text: 'Grow Town Center to City, then build a Titan Gate.', keys: [], done: has('titan_gate') || !!(me && me.titan) },
     ];
   }
   return [
-    { id: 'mine', icon: '⛏️', text: 'Select your Worshippers (drag a box around them) and right-click the gold mine.', keys: [], done: mining },
-    { id: 'build', icon: '🔨', text: 'Press B to build. Houses (H) raise your population limit.', keys: ['B', 'H'], done: built },
-    { id: 'pray', icon: '🙏', text: 'Build a Shrine (S), then right-click it with Worshippers to pray for Faith.', keys: ['S'], done: !!(me && me.faithRate > 0) },
-    { id: 'god', icon: BUILDINGS.temple.icon, text: 'A Temple (E) summons your gods with Faith.', keys: ['E'], done: gods },
-    { id: 'titan', icon: '🌀', text: 'Grow the Town Center into a Town, then a City (U), and raise a Titan Gate (G) for your Titan.', keys: ['U', 'G'], done: has('titan_gate') || !!(me && me.titan) },
+    { id: 'mine', icon: '⛏️', text: 'Drag-select Worshippers, right-click a gold mine.', keys: [], done: mining },
+    { id: 'build', icon: '🔨', text: 'Press B to build; Houses (H) raise pop cap.', keys: ['B', 'H'], done: built },
+    { id: 'pray', icon: '🙏', text: 'Build a Shrine (S), right-click it for Faith.', keys: ['S'], done: !!(me && me.faithRate > 0) },
+    { id: 'god', icon: BUILDINGS.temple.icon, text: 'Build a Temple (E) to summon gods.', keys: ['E'], done: gods },
+    { id: 'titan', icon: '🌀', text: 'Grow to City (U), then raise a Titan Gate (G).', keys: ['U', 'G'], done: has('titan_gate') || !!(me && me.titan) },
   ];
 }
 
@@ -109,8 +109,8 @@ export class TipsView {
     const close = el('button', 'hud-tips-close', '✕');
     close.type = 'button';
     close.tabIndex = -1;
-    close.title = 'Hide these tips (they will not come back; Settings can turn them on again)';
-    close.setAttribute('aria-label', 'Hide the getting-started tips');
+    close.title = 'Hide checklist (re-enable in Settings)';
+    close.setAttribute('aria-label', 'Hide checklist');
     close.addEventListener('click', (e) => {
       e.stopPropagation();
       this.dismiss('closed');
@@ -129,7 +129,7 @@ export class TipsView {
     this.el = el('section', 'hud-tips hud-panel',
       el('header', 'hud-tips-head', el('b', 'hud-tips-title', 'Getting started'), this.progress, close),
       list,
-      el('div', 'hud-tips-foot', this.touch ? 'Tap a building for its commands; hold a button for details.' : 'Click a building for its commands; hover a button for details.'));
+      el('div', 'hud-tips-foot', this.touch ? 'Tap buildings for commands · Hold buttons for info.' : 'Click buildings for commands · Hover buttons for info.'));
     this.el.setAttribute('aria-label', 'Getting started tips');
     this.el.addEventListener('mousedown', (e) => e.preventDefault());
     this.el.addEventListener('contextmenu', (e) => e.preventDefault());

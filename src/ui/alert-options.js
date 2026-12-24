@@ -5,16 +5,16 @@ import { notificationState } from './tab-attention.js';
 
 /** [id, label, one line of explanation] */
 export const ALERT_OPTIONS = [
-  ['all', 'All', 'Warnings and reminders: enemies near your base, an ally under attack, idle Worshippers, a full population, a god or Titan you can afford, an idle army, finished research and milestones.'],
-  ['important', 'Warnings only', 'Only the warnings: enemies near your base, an ally under attack and the end of the Decade of Peace.'],
-  ['off', 'Off', 'No extra alerts. The game\'s own battle warnings (your forces under attack, a Titan rising) still sound.'],
+  ['all', 'All', 'Combat warnings plus economy, idle, and ready-god reminders.'],
+  ['important', 'Warnings only', 'Critical alerts only: base attacks, ally danger, and peace end.'],
+  ['off', 'Off', 'Core combat warnings only; extra reminders silenced.'],
 ];
 
 /** [id, label, one line of explanation] */
 export const TAB_ALERT_OPTIONS = [
-  ['off', 'Off', 'Nothing happens to this tab while you are away.'],
-  ['title', 'Flash the tab', 'While you are in another tab or window, the tab\'s title flashes when your base is attacked, the peace ends or a god is ready.'],
-  ['notify', 'Notification', 'The title flashes and your computer shows a notification too. The browser asks for permission the first time.'],
+  ['off', 'Off', 'No background tab alerts while away.'],
+  ['title', 'Flash the tab', 'Flashes the browser tab title on key battle alerts.'],
+  ['notify', 'Notification', 'Flashes the tab and shows a desktop notification.'],
 ];
 
 /** The explanation of one `alerts` id ('' for an unknown one). */

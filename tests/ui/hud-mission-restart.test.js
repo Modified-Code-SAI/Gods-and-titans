@@ -65,14 +65,14 @@ test('a match against the computer offers Restart Match, which says when leaving
   ov.openMenu();
   assert.ok(buttons(root).includes('Restart Match'));
   root.button('Restart Match').click();
-  assert.match(root.textContent, /same players and settings, on a fresh map of the same kind\. This one counts as a loss/);
+  assert.match(root.textContent, /Fresh map with the same players and rules\. Counts as a loss in your career\./);
   root.button('Restart').click();
   assert.equal(calls.rematches, 1);
   const early = setup({ mission: null });
   early.ov.game.viewState.time = 20;
   early.ov.openMenu();
   early.root.button('Restart Match').click();
-  assert.ok(!/counts as a loss/.test(early.root.textContent), 'in the first minute it does not count');
+  assert.ok(!/Counts as a loss/i.test(early.root.textContent), 'in the first minute it does not count');
 });
 
 test('an online game has no Restart Match while it is played (it rematches once over)', () => {

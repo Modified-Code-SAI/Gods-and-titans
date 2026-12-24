@@ -203,6 +203,10 @@
 }
 .mw-intro-gate-skip:hover { color: var(--mw-gold-hi); border-color: var(--mw-gold); }
 .mw-intro-gate-skip:focus-visible { outline: none; box-shadow: var(--mw-focus); }
+.mw-intro.is-gated .mw-intro-skip {
+  opacity: 0;
+  pointer-events: none;
+}
 .mw-intro.is-gated .mw-intro-gate-skip {
   opacity: 1;
   visibility: visible;
