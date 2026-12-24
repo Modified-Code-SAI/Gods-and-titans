@@ -557,6 +557,8 @@
   overflow-wrap: anywhere;
 }
 .hud-taunt.is-on { opacity: 1; animation: hud-taunt-slam 0.42s cubic-bezier(0.2, 1.4, 0.4, 1); }
+/* Keep AI taunts cleanly separated below any active Combat Momentum / Killstreak badge */
+.hud:has(.hud-momentum.is-on) .hud-taunt { top: 8.2em; }
 @keyframes hud-taunt-slam {
   0% { transform: translateX(-50%) scale(1.35); opacity: 0; }
   55% { transform: translateX(-50%) scale(0.96); opacity: 1; }

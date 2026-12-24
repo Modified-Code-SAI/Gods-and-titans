@@ -1528,12 +1528,16 @@ export class GameRenderer {
         x += (Math.random() - 0.5) * b.size * 0.5;
         y += (Math.random() - 0.5) * b.size * 0.4 + b.size * 0.15;
       }
-      this.vfx.spawnHit({ x, y, h: this.aimHeight(h.id, b ? 0.45 : 0.55), el: h.el });
+      const isBig = !!(h.heavy || h.dmg >= 75);
+      this.vfx.spawnHit({ x, y, h: this.aimHeight(h.id, b ? 0.45 : 0.55), el: h.el, heavy: isBig, building: !!b });
+      if (isBig && this.lightPools) {
+        const poolCol = ELEMENT_POOL_COLORS[h.el] || ELEMENT_POOL_COLORS.fire;
+        this.lightPools.addPulse(x, this.terrain.height(x, y) + 0.06, y, 2.8, poolCol, 0.46, 0.28);
+      }
       if (h.heavy || (h.share || 0) >= 0.28) {
         this.vfx.addShake(Math.min(0.14, 0.035 + (h.share || 0) * 0.12 + (h.heavy ? 0.035 : 0)), x, y);
       }
       if (h.dmg > 0) {
-        const isBig = h.heavy || h.dmg >= 75;
         const dmgCol = h.el === 'lightning' ? '#a6e1ff' : h.el === 'fire' || h.el === 'sun' ? '#ff9f4a' : h.el === 'holy' ? '#fff09a' : isBig ? '#ff7d5c' : '#ffe4b8';
         this.showFloatingText(x + (Math.random() - 0.5) * 0.35, y, `-${h.dmg}`, dmgCol, this.aimHeight(h.id, 0.85) + 0.35, isBig ? 0.88 : 0.72);
       }

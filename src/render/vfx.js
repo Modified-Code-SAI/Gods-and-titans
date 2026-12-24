@@ -278,26 +278,49 @@ export class VFXSystem {
     h.start(this, e);
   }
 
-  /** Small impact spark where damage lands (h = height above ground). */
-  spawnHit({ x, y, h, el } = {}) {
+  /** Impact spark burst where damage lands (heavy = Titan/Siege/crit shockwave; building = masonry/timber debris). */
+  spawnHit({ x, y, h, el, heavy = false, building = false } = {}) {
     if (this.disposed || !Number.isFinite(x) || !Number.isFinite(y)) return;
     const pal = getPalette(el || 'physical');
-    const wy = this.ground(x, y) + (Number.isFinite(h) ? h : 0.7);
+    const gz = this.ground(x, y);
+    const wy = gz + (Number.isFinite(h) ? h : 0.7);
     const phys = pal.el === 'physical';
-    const n = this.n(phys ? 5 : 7);
+    const baseCount = heavy ? (phys ? 10 : 12) : (phys ? 5 : 7);
+    const n = this.n(baseCount);
+    const velScale = heavy ? 1.38 : 1;
     for (let i = 0; i < n; i++) {
       const a = Math.random() * TAU;
-      const sp = rnd(1.4, 3.6);
-      const up = rnd(0.2, 2.6);
-      const p = this.add.add(x, wy, y, Math.cos(a) * sp, up, Math.sin(a) * sp, rnd(0.18, 0.34), rnd(0.13, 0.2), 0.04, pal.core, 1, CELL.SPARK, 7, 1.5);
+      const sp = rnd(1.4, 3.6) * velScale;
+      const up = rnd(0.2, 2.6) * (heavy ? 1.25 : 1);
+      const p = this.add.add(x, wy, y, Math.cos(a) * sp, up, Math.sin(a) * sp, rnd(0.18, heavy ? 0.44 : 0.34), rnd(0.13, heavy ? 0.28 : 0.2), 0.04, pal.core, 1, CELL.SPARK, 7, 1.5);
       this.add.setEnd(p, phys ? COLORS.ember : pal.glow);
     }
     if (this.n(1)) {
-      this.add.add(x, wy, y, 0, 0.2, 0, 0.16, phys ? 0.55 : 0.8, phys ? 0.9 : 1.2, phys ? COLORS.white : pal.glow, phys ? 0.55 : 0.85, CELL.GLOW);
+      const g0 = (phys ? 0.55 : 0.8) * (heavy ? 1.45 : 1);
+      const g1 = (phys ? 0.9 : 1.2) * (heavy ? 1.6 : 1);
+      this.add.add(x, wy, y, 0, 0.2, 0, heavy ? 0.22 : 0.16, g0, g1, phys ? COLORS.white : pal.glow, phys ? (heavy ? 0.8 : 0.55) : 0.9, CELL.GLOW);
     }
-    if (!phys && this.n(1)) {
-      const p = this.add.add(x, wy, y, 0, 0, 0, 0.2, 0.3, 1.1, pal.glow, 0.7, CELL.RING);
+    if ((!phys || heavy) && this.n(1)) {
+      const p = this.add.add(x, wy, y, 0, 0, 0, heavy ? 0.28 : 0.2, heavy ? 0.45 : 0.3, heavy ? 2.05 : 1.1, phys ? COLORS.ember : pal.glow, heavy ? 0.85 : 0.7, CELL.RING);
       this.add.setFadeIn(p, 0.01);
+    }
+    if (heavy) {
+      // Heavy Titan / siege / critical blow kicks up a brief ground dust billow
+      this.burst(this.alpha, x, gz + 0.18, y, 4, 0.45, 1.35, 0.2, 0.65, 0.45, 0.78, 0.34, 0.88, COLORS.dust, null, 0.42, CELL.SMOKE, 0, 2);
+    }
+    if (building) {
+      // Masonry/timber splinters & dust puff flying off a struck structure
+      const shards = this.n(heavy ? 5 : 3);
+      for (let i = 0; i < shards; i++) {
+        const a = Math.random() * TAU;
+        const q = this.alpha.add(x, wy, y, Math.cos(a) * rnd(0.9, 2.4), rnd(1.2, 3.2), Math.sin(a) * rnd(0.9, 2.4), rnd(0.42, 0.72), rnd(0.1, 0.17), 0.08, COLORS.debris, 0.92, CELL.SHARD, 12);
+        this.alpha.setSpin(q, Math.random() * TAU, rnd(-9, 9));
+        this.alpha.setFloor(q, gz + 0.03);
+      }
+      if (this.n(1)) {
+        const q = this.alpha.add(x, wy, y, rnd(-0.2, 0.2), rnd(0.2, 0.6), rnd(-0.2, 0.2), 0.55, 0.28, 0.72, COLORS.dust, 0.34, CELL.SMOKE);
+        this.alpha.setSpin(q, Math.random() * TAU, rnd(-1.2, 1.2));
+      }
     }
   }
 

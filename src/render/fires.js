@@ -11,6 +11,7 @@
 import * as THREE from 'three';
 import { VFX_OUT_GLSL, VFX_TONEMAP_GLSL, glowBlend } from './vfx-layers.js';
 import { SUN_DIR, CLOUD_TEXTURE } from './shading.js';
+import { WIND_UNIFORMS } from './models/foliage-shader.js';
 
 const SMOKE_PER_FIRE = 4;
 const EMBERS_PER_FIRE = 6;
@@ -89,6 +90,7 @@ void main() {
 const EMBER_VS = /* glsl */ `
 attribute vec3 aFire; // seed, size, alpha
 uniform float uTime;
+uniform vec4 uWind;
 varying vec2 vUv;
 varying float vA;
 varying float vHeat;
@@ -103,10 +105,11 @@ void main() {
   float r1 = fract( sin( k * 12.9898 ) * 43758.5453 );
   float r2 = fract( sin( k * 78.233 + 1.3 ) * 43758.5453 );
   float sw = ph * ( 0.12 + 0.12 * r2 ) * s;
+  vec2 wDrift = uWind.xy * max( 0.65, uWind.z ) * ( 0.78 * ph * ph );
   vec3 wpos = instanceMatrix[ 3 ].xyz + vec3(
-    ( r1 - 0.5 ) * 0.7 * s + 0.75 * ph * ph + sw * sin( uTime * 5.0 + seed * 40.0 ),
+    ( r1 - 0.5 ) * 0.7 * s + wDrift.x + sw * sin( uTime * 5.0 + seed * 40.0 ),
     ( 0.15 + ph * ( 2.0 + 1.6 * r1 ) ) * s,
-    ( r2 - 0.5 ) * 0.6 * s - 0.4 * ph * ph + sw * cos( uTime * 4.1 + seed * 29.0 ) );
+    ( r2 - 0.5 ) * 0.6 * s + wDrift.y + sw * cos( uTime * 4.1 + seed * 29.0 ) );
   vec4 c = modelViewMatrix * vec4( wpos, 1.0 );
   c.z += 0.3 * s;
   float size = ( 0.07 + 0.05 * r2 ) * ( 1.0 - 0.45 * ph ) * max( s, 0.8 );
@@ -137,6 +140,7 @@ const SMOKE_VS = /* glsl */ `
 attribute vec3 aFire; // seed, size, alpha
 uniform float uTime;
 uniform vec3 uSunDir;
+uniform vec4 uWind;
 varying vec2 vUv;
 varying float vA;
 varying float vSeed;
@@ -148,7 +152,8 @@ void main() {
   float ph = fract( uTime / 3.0 + aFire.x );
   vec3 base = instanceMatrix[ 3 ].xyz;
   float s = aFire.y;
-  vec3 wpos = base + vec3( 0.65 * ph * ph + 0.12 * sin( aFire.x * 31.0 + uTime ), ph * 2.9 * s + 0.25 * s, -0.35 * ph * ph );
+  vec2 wDrift = uWind.xy * max( 0.65, uWind.z ) * ( 0.72 * ph * ph );
+  vec3 wpos = base + vec3( wDrift.x + 0.12 * sin( aFire.x * 31.0 + uTime ), ph * 2.9 * s + 0.25 * s, wDrift.y );
   vec4 c = modelViewMatrix * vec4( wpos, 1.0 );
   float size = s * ( 0.55 + 1.6 * ph );
   c.xy += position.xy * size;
@@ -266,11 +271,14 @@ export class FireLayer {
    */
   constructor(parent, maxFires = 160, lights = null) {
     this.flames = layer(parent, maxFires * 2, FLAME_VS, FLAME_FS, FLAME_OCCLUSION, 'building-flames', 9);
-    this.embers = layer(parent, maxFires * EMBERS_PER_FIRE, EMBER_VS, EMBER_FS, 0, 'building-embers', 9);
+    this.embers = layer(parent, maxFires * EMBERS_PER_FIRE, EMBER_VS, EMBER_FS, 0, 'building-embers', 9, {
+      uWind: WIND_UNIFORMS.uWind,
+    });
     // smoke first: the flames and sparks at its foot burn in front of it
     this.smoke = layer(parent, maxFires * SMOKE_PER_FIRE, SMOKE_VS, SMOKE_FS, 1, 'building-smoke', 8, {
       uNoise: { value: CLOUD_TEXTURE },
       uSunDir: { value: SUN_DIR },
+      uWind: WIND_UNIFORMS.uWind,
     });
     this.lights = lights;
     this.time = 0;

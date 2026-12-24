@@ -1180,6 +1180,12 @@ export function createMenu({ root, onStart, onIntro = null, onLoad = null, onRep
         styleLine(sum),
         sum.blessings.length ? h('div.mw-pcard-label', 'Blessings') : null,
         sum.blessings.length ? h('ul.mw-pcard-gods', sum.blessings.map(blessingRow)) : null,
+        sum.powers && sum.powers.length ? h('div.mw-pcard-label', 'God Powers') : null,
+        sum.powers && sum.powers.length ? h('div.mw-preview-chips.mw-pcard-powers',
+          sum.powers.map((pw) => h('span.mw-chip.mw-chip--power', {
+            title: `${pw.name} (${['', 'Village', 'Town', 'City'][pw.tier] || ''} · ${pw.kind})\n${pw.description}`,
+          }, `${pw.icon} ${pw.name}`, h('span.mw-pw-tier', ['', 'Village', 'Town', 'City'][pw.tier] || ''))),
+        ) : null,
         h('div.mw-pcard-label', 'Gods'),
         h('ul.mw-pcard-gods', sum.gods.map((g) => unitRow(g, 'god'))),
         h('div.mw-pcard-label', 'Titan'),
