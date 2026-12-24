@@ -2661,6 +2661,7 @@ export class GameRenderer {
     this.weatherNow = wm === 'auto' ? weatherAt(clock, this.weatherSeed, this.weatherLand) : forcedWeather(wm);
     applyWeather(s, this.weatherNow);
     const flash = (this.shakeScale ?? 1) > 0 ? stormFlashAt(clock, this.weatherSeed, this.weatherNow.rain || 0) : 0;
+    this.stormFlash = flash;
     if (flash > 0.005) {
       const lift = flash * 0.42;
       s.hemiIntensity *= 1 + lift;

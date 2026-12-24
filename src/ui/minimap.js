@@ -66,6 +66,9 @@ export class Minimap {
     this.W = viewState.width;
     this.H = viewState.height;
     this.pings = [];
+    this.titanBeacons = [];
+    this.relicBeacons = [];
+    this.beaconsShown = false;
     this.lastDraw = -Infinity;
     this.lastTerrain = -Infinity;
     this.terrainVersion = -1;
@@ -350,9 +353,12 @@ export class Minimap {
       ctx.fillStyle = this.colorOf(e.o);
       ctx.fillRect(x - dot / 2, y - dot / 2, dot, dot);
     }
+    this.titanBeacons.length = 0;
+    this.relicBeacons.length = 0;
     for (const { e, titan } of heroes) {
       const x = (e.ix ?? e.x) * k;
       const y = (e.iy ?? e.y) * k;
+      if (titan) this.titanBeacons.push({ x: e.ix ?? e.x, y: e.iy ?? e.y, o: e.o });
       const outer = Math.max(titan ? 5.6 : 4.2, dot * (titan ? 1.95 : 1.5));
       const inner = outer * 0.48;
       // dark outline star under the gilded insignia so it reads over snow, sand, and grass
@@ -370,6 +376,7 @@ export class Minimap {
     const rs = Math.max(3, k * 1.6);
     for (const r of vs.relics || []) {
       if ((r.s !== 'g' && r.s !== 'k') || !vs.relicKnown(r)) continue;
+      if (r.s === 'g') this.relicBeacons.push({ x: r.x, y: r.y });
       const x = r.x * k;
       const y = r.y * k;
       ctx.beginPath();
@@ -416,18 +423,48 @@ export class Minimap {
       this.quadSig = quadSig;
       dirty = true;
     }
-    // Nothing moved: keep the last frame (pings and marks animate, so they always redraw).
+    // Nothing moved: keep the last frame (pings, marks and live hero/relic beacons animate).
     const marks = this.marks ? this.marks.active(now) : null;
     const marked = !!marks && marks.length > 0;
-    if (!dirty && !this.pings.length && !this.pingsShown && !marked && !this.marksShown) return;
+    const hasBeacons = this.titanBeacons.length > 0 || this.relicBeacons.length > 0;
+    if (!dirty && !this.pings.length && !this.pingsShown && !marked && !this.marksShown && !hasBeacons && !this.beaconsShown) return;
     this.pingsShown = this.pings.length > 0;
     this.marksShown = marked;
+    this.beaconsShown = hasBeacons;
     const ctx = this.ctx;
     const w = this.canvas.width;
     const h = this.canvas.height;
     const k = w / this.W;
     ctx.clearRect(0, 0, w, h);
     ctx.drawImage(this.layer, 0, 0);
+
+    // Live pulsing beacons for colossal Titans and unclaimed ground Relics so strategic threats/prizes pop immediately.
+    if (hasBeacons) {
+      const unit = w / 200;
+      const tSafe = Number.isFinite(now) ? now : 0;
+      ctx.save();
+      for (const tb of this.titanBeacons) {
+        const pulse = 0.5 + 0.5 * Math.sin(tSafe * 0.0055);
+        const rad = Math.max(1, (6.2 + pulse * 3.8) * unit);
+        ctx.beginPath();
+        ctx.arc(tb.x * k, tb.y * k, rad, 0, Math.PI * 2);
+        ctx.lineWidth = Math.max(1.3, 1.8 * unit);
+        ctx.strokeStyle = '#fff0a8';
+        ctx.globalAlpha = 0.34 + 0.52 * (1 - pulse);
+        ctx.stroke();
+      }
+      for (const rb of this.relicBeacons) {
+        const pulse = 0.5 + 0.5 * Math.sin(tSafe * 0.0045 + 1.2);
+        const rad = Math.max(1, (4.2 + pulse * 3.0) * unit);
+        ctx.beginPath();
+        ctx.arc(rb.x * k, rb.y * k, rad, 0, Math.PI * 2);
+        ctx.lineWidth = Math.max(1.1, 1.4 * unit);
+        ctx.strokeStyle = '#ffe998';
+        ctx.globalAlpha = 0.3 + 0.48 * (1 - pulse);
+        ctx.stroke();
+      }
+      ctx.restore();
+    }
 
     // Camera view quad.
     if (quad && quad.length === 4) {

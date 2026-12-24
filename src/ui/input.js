@@ -601,6 +601,19 @@ export class InputController {
     if (center || dbl) this.centerOnIds([g.id]);
   }
 
+  /** F4 / Titan portrait click: select own living Titan (double-tap to center). */
+  selectTitan(center = false, shift = false) {
+    const t = this.hud && typeof this.hud.ownTitan === 'function' ? this.hud.ownTitan() : null;
+    if (!t) return;
+    const now = performance.now();
+    const dbl = this.lastGod.i === 'titan' && now - this.lastGod.t < DOUBLE_MS;
+    this.lastGod = { i: 'titan', t: now };
+    if (shift) this.sel.toggle(t.id);
+    else this.sel.set([t.id]);
+    this.afterSelect();
+    if (center || dbl) this.centerOnIds([t.id]);
+  }
+
   /** "." / idle button: next idle worshipper (all of them with shift / ctrl). */
   cycleIdleWorker(all = false) {
     const ids = this.hud.idleWorkers();
@@ -1631,6 +1644,11 @@ export class InputController {
     if (key === 'F1' || key === 'F2' || key === 'F3') {
       e.preventDefault();
       if (!rep) this.selectGod(Number(key[1]) - 1, false, e.shiftKey);
+      return;
+    }
+    if (key === 'F4' && !e.altKey && !e.ctrlKey && !e.metaKey) {
+      e.preventDefault();
+      if (!rep) this.selectTitan(false, e.shiftKey);
       return;
     }
     // Alt+1 / Alt+2 / Alt+3: quick-pick an Oracle Boon while a draft is open.

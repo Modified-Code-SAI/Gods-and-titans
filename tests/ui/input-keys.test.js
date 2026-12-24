@@ -240,3 +240,22 @@ test('in a replay, a camera action rebound to one of the replay bar\'s keys wins
   input.dispose();
   _resetSettingsForTests();
 });
+
+test('F4 selects the own Titan without blocking Alt+F4, and double-tap centers on it', () => {
+  const { world, sel, input, key, push } = setup();
+  const titan = spawn(world, 0, 'greek_kronos', 18, 22);
+  push();
+  const centered = [];
+  input.game.renderer.camera.centerOn = (x, y) => centered.push([x, y]);
+  input.game.hud.ownTitan = () => input.vs.entities.get(titan.id);
+  let altPrevented = false;
+  key('F4', { altKey: true, preventDefault: () => { altPrevented = true; } });
+  assert.equal(altPrevented, false, 'Alt+F4 stays reserved for the OS');
+  assert.deepEqual(sel.ids, []);
+  key('F4');
+  assert.deepEqual(sel.ids, [titan.id], 'F4 selects the living Titan');
+  assert.equal(centered.length, 0);
+  key('F4');
+  assert.equal(centered.length, 1, 'double-tap F4 centers the camera on the Titan');
+  input.dispose();
+});

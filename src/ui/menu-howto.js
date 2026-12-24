@@ -88,6 +88,7 @@ export const HOTKEYS = [
     [kbd('Ctrl', '1–9'), 'Assign a control group'],
     [kbd('1–9'), 'Select a group (tap twice to jump to it)'],
     [kbd('F1–F3'), 'Select your gods'],
+    [kbd('F4'), 'Select your Titan (tap twice to center)'],
     [kbd('Ctrl', 'F6–F9'), 'Keep the camera spot (Shift works too)'],
     [kbd('F6–F9'), 'Back to a kept camera spot'],
     [kbd('Alt', 'H'), 'Photo mode: hide the interface (P saves a picture, Esc returns)'],

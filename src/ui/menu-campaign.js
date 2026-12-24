@@ -287,6 +287,7 @@ export function campaignScreen({ go, onBegin, mission = null, tab = 'map', makeV
       h('div.mw-briefing-btns', begin, hear),
       h('div.mw-cmap-frame', map.el));
     map.select(m);
+    updateSagaJump();
     return begin;
   }
 
@@ -299,6 +300,41 @@ export function campaignScreen({ go, onBegin, mission = null, tab = 'map', makeV
     }
   }
 
+  /** Next unlocked mission that still needs a first win, else first unlocked mission below 3 Mastery Stars. */
+  function quickJumpTarget() {
+    const nextUnwon = nextToPlay(progress);
+    if (nextUnwon && !progress.won[nextUnwon.id]) return { mission: nextUnwon, mode: 'continue' };
+    for (const m of MISSIONS) {
+      if (!isUnlocked(m.id, progress)) continue;
+      const sr = prog.missionStars && prog.missionStars[m.id];
+      const stars = sr ? sr.stars : (progress.won[m.id] ? 1 : 0);
+      if (stars < 3) return { mission: m, mode: 'stars' };
+    }
+    return null;
+  }
+
+  const sagaJumpSlot = h('span.mw-saga-jump-slot');
+  function updateSagaJump() {
+    const target = quickJumpTarget();
+    if (!target) {
+      setChildren(sagaJumpSlot, h('span.mw-saga-mastered', '🏆 150/150 ★ Saga Mastered'));
+      return;
+    }
+    if (selected && target.mission.id === selected.id) {
+      setChildren(sagaJumpSlot);
+      return;
+    }
+    const ch = chapterOf(target.mission);
+    const label = target.mode === 'continue'
+      ? `⚔️ Next Mission: ${target.mission.title}`
+      : `⭐ Next 3★ Target: ${target.mission.title}`;
+    setChildren(sagaJumpSlot, h('button.mw-saga-jump', {
+      type: 'button',
+      title: `Jump to ${ch.chapter} · Mission ${target.mission.n}: ${target.mission.title}`,
+      onclick: () => choose(target.mission, true),
+    }, label));
+  }
+
   const totalWonMissions = wonCount(progress);
   const doneChaps = chaptersDone(progress).length;
   const totalStarsNow = totalStars(prog);
@@ -306,7 +342,8 @@ export function campaignScreen({ go, onBegin, mission = null, tab = 'map', makeV
   const sagaBanner = h('div.mw-saga-progress',
     h('div.mw-saga-prog-head',
       h('span.mw-saga-prog-title', 'The War of the Ten Heavens'),
-      h('span.mw-saga-prog-meta', `${doneChaps} / ${CHAPTERS.length} Chapters Conquered · ${totalWonMissions} / ${MISSIONS.length} Missions · ${totalStarsNow} / ${MISSIONS.length * 3} ★`)),
+      h('span.mw-saga-prog-meta', `${doneChaps} / ${CHAPTERS.length} Chapters Conquered · ${totalWonMissions} / ${MISSIONS.length} Missions · ${totalStarsNow} / ${MISSIONS.length * 3} ★`),
+      sagaJumpSlot),
     h('div.mw-saga-prog-bar', h('i.mw-saga-prog-fill', { style: { width: `${sagaPct}%` } })));
 
   setChildren(mapView,

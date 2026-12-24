@@ -60,4 +60,16 @@ test('Minimap frames Town Centers in gold and renders Gods & Titans as gold-rimm
   assert.ok(fills.includes('#f0c860'), 'Town Center draws a golden capital frame');
   assert.ok(strokes.includes('#f0c860'), 'God hero draws a gold-rimmed star');
   assert.ok(strokes.includes('#fff0a8'), 'Titan draws a bright gold-rimmed star');
+  assert.equal(mm.titanBeacons.length, 1, 'Minimap registers live pulsing Titan beacon');
+
+  // Live canvas should draw the pulsing Titan halo on top without negative radii.
+  const ctx = canvas.getContext('2d');
+  const beaconRadii = [];
+  const origArc = ctx.arc.bind(ctx);
+  ctx.arc = (x, y, r, ...rest) => {
+    beaconRadii.push(r);
+    return origArc(x, y, r, ...rest);
+  };
+  mm.update(1050);
+  assert.ok(beaconRadii.length >= 1 && beaconRadii.every((r) => r > 0), 'Titan beacon draws positive pulsing radius');
 });

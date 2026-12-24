@@ -921,26 +921,34 @@ export class Hud {
     this.cardView.flash(slot);
   }
 
-  /** Own living gods (up to 3, oldest first), plus living Titan if summoned. */
+  /** Own living gods (up to 3, oldest first). */
   ownGods() {
     const vs = this.vs;
     const gods = [];
-    let titan = null;
     for (const e of vs.entities.values()) {
       if (e.k !== 'u' || e.o !== vs.myIndex) continue;
       const d = UNITS[e.t];
-      if (!d) continue;
-      if (d.class === 'god') gods.push(e);
-      else if (d.class === 'titan' && !titan) titan = e;
+      if (d && d.class === 'god') gods.push(e);
     }
     gods.sort((a, b) => a.id - b.id);
-    const out = gods.slice(0, 3);
-    if (titan) out.push(titan);
-    return out;
+    return gods.slice(0, 3);
+  }
+
+  /** Own living Titan, or null. */
+  ownTitan() {
+    const vs = this.vs;
+    for (const e of vs.entities.values()) {
+      if (e.k !== 'u' || e.o !== vs.myIndex) continue;
+      const d = UNITS[e.t];
+      if (d && d.class === 'titan') return e;
+    }
+    return null;
   }
 
   updateGods() {
     const heroes = this.ownGods();
+    const titan = this.ownTitan();
+    if (titan) heroes.push(titan);
     const sig = heroes.map((g) => g.id).join(',');
     if (sig !== this.godSig) {
       this.godSig = sig;
@@ -952,7 +960,7 @@ export class Hud {
         b.type = 'button';
         b.tabIndex = -1;
         b.title = isTitan
-          ? `${def.name} (Titan) — click to select, double-click to center`
+          ? `${def.name} (Titan) — click to select, double-click to center (F4)`
           : `${def.name} — click to select, double-click to center (F${i + 1})`;
         const lv = el('span', 'hud-god-lv');
         const ult = el('span', 'hud-god-ult', 'R');
@@ -968,7 +976,7 @@ export class Hud {
           xpBar.hidden = true;
         }
         b.append(
-          el('span', 'hud-god-key', isTitan ? 'T' : `F${i + 1}`),
+          el('span', 'hud-god-key', isTitan ? 'F4' : `F${i + 1}`),
           ult,
           el('span', 'hud-god-icon', (def && def.icon) || '⭐'),
           lv,
@@ -978,11 +986,14 @@ export class Hud {
         b.addEventListener('mousedown', (e) => e.preventDefault());
         b.addEventListener('click', (e) => {
           if (isTitan) {
-            if (!this.game.selection) return;
-            if (e.shiftKey) this.game.selection.add([g.id]);
-            else this.game.selection.set([g.id]);
-            if (e.detail >= 2 && this.game.input) this.game.input.centerOnSelection();
-            else if (this.game.input) this.game.input.afterSelect();
+            if (this.game.input && typeof this.game.input.selectTitan === 'function') {
+              this.game.input.selectTitan(e.detail >= 2, e.shiftKey);
+            } else if (this.game.selection) {
+              if (e.shiftKey) this.game.selection.add([g.id]);
+              else this.game.selection.set([g.id]);
+              if (e.detail >= 2 && this.game.input) this.game.input.centerOnSelection();
+              else if (this.game.input) this.game.input.afterSelect();
+            }
           } else if (this.game.input) {
             this.game.input.selectGod(i, e.detail >= 2, e.shiftKey);
           }

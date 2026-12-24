@@ -136,6 +136,12 @@ export function updateWorldAmbience(game, now, cam) {
     snow: weather ? weather.snow : 0,
     hidden: typeof document !== 'undefined' && !!document.hidden,
   }));
+  // Couple distant rolling thunder to heavy-storm lightning flashes (~1s speed-of-sound delay).
+  const flash = game.renderer ? (game.renderer.stormFlash || 0) : 0;
+  if (flash > 0.45 && !(game._lastStormFlash > 0.45) && !(typeof document !== 'undefined' && document.hidden)) {
+    ambience.triggerThunder(0.95 + Math.random() * 0.65, flash);
+  }
+  game._lastStormFlash = flash;
 }
 
 /** Occasional chop / mine / hammer / prayer sounds from own workers working near the camera. */

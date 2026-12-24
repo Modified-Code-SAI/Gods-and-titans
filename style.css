@@ -2017,9 +2017,36 @@ kbd {
   border: 1px solid rgba(227, 184, 79, 0.36);
   background: linear-gradient(90deg, rgba(84, 62, 24, 0.25), rgba(14, 17, 28, 0.8));
 }
-.mw-saga-prog-head { display: flex; align-items: baseline; justify-content: space-between; gap: 0.8em; flex-wrap: wrap; }
+.mw-saga-prog-head { display: flex; align-items: center; justify-content: space-between; gap: 0.65em 0.8em; flex-wrap: wrap; }
 .mw-saga-prog-title { font: 700 0.88em/1.2 var(--mw-font-display); letter-spacing: 0.08em; text-transform: uppercase; color: var(--mw-gold-hi); }
-.mw-saga-prog-meta { font: 600 max(0.8em, var(--mw-min-text))/1.2 var(--mw-font-ui); color: var(--mw-ink-dim); font-variant-numeric: tabular-nums; }
+.mw-saga-prog-meta { font: 600 max(0.8em, var(--mw-min-text))/1.2 var(--mw-font-ui); color: var(--mw-ink-dim); font-variant-numeric: tabular-nums; margin-right: auto; }
+.mw-saga-jump-slot:empty { display: none; }
+.mw-saga-jump {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.35em;
+  padding: 0.24em 0.72em;
+  border-radius: 999px;
+  border: 1px solid rgba(227, 184, 79, 0.52);
+  background: linear-gradient(180deg, rgba(164, 118, 36, 0.34), rgba(56, 38, 12, 0.72));
+  color: var(--mw-gold-hi);
+  font: 700 max(0.76em, var(--mw-min-text))/1.2 var(--mw-font-ui);
+  cursor: pointer;
+  white-space: nowrap;
+  transition: transform 0.12s ease, border-color 0.14s ease, filter 0.14s ease;
+}
+.mw-saga-jump:hover, .mw-saga-jump:focus-visible { border-color: #ffe8a2; filter: brightness(1.12); transform: translateY(-1px); }
+.mw-saga-mastered {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.3em;
+  padding: 0.2em 0.65em;
+  border-radius: 999px;
+  border: 1px solid rgba(255, 232, 158, 0.55);
+  background: rgba(212, 160, 56, 0.2);
+  color: #ffe998;
+  font: 700 max(0.76em, var(--mw-min-text))/1.2 var(--mw-font-ui);
+}
 .mw-saga-prog-bar { height: 0.42em; border-radius: 999px; background: rgba(0, 0, 0, 0.62); border: 1px solid rgba(227, 184, 79, 0.3); overflow: hidden; }
 .mw-saga-prog-fill { display: block; height: 100%; background: linear-gradient(90deg, #c9922c, #ffe89e); }
 
