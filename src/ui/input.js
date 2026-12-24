@@ -31,6 +31,34 @@ import { photoKey } from './photo-mode.js';
 
 const DRAG_THRESHOLD = 5; // px before a left press becomes a box
 const DOUBLE_MS = 350;
+
+const ABILITY_ELEMENT_COLORS = {
+  lightning: '#8ae4ff',
+  fire: '#ff9a44',
+  sun: '#ffb84d',
+  ice: '#7ce0ff',
+  water: '#6cc8ff',
+  shadow: '#c48aff',
+  death: '#c48aff',
+  holy: '#a8f09c',
+  nature: '#8ce68c',
+  war: '#ffb85c',
+};
+
+/**
+ * Targeting geometry & elemental accent for an ability (pure).
+ * Returns cast range, ground AoE blast radius (excluding self-centered effects), and ring tint hex.
+ */
+export function abilityTargetingInfo(ab) {
+  if (!ab) return { range: 0, radius: 0, element: 'gold', color: '#ffe078' };
+  const range = Number.isFinite(ab.range) && ab.range > 0 ? ab.range : 0;
+  let radius = 0;
+  for (const e of ab.effects || []) {
+    if (e && e.at !== 'self' && Number.isFinite(e.radius) && e.radius > radius) radius = e.radius;
+  }
+  const element = (ab.vfx && ab.vfx.element) || 'gold';
+  return { range, radius, element, color: ABILITY_ELEMENT_COLORS[element] || '#ffe078' };
+}
 const PING_CLICK_MS = 350; // a middle press that ends sooner than this without moving is a ping; otherwise it was a camera drag
 const EDGE_PX = 4;
 
@@ -273,8 +301,12 @@ export class InputController {
   setMode(mode) {
     this.mode = mode;
     if (mode.kind !== 'place' && this.renderer) this.renderer.hidePlacement();
+    if (!(mode.kind === 'target' && mode.order === 'cast') && this.renderer && this.renderer.hideCastRange) this.renderer.hideCastRange();
     this.wallTip.hidden = true;
     this.powerRing.hidden = true;
+    this.powerRing.classList.remove('is-ability', 'is-far', 'is-bad');
+    if (this.powerRing.style.removeProperty) this.powerRing.style.removeProperty('--ring-col');
+    else this.powerRing.style.setProperty('--ring-col', '');
     this.placeSig = '';
     if (this.queuedBuilds.length) {
       this.queuedBuilds = [];
@@ -1214,28 +1246,83 @@ export class InputController {
     return true;
   }
 
-  /** The armed power's area under the cursor (red where it cannot be cast). */
+  /**
+   * Targeting reticles under the cursor:
+   * - God Powers: golden AoE circle (red where fog blocks a harmful power).
+   * - God/Titan/Unit Abilities: terrain cast-range ring around the nearest ready caster plus
+   *   elemental AoE impact reticle under the cursor for point-targeted AoE abilities (dashed when outside range).
+   */
   updatePowerRing(r, p) {
     const ring = this.powerRing;
     const m = this.mode;
-    const pw = m.kind === 'target' && m.order === 'power' ? POWERS[m.power] : null;
-    const w = pw && pw.target === 'point' && this.overCanvas ? this.ground(p.x, p.y) : null;
-    if (!w) {
-      ring.hidden = true;
+    if (m.kind === 'target' && m.order === 'power') {
+      if (r.hideCastRange) r.hideCastRange();
+      const pw = POWERS[m.power];
+      const w = pw && pw.target === 'point' && this.overCanvas ? this.ground(p.x, p.y) : null;
+      if (!w) {
+        ring.hidden = true;
+        return;
+      }
+      const rad = Math.max(1, powerRadius(pw));
+      const c = r.worldToScreen(w.x, w.y, 0);
+      const ex = r.worldToScreen(w.x + rad, w.y, 0);
+      const ey = r.worldToScreen(w.x, w.y + rad, 0);
+      const rx = Math.hypot(ex.sx - c.sx, ex.sy - c.sy);
+      const ry = Math.hypot(ey.sx - c.sx, ey.sy - c.sy);
+      ring.style.left = `${c.sx - rx}px`;
+      ring.style.top = `${c.sy - ry}px`;
+      ring.style.width = `${2 * rx}px`;
+      ring.style.height = `${2 * ry}px`;
+      if (ring.style.removeProperty) ring.style.removeProperty('--ring-col');
+      else ring.style.setProperty('--ring-col', '');
+      ring.classList.remove('is-ability', 'is-far');
+      ring.classList.toggle('is-bad', isHarmfulPower(pw) && !this.vs.isVisibleAt(w.x, w.y));
+      ring.hidden = false;
       return;
     }
-    const rad = Math.max(1, powerRadius(pw));
-    const c = r.worldToScreen(w.x, w.y, 0);
-    const ex = r.worldToScreen(w.x + rad, w.y, 0);
-    const ey = r.worldToScreen(w.x, w.y + rad, 0);
-    const rx = Math.hypot(ex.sx - c.sx, ex.sy - c.sy);
-    const ry = Math.hypot(ey.sx - c.sx, ey.sy - c.sy);
-    ring.style.left = `${c.sx - rx}px`;
-    ring.style.top = `${c.sy - ry}px`;
-    ring.style.width = `${2 * rx}px`;
-    ring.style.height = `${2 * ry}px`;
-    ring.classList.toggle('is-bad', isHarmfulPower(pw) && !this.vs.isVisibleAt(w.x, w.y));
-    ring.hidden = false;
+    if (m.kind === 'target' && m.order === 'cast') {
+      const { ab, casters } = this.readyCasters(m);
+      const info = abilityTargetingInfo(ab);
+      if (!ab || !casters.length) {
+        if (r.hideCastRange) r.hideCastRange();
+        ring.hidden = true;
+        return;
+      }
+      const w = this.overCanvas ? this.ground(p.x, p.y) : null;
+      let caster = casters[0];
+      if (w && casters.length > 1) {
+        let bestD = Infinity;
+        for (const u of casters) {
+          const d = Math.hypot((u.ix ?? u.x) - w.x, (u.iy ?? u.y) - w.y);
+          if (d < bestD) { bestD = d; caster = u; }
+        }
+      }
+      const cx = caster.ix ?? caster.x;
+      const cy = caster.iy ?? caster.y;
+      if (info.range > 0 && r.setCastRange) r.setCastRange(cx, cy, info.range, info.color, 0.84);
+      else if (r.hideCastRange) r.hideCastRange();
+      if (m.target === 'point' && info.radius > 0 && w) {
+        const c = r.worldToScreen(w.x, w.y, 0);
+        const ex = r.worldToScreen(w.x + info.radius, w.y, 0);
+        const ey = r.worldToScreen(w.x, w.y + info.radius, 0);
+        const rx = Math.hypot(ex.sx - c.sx, ex.sy - c.sy);
+        const ry = Math.hypot(ey.sx - c.sx, ey.sy - c.sy);
+        ring.style.left = `${c.sx - rx}px`;
+        ring.style.top = `${c.sy - ry}px`;
+        ring.style.width = `${2 * rx}px`;
+        ring.style.height = `${2 * ry}px`;
+        ring.style.setProperty('--ring-col', info.color);
+        ring.classList.add('is-ability');
+        ring.classList.remove('is-bad');
+        ring.classList.toggle('is-far', info.range > 0 && Math.hypot(w.x - cx, w.y - cy) > info.range + 0.25);
+        ring.hidden = false;
+      } else {
+        ring.hidden = true;
+      }
+      return;
+    }
+    if (r.hideCastRange) r.hideCastRange();
+    ring.hidden = true;
   }
 
   // ---------------------------------------------------------------- team marks
@@ -1982,6 +2069,7 @@ export class InputController {
     if (this.resizeObs) this.resizeObs.disconnect();
     this.box.remove();
     this.wallTip.remove();
+    if (this.renderer && this.renderer.hideCastRange) this.renderer.hideCastRange();
     this.powerRing.remove();
     this.hoverTag.dispose();
     this.keys.clear();

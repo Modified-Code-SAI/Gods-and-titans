@@ -1359,7 +1359,33 @@ kbd {
 .mw-car-game.is-victory { border-color: rgba(255, 210, 58, 0.55); }
 .mw-car-game.is-defeat { opacity: 0.75; }
 .mw-car-game-time { color: var(--mw-ink-mute); font-size: max(0.85em, var(--mw-min-text)); font-variant-numeric: tabular-nums; }
-.mw-car-ach-title { margin: 1.6em 0 0.2em; }
+.mw-car-ach-title { margin: 0; }
+.mw-ach-head { display: flex; flex-direction: column; gap: 0.45em; margin: 1.6em 0 0.65em; }
+.mw-ach-head-top { display: flex; align-items: baseline; justify-content: space-between; gap: 0.8em; flex-wrap: wrap; }
+.mw-ach-meter-label { font: 700 max(0.86em, var(--mw-min-text))/1.2 var(--mw-font-ui); color: var(--mw-gold-hi); font-variant-numeric: tabular-nums; }
+.mw-ach-meter { height: 0.44em; border-radius: 999px; background: rgba(0, 0, 0, 0.55); border: 1px solid rgba(227, 184, 79, 0.28); overflow: hidden; }
+.mw-ach-meter > i { display: block; height: 100%; background: linear-gradient(90deg, #b88424, #ffe799); }
+.mw-ach-filters { display: flex; flex-wrap: wrap; gap: 0.35em; margin-top: 0.1em; }
+.mw-ach-filter {
+  padding: 0.28em 0.72em;
+  border-radius: 999px;
+  border: 1px solid rgba(196, 146, 72, 0.34);
+  background: rgba(14, 18, 30, 0.72);
+  color: var(--mw-ink-dim);
+  font: 700 max(0.78em, var(--mw-min-text))/1.2 var(--mw-font-ui);
+  letter-spacing: 0.04em;
+  cursor: pointer;
+  transition: border-color 140ms ease, background 140ms ease, color 140ms ease;
+}
+.mw-ach-filter:hover { border-color: var(--mw-gold); color: var(--mw-gold-hi); }
+.mw-ach-filter.is-on {
+  border-color: rgba(255, 224, 134, 0.85);
+  background: linear-gradient(180deg, rgba(227, 184, 79, 0.26), rgba(148, 102, 24, 0.24));
+  color: #fff2c2;
+  box-shadow: 0 0 0.7em rgba(227, 184, 79, 0.24);
+}
+.mw-ach-empty { margin: 0.6em 0; }
+.mw-ach-group[hidden], .mw-ach[hidden] { display: none; }
 .mw-ach-group > .mw-label { margin: 1.1em 0 0.55em; }
 .mw-ach-count { color: var(--mw-ink-mute); letter-spacing: 0.1em; font-variant-numeric: tabular-nums; }
 .mw-ach-list { display: grid; grid-template-columns: repeat(auto-fill, minmax(17em, 1fr)); gap: 0.55em; margin: 0; padding: 0; list-style: none; }

@@ -1049,6 +1049,27 @@
   pointer-events: none;
 }
 .hud-powerring.is-bad { border-color: rgba(255, 110, 80, 0.9); background: rgba(255, 90, 60, 0.08); box-shadow: none; }
+.hud-powerring.is-ability {
+  border-color: var(--ring-col, #ffe078);
+  background: radial-gradient(ellipse at center, color-mix(in srgb, var(--ring-col, #ffe078) 6%, transparent), color-mix(in srgb, var(--ring-col, #ffe078) 20%, transparent));
+  box-shadow: 0 0 0.9em color-mix(in srgb, var(--ring-col, #ffe078) 55%, transparent), inset 0 0 1.1em color-mix(in srgb, var(--ring-col, #ffe078) 28%, transparent);
+}
+.hud-powerring.is-ability::after {
+  content: '';
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: var(--ring-col, #ffe078);
+  box-shadow: 0 0 8px var(--ring-col, #ffe078);
+  transform: translate(-50%, -50%);
+}
+.hud-powerring.is-ability.is-far {
+  border-style: dashed;
+  opacity: 0.72;
+}
 @media (prefers-reduced-motion: reduce) { .hud-powerbtn.is-ready { animation: none; } }
 
 .hud-marks { position: absolute; inset: 0; overflow: hidden; pointer-events: none; }

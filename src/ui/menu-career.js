@@ -101,10 +101,28 @@ function history(c) {
   }));
 }
 
+/** Summary counts of unlocked, in-progress, and locked achievements (pure). */
+export function achievementCounts(c) {
+  let unlocked = 0;
+  let inProgress = 0;
+  let locked = 0;
+  for (const a of ACHIEVEMENTS) {
+    if (Object.hasOwn(c.unlocked, a.id)) unlocked++;
+    else {
+      locked++;
+      const prog = a.progress ? a.progress(c) : null;
+      if (prog && prog[0] > 0) inProgress++;
+    }
+  }
+  const total = ACHIEVEMENTS.length;
+  return { total, unlocked, inProgress, locked, pct: total ? Math.round((unlocked / total) * 100) : 0 };
+}
+
 function achievementCard(a, c, isNew) {
   const got = Object.hasOwn(c.unlocked, a.id);
   const prog = !got && a.progress ? a.progress(c) : null;
-  return h('li.mw-ach', { class: `${got ? 'is-unlocked' : 'is-locked'}${isNew ? ' is-new' : ''}`, title: got ? `Unlocked ${new Date(c.unlocked[a.id]).toLocaleDateString()}` : 'Locked' },
+  const status = got ? 'unlocked' : prog && prog[0] > 0 ? 'progress' : 'locked';
+  return h('li.mw-ach', { class: `${got ? 'is-unlocked' : 'is-locked'}${isNew ? ' is-new' : ''}`, 'data-status': status, title: got ? `Unlocked ${new Date(c.unlocked[a.id]).toLocaleDateString()}` : 'Locked' },
     h('span.mw-ach-icon', { 'aria-hidden': 'true' }, a.icon),
     h('span.mw-ach-text',
       h('span.mw-ach-name', a.name, isNew ? h('span.mw-ach-badge', 'New') : null),
@@ -113,14 +131,69 @@ function achievementCard(a, c, isNew) {
     ));
 }
 
-function gallery(c, unseen) {
-  return ACHIEVEMENT_GROUPS.map(([id, label]) => {
+function achievementsSection(c, unseen) {
+  const counts = achievementCounts(c);
+  const sections = [];
+  const groups = ACHIEVEMENT_GROUPS.map(([id, label]) => {
     const list = ACHIEVEMENTS.filter((a) => a.group === id);
     const have = list.filter((a) => Object.hasOwn(c.unlocked, a.id)).length;
-    return h('section.mw-ach-group',
+    const cards = list.map((a) => ({ a, el: achievementCard(a, c, unseen.has(a.id)), got: Object.hasOwn(c.unlocked, a.id), prog: !Object.hasOwn(c.unlocked, a.id) && a.progress ? a.progress(c) : null }));
+    const sec = h('section.mw-ach-group',
       h('h3.mw-label', `${label} `, h('span.mw-ach-count', `${have} / ${list.length}`)),
-      h('ul.mw-ach-list', list.map((a) => achievementCard(a, c, unseen.has(a.id)))));
+      h('ul.mw-ach-list', cards.map((x) => x.el)));
+    sections.push({ sec, cards });
+    return sec;
   });
+
+  const emptyNote = h('p.mw-hint.mw-ach-empty', { hidden: true }, 'No achievements match this filter yet.');
+  const filters = [
+    { id: 'all', label: `All (${counts.total})` },
+    { id: 'unlocked', label: `Unlocked (${counts.unlocked})` },
+    { id: 'progress', label: `In Progress (${counts.inProgress})` },
+    { id: 'locked', label: `Locked (${counts.locked})` },
+  ];
+  const btns = [];
+  const apply = (mode) => {
+    let shown = 0;
+    for (const b of btns) {
+      const on = b.getAttribute('data-filter') === mode;
+      b.classList.toggle('is-on', on);
+      b.setAttribute('aria-pressed', on ? 'true' : 'false');
+    }
+    for (const g of sections) {
+      let groupShown = 0;
+      for (const item of g.cards) {
+        const match = mode === 'all'
+          || (mode === 'unlocked' && item.got)
+          || (mode === 'locked' && !item.got)
+          || (mode === 'progress' && !item.got && item.prog && item.prog[0] > 0);
+        item.el.hidden = !match;
+        if (match) groupShown++;
+      }
+      g.sec.hidden = groupShown === 0;
+      shown += groupShown;
+    }
+    emptyNote.hidden = shown > 0;
+  };
+  for (const f of filters) {
+    const btn = h('button.mw-ach-filter', {
+      type: 'button',
+      'data-filter': f.id,
+      class: f.id === 'all' ? 'is-on' : '',
+      'aria-pressed': f.id === 'all' ? 'true' : 'false',
+      onclick: () => apply(f.id),
+    }, f.label);
+    btns.push(btn);
+  }
+  const head = h('div.mw-ach-head',
+    h('div.mw-ach-head-top',
+      h('h2.mw-h2.mw-car-ach-title', 'Achievements'),
+      h('span.mw-ach-meter-label', `${counts.unlocked} / ${counts.total} · ${counts.pct}%`)),
+    h('div.mw-ach-meter', { role: 'progressbar', 'aria-valuemin': '0', 'aria-valuemax': '100', 'aria-valuenow': String(counts.pct), 'aria-label': 'Achievement completion' },
+      h('i', { style: { width: `${counts.pct}%` } })),
+    h('div.mw-ach-filters', { role: 'group', 'aria-label': 'Filter achievements' }, ...btns));
+
+  return [head, emptyNote, ...groups];
 }
 
 /**
@@ -137,7 +210,6 @@ export function renderCareerContent(c, unseen = new Set(), replays = null) {
     history(c),
     replays ? h('h3.mw-label', 'Replays') : null,
     replays,
-    h('h2.mw-h2.mw-car-ach-title', 'Achievements'),
-    ...gallery(c, unseen),
+    ...achievementsSection(c, unseen),
   ].filter(Boolean);
 }

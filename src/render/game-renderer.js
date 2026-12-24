@@ -381,6 +381,8 @@ export class GameRenderer {
     this.flags = new RallyFlags(this.overlayRoot, 12, (x, y) => heightAt(this.map, x, y));
     this.paths = new OrderPaths(this.overlayRoot, (x, y) => heightAt(this.map, x, y));
     this.rangeRings = []; // RangeRing per selected shooting building (updateRangeRings)
+    this.castRing = new RangeRing(this.overlayRoot, this.map); // cast-range ring while aiming a God/Titan ability
+    this._castColor = new THREE.Color('#ffe078');
     this.placement = new PlacementLayer(this.overlayRoot, this.map, () => ({
       pantheon: PANTHEONS[this.pantheonOf(this.vs.myIndex)] || null,
       color: this.colorOf(this.vs.myIndex),
@@ -1041,6 +1043,18 @@ export class GameRenderer {
       if (i >= n) rr[i].hide();
       rr[i].update(dt, this.time);
     }
+    this.castRing.update(dt, this.time);
+  }
+
+  /** Terrain-draped cast-range ring around a hero/unit while aiming a targeted ability. */
+  setCastRange(x, y, radius, colorHex = '#ffe078', strength = 0.82) {
+    if (!(radius > 0)) return this.hideCastRange();
+    this._castColor.set(colorHex);
+    this.castRing.set(x, y, radius, this._castColor, strength);
+  }
+
+  hideCastRange() {
+    this.castRing.hide();
   }
 
   /**
@@ -3081,6 +3095,7 @@ export class GameRenderer {
     this.placement.dispose();
     for (const r of this.rangeRings) r.dispose();
     this.rangeRings.length = 0;
+    this.castRing.dispose();
     this.blobs.dispose();
     if (this.lightPools) this.lightPools.dispose();
     this.rubble.dispose();
