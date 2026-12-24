@@ -2656,17 +2656,40 @@
 }
 .hud-roster-team.is-mine { color: var(--hud-ally, #c4f23a); }
 .hud-roster-row {
+  position: relative;
   display: grid;
   grid-template-columns: 0.7em 1.3em minmax(0, 1fr) auto 2.8em 1.2em;
   align-items: center;
   gap: 0.35em;
-  padding: 0.12em 0.15em;
-  border-radius: 2px;
+  padding: 0.14em 0.18em 0.24em;
+  border-radius: 3px;
   font-size: max(0.82em, var(--mw-min-text));
   line-height: 1.25;
   color: var(--mw-ink);
+  transition: background 120ms ease;
 }
 .hud-roster-row.is-me { background: rgba(255, 220, 140, 0.08); }
+.hud-roster-row.is-focusable { cursor: pointer; }
+.hud-roster-row.is-focusable:hover { background: rgba(235, 192, 92, 0.16); }
+.hud-roster-bar {
+  position: absolute;
+  left: 0.18em;
+  right: 0.18em;
+  bottom: 1px;
+  height: 2px;
+  border-radius: 2px;
+  background: rgba(255, 255, 255, 0.07);
+  overflow: hidden;
+  pointer-events: none;
+}
+.hud-roster-bar[hidden] { display: none; }
+.hud-roster-bar-fill {
+  display: block;
+  height: 100%;
+  width: 0;
+  opacity: 0.78;
+  transition: width 240ms ease;
+}
 /* The mute speaker: faint until the row is hovered, plain while the player is muted. */
 .hud-roster-mute {
   all: unset; cursor: pointer; font-family: var(--mw-emoji); font-size: 0.9em; line-height: 1; text-align: center;

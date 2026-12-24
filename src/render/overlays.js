@@ -4,6 +4,7 @@
 // frame (a few draw calls for hundreds of units, no per-frame allocations).
 import * as THREE from 'three';
 import { markerColors } from '../team-colors.js';
+import { WIND_UNIFORMS } from './models/foliage-shader.js';
 
 const UP = new THREE.Vector3(0, 1, 0);
 const _m = new THREE.Matrix4();
@@ -924,12 +925,15 @@ export class RallyFlags {
     it.g.visible = true;
     it.g.position.set(x, y, z);
     it.flag.material = this.flagMat(color);
-    // wave
+    // wave coupled to unified world wind strength (brisk snap in storms, gentle flutter on calm days)
+    const windStr = Math.max(0.55, Math.min(2.2, (WIND_UNIFORMS.uWind && WIND_UNIFORMS.uWind.value.z) || 0.95));
+    const freq = 5.2 + windStr * 2.4;
+    const amp = 0.055 + windStr * 0.025;
     const p = it.geo.attributes.position;
     const base = this.flagBase;
     for (let i = 0; i < p.count; i++) {
       const u = base[i * 3] / 0.55;
-      p.array[i * 3 + 2] = Math.sin(time * 6 + u * 3.2) * 0.07 * u;
+      p.array[i * 3 + 2] = Math.sin(time * freq + u * 3.2) * amp * u;
     }
     p.needsUpdate = true;
   }

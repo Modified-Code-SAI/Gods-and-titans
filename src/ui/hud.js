@@ -477,6 +477,20 @@ export class Hud {
       onToggle: (open) => saveSettings({ rosterOpen: open }),
       muted: this.muted,
       onMute: (i, on, name) => this.message(on ? `${name} is muted: their chat is hidden for this match.` : `${name} is unmuted.`, 'system', { icon: '💬' }),
+      onFocus: (playerIndex) => {
+        const cam = game.renderer && game.renderer.camera;
+        if (!cam) return;
+        let spot = null;
+        for (const e of this.vs.entities.values()) {
+          if (e.o !== playerIndex) continue;
+          if (e.k === 'b' && e.t === 'town_center') { spot = e; break; }
+          if (!spot && (e.k === 'b' || e.k === 'u')) spot = e;
+        }
+        if (spot) {
+          sfx.play('click');
+          cam.centerOn(spot.ix ?? spot.x, spot.iy ?? spot.y);
+        }
+      },
     });
 
     this.market = new MarketView({ viewState: this.vs, onSend: (cmd) => game.command(cmd) });

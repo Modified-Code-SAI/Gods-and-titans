@@ -3,7 +3,7 @@
 // hidden when there is nobody else. Fake DOM.
 import { test, before } from 'node:test';
 import assert from 'node:assert/strict';
-import { RosterView, rosterGroups, standingText, rowTitle } from '../../src/ui/hud-roster.js';
+import { RosterView, rosterGroups, standingText, rowTitle, canFocusPlayer } from '../../src/ui/hud-roster.js';
 import { scoreOf } from '../../src/data/score.js';
 import { installFakeDom } from './fake-dom.js';
 
@@ -92,4 +92,29 @@ test('the speaker on another player\'s row mutes their chat for the match and un
   button(again).click();
   assert.deepEqual([...muted], []);
   assert.deepEqual(calls[1], [1, false, 'P1']);
+});
+
+test('roster draws relative score bars and enforces fog-safe click-to-focus (own/ally/replay only)', () => {
+  const vs = {
+    ...VS([P(0, 1, { stats: { gathered: 1000, faith: 0, killValue: 0 } }), P(1, 1, { stats: { gathered: 500, faith: 0, killValue: 0 } }), P(2, 2, { stats: { gathered: 2000, faith: 0, killValue: 0 } })]),
+    isAlly: (i) => i === 0 || i === 1,
+    revealAll: false,
+  };
+  assert.equal(canFocusPlayer(vs, 0), true, 'own row is focusable');
+  assert.equal(canFocusPlayer(vs, 1), true, 'ally row is focusable');
+  assert.equal(canFocusPlayer(vs, 2), false, 'enemy row never leaks location under fog');
+  const focused = [];
+  const view = new RosterView({ viewState: vs, onFocus: (i) => focused.push(i) });
+  view.update(0, true);
+  const rows = view.root.findAll('hud-roster-row');
+  assert.equal(rows[0].find('hud-roster-bar').hidden, false);
+  rows[0].click();
+  rows[1].click();
+  rows[2].click();
+  assert.deepEqual(focused, [0, 1], 'enemy click ignored under fog');
+
+  vs.revealAll = true;
+  view.update(1000, true);
+  rows[2].click();
+  assert.deepEqual(focused, [0, 1, 2], 'replay/spectator can focus any player');
 });
