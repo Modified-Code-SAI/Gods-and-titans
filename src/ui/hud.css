@@ -3710,6 +3710,9 @@
   gap: 0.55em;
 }
 .hud-boon-card {
+  --boon-accent: #e3b84f;
+  --boon-tint: rgba(227, 184, 79, 0.14);
+  --boon-tag-ink: #f6dc94;
   display: flex;
   flex-direction: column;
   align-items: flex-start;
@@ -3717,53 +3720,89 @@
   padding: 0.62em 0.72em 0.68em;
   text-align: left;
   border-radius: 5px;
-  border: 1px solid rgba(196, 146, 72, 0.52);
-  background: linear-gradient(180deg, rgba(36, 42, 62, 0.92), rgba(16, 19, 30, 0.96));
+  border: 1px solid color-mix(in srgb, var(--boon-accent) 44%, rgba(196, 146, 72, 0.38));
+  border-top: 2px solid var(--boon-accent);
+  background:
+    radial-gradient(ellipse 95% 58% at 50% 0%, var(--boon-tint), transparent 74%),
+    linear-gradient(180deg, rgba(34, 40, 58, 0.94), rgba(14, 17, 28, 0.97));
   color: var(--mw-ink);
   cursor: pointer;
   transition: transform 130ms cubic-bezier(0.16, 1, 0.3, 1), border-color 140ms ease, box-shadow 160ms ease;
 }
+.hud-boon-card.is-cat-offense {
+  --boon-accent: #f07656;
+  --boon-tint: rgba(240, 108, 76, 0.18);
+  --boon-tag-ink: #ffb69e;
+}
+.hud-boon-card.is-cat-defense {
+  --boon-accent: #68aef0;
+  --boon-tint: rgba(96, 168, 240, 0.18);
+  --boon-tag-ink: #b2dbff;
+}
+.hud-boon-card.is-cat-economy {
+  --boon-accent: #66cf8c;
+  --boon-tint: rgba(92, 206, 134, 0.17);
+  --boon-tag-ink: #b4f5c8;
+}
+.hud-boon-card.is-cat-divinity {
+  --boon-accent: #c492f8;
+  --boon-tint: rgba(188, 136, 248, 0.18);
+  --boon-tag-ink: #e4ccff;
+}
+.hud-boon-card.is-cat-tempo {
+  --boon-accent: #5cd6cf;
+  --boon-tint: rgba(84, 214, 206, 0.17);
+  --boon-tag-ink: #b2faf4;
+}
 .hud-boon-card.is-tier2 {
-  border-color: rgba(244, 196, 86, 0.75);
+  border-color: color-mix(in srgb, #f4c456 68%, var(--boon-accent));
+  border-top: 2px solid #ffd972;
   background:
-    radial-gradient(ellipse 90% 55% at 50% 0%, rgba(242, 184, 72, 0.16), transparent 72%),
-    linear-gradient(180deg, rgba(46, 38, 60, 0.94), rgba(18, 16, 28, 0.97));
+    radial-gradient(ellipse 95% 58% at 50% 0%, color-mix(in srgb, var(--boon-accent) 22%, rgba(242, 184, 72, 0.2)), transparent 74%),
+    linear-gradient(180deg, rgba(46, 38, 60, 0.95), rgba(18, 16, 28, 0.97));
+  box-shadow: inset 0 1px 0 rgba(255, 232, 152, 0.24);
 }
 .hud-boon-card:hover, .hud-boon-card:focus-visible {
   transform: translateY(-3px);
   border-color: #ffe699;
-  box-shadow: 0 0.45em 1.2em rgba(0, 0, 0, 0.65), 0 0 1em rgba(242, 198, 92, 0.42);
+  box-shadow: 0 0.45em 1.2em rgba(0, 0, 0, 0.65), 0 0 1.05em color-mix(in srgb, var(--boon-accent) 48%, rgba(242, 198, 92, 0.42));
   outline: none;
 }
-.hud-boon-card-top { width: 100%; display: flex; align-items: center; gap: 0.4em; }
-.hud-boon-card-ico { font-family: var(--mw-emoji); font-size: 1.35em; line-height: 1; }
+.hud-boon-card-top { width: 100%; display: flex; align-items: center; gap: 0.3em; flex-wrap: nowrap; }
+.hud-boon-card-ico { font-family: var(--mw-emoji); font-size: 1.3em; line-height: 1; flex-shrink: 0; }
 .hud-boon-card-tag {
-  padding: 0.12em 0.48em;
+  padding: 0.12em 0.44em;
   border-radius: 999px;
-  background: rgba(227, 184, 79, 0.16);
-  border: 1px solid rgba(227, 184, 79, 0.38);
-  font: 700 max(0.7em, 10px)/1.2 var(--mw-font-ui);
-  letter-spacing: 0.08em;
+  background: color-mix(in srgb, var(--boon-accent) 18%, rgba(0, 0, 0, 0.25));
+  border: 1px solid color-mix(in srgb, var(--boon-accent) 52%, transparent);
+  font: 700 max(0.68em, 10px)/1.2 var(--mw-font-ui);
+  letter-spacing: 0.06em;
   text-transform: uppercase;
-  color: var(--mw-gold);
+  white-space: nowrap;
+  flex-shrink: 0;
+  color: var(--boon-tag-ink);
 }
 .hud-boon-card-mythic {
-  padding: 0.12em 0.46em;
+  padding: 0.12em 0.42em;
   border-radius: 999px;
   background: linear-gradient(180deg, rgba(244, 198, 86, 0.32), rgba(164, 112, 240, 0.28));
   border: 1px solid rgba(255, 224, 134, 0.72);
-  font: 800 max(0.68em, 10px)/1.2 var(--mw-font-ui);
-  letter-spacing: 0.08em;
+  font: 800 max(0.66em, 10px)/1.2 var(--mw-font-ui);
+  letter-spacing: 0.06em;
   text-transform: uppercase;
+  white-space: nowrap;
+  flex-shrink: 0;
   color: #fff2b8;
 }
 .hud-boon-card-key {
   margin-left: auto;
-  padding: 0.1em 0.38em;
+  padding: 0.1em 0.36em;
   border-radius: 3px;
   background: rgba(0, 0, 0, 0.52);
   border: 1px solid rgba(227, 184, 79, 0.35);
-  font: 700 max(0.72em, 10px)/1.2 var(--mw-font-ui);
+  font: 700 max(0.7em, 10px)/1.2 var(--mw-font-ui);
+  white-space: nowrap;
+  flex-shrink: 0;
   color: var(--mw-gold-hi);
 }
 .hud-boon-card-name {
@@ -3884,14 +3923,14 @@
 }
 .hud-dialogue[hidden] { display: none !important; }
 .hud-dialogue.is-on { opacity: 1; transform: translate(-50%, 0); }
-.hud-dialogue.is-above-boon { bottom: calc(var(--hb) + 12.2em); }
+.hud-dialogue.is-above-boon { bottom: calc(var(--hb) + 14.1em); }
 /* When control-group chips are visible above the bottom bar, lift Oracle Boon Draft & Portrait Dialogue cleanly above them. */
 .hud:not(.is-replay):has(.hud-groups:not([hidden])) .hud-boon-wrap,
 .hud:not(.is-replay):has(.hud-groups:not([hidden])) .hud-dialogue {
   bottom: calc(var(--hb) + 3.35em);
 }
 .hud:not(.is-replay):has(.hud-groups:not([hidden])) .hud-dialogue.is-above-boon {
-  bottom: calc(var(--hb) + 14.7em);
+  bottom: calc(var(--hb) + 16.6em);
 }
 .hud:not(.is-replay):has(.hud-groups:not([hidden])).has-dialogue:not(.has-boon) .hud-msgs {
   bottom: calc(var(--hb) + 9.6em);

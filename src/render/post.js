@@ -243,6 +243,7 @@ uniform float uGlow;
 uniform vec3 uGlowColor;
 uniform vec2 uSunScreen;
 uniform float uShaftStrength;
+uniform float uTime;
 uniform float uSharpen;
 uniform vec2 uAspect;
 varying vec2 vUv;
@@ -297,8 +298,11 @@ void main() {
     float sunDist = length( toSun * vec2( uAspect.x, 1.0 ) );
     float sunBloom = ( 1.0 - smoothstep( 0.0, 1.15, sunDist ) ) * 0.48;
     float ang = atan( toSun.y, toSun.x );
-    float rays = 0.5 + 0.5 * sin( ang * 11.0 ) * 0.6 + 0.5 * sin( ang * 19.0 + 1.3 ) * 0.4;
-    float shafts = uShaftStrength * sunBloom * pow( max( 0.0, rays ), 1.8 ) * ( 0.35 + 0.65 * vUv.y );
+    float driftA = sin( ang * 11.0 + uTime * 0.14 );
+    float driftB = sin( ang * 19.0 - uTime * 0.09 + 1.3 );
+    float rays = 0.5 + 0.30 * driftA + 0.20 * driftB;
+    float breath = 0.90 + 0.10 * sin( uTime * 0.22 + sunDist * 2.4 );
+    float shafts = uShaftStrength * sunBloom * pow( max( 0.0, rays ), 1.8 ) * breath * ( 0.35 + 0.65 * vUv.y );
     col += uGlowColor * ( uGlow * ( farVeil + sunBloom * 0.45 ) + shafts * 0.16 ) * vis;
   }
   col *= uExposure;
@@ -495,6 +499,7 @@ export class PostFX {
       uGlowColor: { value: new THREE.Vector3(1, 1, 1) },
       uSunScreen: { value: new THREE.Vector2(0.75, 0.92) },
       uShaftStrength: { value: 0 },
+      uTime: { value: 0 },
       uSharpen: { value: 0 },
       uAspect: { value: new THREE.Vector2(1, 1) },
     }, defines);
@@ -735,6 +740,7 @@ export class PostFX {
     c.uGlowColor.value.fromArray(look.glowColor);
     c.uSunScreen.value.set(look.sunScreen[0], look.sunScreen[1]);
     c.uShaftStrength.value = look.shaftStrength || 0;
+    c.uTime.value = typeof t === 'number' && Number.isFinite(t) ? (Math.max(0, t * 0.001) % (200 * Math.PI)) : 0;
     c.uSharpen.value = this.renderScale < 0.999 ? look.sharpen : 0;
     const aspect = this.canvasW / Math.max(1, this.canvasH);
     c.uAspect.value.set(aspect > 1 ? aspect : 1, aspect > 1 ? 1 : 1 / aspect);

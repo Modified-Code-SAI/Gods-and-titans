@@ -5,6 +5,23 @@ import { el, setHidden } from './hud-dom.js';
 import { ORACLE_BOON_BY_ID } from '../data/progression.js';
 import { sfx } from '../audio/sfx.js';
 
+const BOON_CAT_BY_TAG = Object.freeze({
+  offense: 'offense',
+  siege: 'offense',
+  defense: 'defense',
+  economy: 'economy',
+  sustain: 'economy',
+  faith: 'divinity',
+  divinity: 'divinity',
+  tempo: 'tempo',
+  creatures: 'tempo',
+});
+
+/** Semantic category key for an Oracle Boon tag (used for instant-read card accents). */
+export function boonCategoryKey(tag) {
+  return BOON_CAT_BY_TAG[String(tag || '').toLowerCase()] || 'divinity';
+}
+
 export class BoonBar {
   /**
    * @param {{ onPick: (boonId: string) => void }} opts
@@ -94,7 +111,8 @@ export class BoonBar {
     this.choices.forEach((id, idx) => {
       const b = ORACLE_BOON_BY_ID[id];
       if (!b) return;
-      const btn = el('button', `hud-boon-card${b.tier >= 2 ? ' is-tier2' : ''}`,
+      const cat = boonCategoryKey(b.tag);
+      const btn = el('button', `hud-boon-card is-cat-${cat}${b.tier >= 2 ? ' is-tier2' : ''}`,
         el('div', 'hud-boon-card-top',
           el('span', 'hud-boon-card-ico', b.icon || '✨'),
           el('span', 'hud-boon-card-tag', b.tag || 'Blessing'),
@@ -105,6 +123,7 @@ export class BoonBar {
       btn.type = 'button';
       btn.tabIndex = -1;
       btn.dataset.boon = id;
+      btn.dataset.cat = cat;
       btn.addEventListener('pointerenter', (e) => { if (e && e.pointerType !== 'touch') sfx.play('hover'); });
       btn.addEventListener('click', () => this.pickIndex(idx));
       this.cards.appendChild(btn);
