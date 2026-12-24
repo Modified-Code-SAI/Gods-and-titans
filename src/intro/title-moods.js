@@ -8,7 +8,7 @@ export const MENU_HOUR = 17.4;
 /** Per-pantheon live 3D title lighting hour, weather preset, and mood caption. */
 export const PANTHEON_TITLE_MOODS = Object.freeze({
   greek: Object.freeze({ hour: MENU_HOUR, weather: 'off', label: 'Aegean Golden Hour' }),
-  norse: Object.freeze({ hour: 18.55, weather: 'snow', label: 'Nordic Snowfall Dusk' }),
+  norse: Object.freeze({ hour: 19.45, weather: 'snow', aurora: 1.0, label: 'Nordic Aurora Dusk' }),
   egyptian: Object.freeze({ hour: 15.6, weather: 'off', label: 'Heliopolis Sunblaze' }),
   celtic: Object.freeze({ hour: 6.2, weather: 'mist', label: 'Emerald Valley Mist' }),
   hindu: Object.freeze({ hour: 7.4, weather: 'off', label: 'Mount Meru Dawn' }),

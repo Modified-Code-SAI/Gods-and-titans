@@ -101,8 +101,12 @@ test('showcase peaceful stage supports all 10 pantheons with patron god and myth
   scene.dispose();
   const norse = new MenuScene({ canvas: {}, Renderer: FakeRenderer, pantheon: 'norse' });
   assert.equal(norse.renderer.weatherMode, 'snow', 'Norse showcase diorama enables gentle Nordic snowfall');
+  assert.ok(norse.sky.material.uniforms.uAurora.value > 0.5, 'Norse showcase illuminates polar Aurora Borealis in FilmSky');
   assert.equal(titleMoodFor('unknown').hour, MENU_HOUR);
   norse.dispose();
+  const greek = new MenuScene({ canvas: {}, Renderer: FakeRenderer, pantheon: 'greek' });
+  assert.equal(greek.sky.material.uniforms.uAurora.value, 0, 'Greek Aegean sky keeps aurora off');
+  greek.dispose();
   for (const pan of PANTHEON_LIST) assert.ok(PANTHEON_TITLE_MOODS[pan.id] && PANTHEON_TITLE_MOODS[pan.id].label, `mood exists for ${pan.id}`);
 });
 

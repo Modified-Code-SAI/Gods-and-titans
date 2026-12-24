@@ -32,7 +32,7 @@ import { sanitizeName, sanitizeChat } from '../net/protocol.js';
 import { el, setText, setStyle, setClass, setHidden, fmt, pct, hpColor, safeColor } from './hud-dom.js';
 import { formatClock, tierName, nameOf, leadText, stallText, pauseText, workerTasks, WORKER_TASKS, PEACE_WARNINGS, peaceStartText, peaceWarning, messageIcon, messageDwell, tauntDwell, relicChip, chatTarget, chatCommand, CHAT_HELP, hasAllies, pushHistory, evictIndex } from './hud-data.js';
 import { peaceClock } from '../sim/peace.js';
-import { SITE_ICON, siteChip, siteChipTitle, sacredStartText } from './hud-sites.js';
+import { SITE_ICON, siteChip, siteChipTitle, sacredStartText, orderedSites, knownRelicTargets } from './hud-sites.js';
 import { CardView } from './hud-card.js';
 import { InfoView } from './hud-info.js';
 import { Overlays } from './hud-overlays.js';
@@ -221,8 +221,12 @@ export class Hud {
     this.waveWarned = null; // the last wave whose "coming in 10 s" message is behind us
     // Sacred sites held by my side (and the Sacred Victory countdown when a side holds them all).
     this.siteText = el('span', 'hud-clock');
-    this.siteChip = el('div', 'hud-time hud-sites', el('i', 'hud-res-i', SITE_ICON), this.siteText);
+    this.siteChip = el('button', 'hud-time hud-sites is-btn', el('i', 'hud-res-i', SITE_ICON), this.siteText);
+    this.siteChip.type = 'button';
+    this.siteChip.tabIndex = -1;
     this.siteChip.hidden = true;
+    this.siteCycle = 0;
+    this.siteChip.addEventListener('click', () => this.cycleSite());
     // The daily challenge's twist (DESIGN 9.3), for the whole match: its icon and name, the rule in the tooltip.
     this.twistIcon = el('i', 'hud-res-i', '📅');
     this.twistText = el('span', 'hud-clock');
@@ -259,13 +263,26 @@ export class Hud {
     this.rWood.n.appendChild(this.rWoodRate);
     this.income = { gold: new IncomeMeter(), wood: new IncomeMeter(), sig: '' };
     this.rPop = res('is-pop', '👥', `Population — build Houses to raise the limit (up to ${POP_MAX})`);
-    this.rTier = res('is-tier', '🏛️', 'Settlement tier');
+    const tierVal = el('b', 'hud-res-v');
+    const tierBtn = el('button', 'hud-res is-tier is-btn', el('i', 'hud-res-i', '🏛️'), tierVal);
+    tierBtn.type = 'button';
+    tierBtn.tabIndex = -1;
+    tierBtn.title = 'Settlement tier — click to select & focus your Town Center';
+    tierBtn.addEventListener('click', () => this.focusTownCenter());
+    this.rTier = { n: tierBtn, v: tierVal };
     // Your pantheon: hover for its blessings and elite soldier (filled in by showPantheon).
     this.rPantheon = res('is-pantheon', '✦', 'Your pantheon');
     this.rPantheon.n.hidden = true;
-    // Relics (DESIGN 5.15): how many of the map's relics rest in my Temples; hover for their bonuses.
-    this.rRelics = res('is-relic', '💎', 'Relics');
-    this.rRelics.n.hidden = true;
+    // Relics (DESIGN 5.15): how many of the map's relics rest in my Temples; click to cycle discovered relics.
+    const relicVal = el('b', 'hud-res-v');
+    const relicBtn = el('button', 'hud-res is-relic is-btn', el('i', 'hud-res-i', '💎'), relicVal);
+    relicBtn.type = 'button';
+    relicBtn.tabIndex = -1;
+    relicBtn.title = 'Relics — click to jump between discovered Relics';
+    relicBtn.hidden = true;
+    this.relicCycle = 0;
+    relicBtn.addEventListener('click', () => this.cycleRelic());
+    this.rRelics = { n: relicBtn, v: relicVal };
     this.relicSig = '';
     // Active Blessings chip: clickable button opening the grouped Active Blessings Ledger popover.
     const boonVal = el('b', 'hud-res-v');
@@ -795,7 +812,42 @@ export class Hud {
     if (sig === this.relicSig) return;
     this.relicSig = sig;
     setText(this.rRelics.v, `${c.count}/${c.total}`);
-    this.rRelics.n.title = c.title;
+    this.rRelics.n.title = `${c.title}\nClick to jump between discovered Relics.`;
+  }
+
+  /** Cycle camera across Sacred Sites (contested/neutral first). */
+  cycleSite() {
+    const sites = orderedSites(this.vs);
+    if (!sites.length) return;
+    const s = sites[this.siteCycle % sites.length];
+    this.siteCycle = (this.siteCycle + 1) % sites.length;
+    sfx.play('click');
+    const cam = this.game.renderer && this.game.renderer.camera;
+    if (cam && typeof cam.centerOn === 'function') cam.centerOn(s.x, s.y);
+  }
+
+  /** Cycle camera across fog-safe known/discovered Relics (free unclaimed first). */
+  cycleRelic() {
+    const list = knownRelicTargets(this.vs);
+    if (!list.length) {
+      this.showError('Explore the map to discover Relics.');
+      return;
+    }
+    const r = list[this.relicCycle % list.length];
+    this.relicCycle = (this.relicCycle + 1) % list.length;
+    sfx.play('click');
+    const cam = this.game.renderer && this.game.renderer.camera;
+    if (cam && typeof cam.centerOn === 'function') cam.centerOn(r.x, r.y);
+  }
+
+  /** Select and focus the player's Town Center from the top-right Age/Tier pill. */
+  focusTownCenter() {
+    const tc = [...this.vs.entities.values()].find((e) => e.k === 'b' && e.o === this.vs.myIndex && e.t === 'town_center');
+    if (!tc) return;
+    sfx.play('click');
+    if (this.game.selection) this.game.selection.set([tc.id]);
+    const cam = this.game.renderer && this.game.renderer.camera;
+    if (cam && typeof cam.centerOn === 'function') cam.centerOn(tc.x, tc.y);
   }
 
   /** Active Blessings chip & non-blocking Oracle Boon Draft Bar. */

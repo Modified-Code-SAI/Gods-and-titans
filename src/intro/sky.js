@@ -30,6 +30,7 @@ uniform vec3 uMoon;
 uniform vec3 uMoonDir;
 uniform float uNight;
 uniform float uTime;
+uniform float uAurora;
 varying vec3 vDir;
 
 float hash( vec2 p ) { return fract( sin( dot( p, vec2( 127.1, 311.7 ) ) ) * 43758.5453 ); }
@@ -80,6 +81,19 @@ void main() {
   // under the horizon the haze the far land fades into
   col = mix( col, uHaze, smoothstep( 0.015, -0.035, y ) );
 
+  // polar Aurora Borealis ribbons draping across the northern sky band (visible from both elevated diorama pitch & low shots)
+  if ( uAurora > 0.01 && y > -0.18 ) {
+    float az = atan( d.x, d.z );
+    float drift = fbm( vec2( az * 2.4 + uTime * 0.04, y * 6.5 - uTime * 0.02 ) );
+    float band1 = sin( az * 3.2 + y * 5.0 + uTime * 0.25 + drift * 3.1 );
+    float band2 = sin( az * 5.0 - y * 4.0 - uTime * 0.19 + drift * 2.5 + 1.4 );
+    float curtain = exp( -abs( band1 ) * 2.8 ) * 0.85 + exp( -abs( band2 ) * 3.8 ) * 0.55;
+    float vMask = smoothstep( -0.17, -0.085, y ) * ( 1.0 - smoothstep( 0.05, 0.26, y ) );
+    float rays = 0.56 + 0.44 * sin( az * 26.0 + uTime * 0.75 + drift * 5.5 );
+    vec3 aCol = mix( vec3( 0.10, 0.96, 0.72 ), vec3( 0.56, 0.28, 0.98 ), smoothstep( -0.12, -0.03, y ) );
+    col += aCol * curtain * vMask * rays * uAurora * 0.88;
+  }
+
   col += uSun * ( pow( sunAmt, 900.0 ) * 40.0 + pow( sunAmt, 24.0 ) * 0.45 ) * smoothstep( -0.04, 0.02, y );
   float moonAmt = max( dot( d, uMoonDir ), 0.0 );
   col += uMoon * ( pow( moonAmt, 1400.0 ) * 14.0 + pow( moonAmt, 40.0 ) * 0.2 + pow( moonAmt, 6.0 ) * 0.03 ) * smoothstep( -0.04, 0.02, y );
@@ -110,6 +124,7 @@ export class FilmSky {
         uMoonDir: { value: new THREE.Vector3(0, 1, 0) },
         uNight: { value: 0 },
         uTime: { value: 0 },
+        uAurora: { value: 0 },
       },
     });
     this.mesh = new THREE.Mesh(new THREE.SphereGeometry(RADIUS, 40, 20), this.material);
@@ -123,7 +138,7 @@ export class FilmSky {
    * @param {{ x: number, y: number, z: number }} at the camera (the dome is always round it)
    * @param {number} seconds film time, drifting the clouds
    */
-  update(s, at, seconds) {
+  update(s, at, seconds, aurora = 0) {
     const u = this.material.uniforms;
     u.uZenith.value.copy(s.skyZenith);
     u.uHorizon.value.copy(s.skyHorizon);
@@ -137,6 +152,7 @@ export class FilmSky {
     u.uMoonDir.value.copy(s.moonDir);
     u.uNight.value = s.night;
     u.uTime.value = seconds;
+    u.uAurora.value = Math.max(0, Math.min(1, aurora || 0));
     this.mesh.position.set(at.x, at.y, at.z);
   }
 

@@ -77,7 +77,7 @@ export class MenuScene {
   }
 
   paintSky() {
-    this.sky.update(this.renderer.atmo.state, this.renderer.threeCamera.position, this.t);
+    this.sky.update(this.renderer.atmo.state, this.renderer.threeCamera.position, this.t, this.mood ? this.mood.aurora || 0 : 0);
   }
 
   draw(now) {
