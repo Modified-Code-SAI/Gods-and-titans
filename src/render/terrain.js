@@ -31,7 +31,7 @@ import { heightAt } from './height.js';
 import { patchFowMaterial, FOW_UNIFORMS } from './fog.js';
 import { patchWorldMaterial } from './shading.js';
 import { LAYER, LAYER_COUNT, createTerrainTextures } from './terrain-textures.js';
-import { WATER_LEVEL, buildWater, setWaterQuality } from './terrain-water.js';
+import { WATER_LEVEL, buildWater, setWaterQuality, setWaterMood } from './terrain-water.js';
 import { FIELD_RES, SHORE_MIN, SHORE_MAX, RISE_MAX, groundField } from './ground-field.js';
 
 export { WATER_LEVEL, buildWater };
@@ -940,6 +940,10 @@ export function createTerrain(map, { quality = 'medium' } = {}) {
         textures.detail.anisotropy = ANISOTROPY[next];
         textures.detail.needsUpdate = true;
       }
+    },
+    /** Harmonize water palette & nocturnal glow with Solo Ascension Mutators. */
+    setMutatorMood(id) {
+      if (water) setWaterMood(water.material, id);
     },
     dispose() {
       group.removeFromParent();

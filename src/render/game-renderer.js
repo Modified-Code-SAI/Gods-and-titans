@@ -1264,8 +1264,11 @@ export class GameRenderer {
         const dstDef = dst.k === 'u' ? UNITS[dst.t] : null;
         const share = dstDef && dstDef.hp > 0 ? Math.min(1, (ev.amount || 0) / dstDef.hp) : 0;
         const heavy = !!(srcDef && (srcDef.class === 'god' || srcDef.class === 'titan' || srcDef.class === 'siege'));
-        const showDmg = !!(src && src.o === vs.myIndex && (heavy || (ev.amount || 0) >= 42));
-        this.pendingHits.push({ t: this.time + delay, id: ev.dst, el, sx, sy, share, heavy, dmg: showDmg ? Math.round(ev.amount || 0) : 0 });
+        const crit = !!(srcDef && srcDef.attack && srcDef.attack.damage > 0
+          && Array.isArray(srcDef.passives) && srcDef.passives.some((p) => p && p.type === 'critical')
+          && (ev.amount || 0) >= srcDef.attack.damage * 1.45);
+        const showDmg = !!(src && src.o === vs.myIndex && (heavy || crit || (ev.amount || 0) >= 42));
+        this.pendingHits.push({ t: this.time + delay, id: ev.dst, el, sx, sy, share, heavy, crit, dmg: showDmg ? Math.round(ev.amount || 0) : 0 });
         break;
       }
       case 'death': {
@@ -1552,18 +1555,19 @@ export class GameRenderer {
         x += (Math.random() - 0.5) * b.size * 0.5;
         y += (Math.random() - 0.5) * b.size * 0.4 + b.size * 0.15;
       }
-      const isBig = !!(h.heavy || h.dmg >= 75);
+      const isBig = !!(h.heavy || h.crit || h.dmg >= 75);
       this.vfx.spawnHit({ x, y, h: this.aimHeight(h.id, b ? 0.45 : 0.55), el: h.el, heavy: isBig, building: !!b });
       if (isBig && this.lightPools) {
-        const poolCol = ELEMENT_POOL_COLORS[h.el] || ELEMENT_POOL_COLORS.fire;
-        this.lightPools.addPulse(x, this.terrain.height(x, y) + 0.06, y, 2.8, poolCol, 0.46, 0.28);
+        const poolCol = h.crit ? ELEMENT_POOL_COLORS.holy : (ELEMENT_POOL_COLORS[h.el] || ELEMENT_POOL_COLORS.fire);
+        this.lightPools.addPulse(x, this.terrain.height(x, y) + 0.06, y, h.crit ? 3.4 : 2.8, poolCol, h.crit ? 0.62 : 0.46, h.crit ? 0.34 : 0.28);
       }
-      if (h.heavy || (h.share || 0) >= 0.28) {
-        this.vfx.addShake(Math.min(0.14, 0.035 + (h.share || 0) * 0.12 + (h.heavy ? 0.035 : 0)), x, y);
+      if (h.heavy || h.crit || (h.share || 0) >= 0.28) {
+        this.vfx.addShake(Math.min(0.16, 0.035 + (h.share || 0) * 0.12 + (h.heavy ? 0.035 : 0) + (h.crit ? 0.045 : 0)), x, y);
       }
       if (h.dmg > 0) {
-        const dmgCol = h.el === 'lightning' ? '#a6e1ff' : h.el === 'fire' || h.el === 'sun' ? '#ff9f4a' : h.el === 'holy' ? '#fff09a' : isBig ? '#ff7d5c' : '#ffe4b8';
-        this.showFloatingText(x + (Math.random() - 0.5) * 0.35, y, `-${h.dmg}`, dmgCol, this.aimHeight(h.id, 0.85) + 0.35, isBig ? 0.88 : 0.72);
+        const dmgCol = h.crit ? '#ffe36e' : h.el === 'lightning' ? '#a6e1ff' : h.el === 'fire' || h.el === 'sun' ? '#ff9f4a' : h.el === 'holy' ? '#fff09a' : isBig ? '#ff7d5c' : '#ffe4b8';
+        const txt = h.crit ? `-${h.dmg}!` : `-${h.dmg}`;
+        this.showFloatingText(x + (Math.random() - 0.5) * 0.35, y, txt, dmgCol, this.aimHeight(h.id, 0.85) + 0.35, h.crit ? 1.02 : isBig ? 0.88 : 0.72);
       }
       if (!b) {
         const v = this.units.get(h.id);
@@ -2786,6 +2790,7 @@ export class GameRenderer {
   /** Switch or clear the Solo Ascension Mutator atmospheric grade (e.g. 'blood_moon', 'wrath_titans', 'oracle_storm', or null). */
   setMutatorMood(id) {
     this.mutatorId = typeof id === 'string' && id !== 'none' ? id : null;
+    if (this.terrain && typeof this.terrain.setMutatorMood === 'function') this.terrain.setMutatorMood(this.mutatorId);
     if (this.sun && this.hemi) {
       this.updateLook(true);
       this.updateWeather();

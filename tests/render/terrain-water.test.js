@@ -10,7 +10,7 @@ export async function resolve(spec, ctx, next) {
 }`)}`);
 
 const THREE = await import('three');
-const { buildWater, setWaterQuality } = await import('../../src/render/terrain-water.js');
+const { buildWater, setWaterQuality, setWaterMood } = await import('../../src/render/terrain-water.js');
 const { WIND_UNIFORMS } = await import('../../src/render/models/foliage-shader.js');
 
 test('buildWater binds shared WIND_UNIFORMS.uWind and renders wind-driven swells & storm whitecaps', () => {
@@ -25,6 +25,10 @@ test('buildWater binds shared WIND_UNIFORMS.uWind and renders wind-driven swells
   assert.strictEqual(mesh.material.uniforms.uWind, WIND_UNIFORMS.uWind, 'water shares global WIND_UNIFORMS.uWind');
   assert.match(mesh.material.fragmentShader, /\buWind\b/, 'WATER_FS steers ripples and chop by uWind');
   assert.match(mesh.material.fragmentShader, /whitecap/, 'WATER_FS renders storm whitecaps');
+  setWaterMood(mesh.material, 'blood_moon');
+  assert.ok(mesh.material.uniforms.uGlow.value.r > mesh.material.uniforms.uGlow.value.b, 'Blood Moon tints nocturnal water glow crimson');
+  setWaterMood(mesh.material, null);
+  assert.ok(mesh.material.uniforms.uGlow.value.b > mesh.material.uniforms.uGlow.value.r, 'clearing mutator restores cool cyan water glow');
   setWaterQuality(mesh.material, false);
   assert.equal('WATER_HQ' in mesh.material.defines, false, 'Low quality clears WATER_HQ cleanly');
   mesh.geometry.dispose();

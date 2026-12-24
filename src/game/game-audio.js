@@ -83,7 +83,11 @@ export function playCombatSound(game, ev) {
       if (p) {
         const s = ev.src ? vs.entities.get(ev.src) : null;
         const srcDef = s ? (s.k === 'b' ? BUILDINGS[s.t] : UNITS[s.t]) : null;
-        const [hName, hVol] = impactSound({ kind: p.e.k, id: p.e.t, def: p.e.k === 'b' ? BUILDINGS[p.e.t] : UNITS[p.e.t] }, srcDef ? { def: srcDef } : null);
+        const [hName, hVol] = impactSound(
+          { kind: p.e.k, id: p.e.t, def: p.e.k === 'b' ? BUILDINGS[p.e.t] : UNITS[p.e.t] },
+          srcDef ? { def: srcDef } : null,
+          ev.amount || 0,
+        );
         game.worldSound(hName, p.x, p.y, hVol);
         const cam = game.renderer && game.renderer.camera;
         if (cam && cam.target && Math.hypot(p.x - cam.target.x, p.y - cam.target.y) < 20 * hearingScale(cam)) {

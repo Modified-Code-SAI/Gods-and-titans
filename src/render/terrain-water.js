@@ -360,3 +360,21 @@ export function setWaterQuality(mat, hq) {
   mat.defines = want ? { WATER_HQ: '' } : {};
   mat.needsUpdate = true;
 }
+
+/** Ascension Mutator water palettes (matching MUTATOR_MOODS sky/mote/raven grades). */
+export const WATER_MOODS = Object.freeze({
+  default: Object.freeze({ shallow: '#38cdb9', mid: '#119097', deep: '#07506c', glow: '#1ec8e0' }),
+  blood_moon: Object.freeze({ shallow: '#442630', mid: '#1e101c', deep: '#0e070e', glow: '#7a1c26' }),
+  wrath_titans: Object.freeze({ shallow: '#3d7d6e', mid: '#174e56', deep: '#0a2634', glow: '#b8561c' }),
+  oracle_storm: Object.freeze({ shallow: '#3a9ec0', mid: '#184e8c', deep: '#0c1d4a', glow: '#4e5ed6' }),
+});
+
+/** Retint ocean, river & lake water colors and nocturnal shoreline glow for an Ascension Mutator. */
+export function setWaterMood(mat, mutatorId = null) {
+  if (!mat || !mat.uniforms) return;
+  const p = (mutatorId && WATER_MOODS[mutatorId]) || WATER_MOODS.default;
+  if (mat.uniforms.uShallow) mat.uniforms.uShallow.value.set(p.shallow);
+  if (mat.uniforms.uMid) mat.uniforms.uMid.value.set(p.mid);
+  if (mat.uniforms.uDeep) mat.uniforms.uDeep.value.set(p.deep);
+  if (mat.uniforms.uGlow) mat.uniforms.uGlow.value.set(p.glow);
+}
