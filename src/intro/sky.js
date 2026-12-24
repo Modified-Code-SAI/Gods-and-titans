@@ -81,6 +81,38 @@ void main() {
   // under the horizon the haze the far land fades into
   col = mix( col, uHaze, smoothstep( 0.015, -0.035, y ) );
 
+  // painterly backlit horizon cloud wisps across the upper diorama vista (seamless 360-degree wrap)
+  if ( y > -0.175 && y < 0.22 ) {
+    vec2 hDir = d.xz / max( length( d.xz ), 0.001 );
+    vec2 hUv = vec2( hDir.x * 3.1 + hDir.y * 1.6 + uTime * 0.018, hDir.y * 3.1 - hDir.x * 1.6 + y * 18.0 );
+    float hc = fbm( hUv );
+    float hc2 = fbm( hUv * 2.1 + vec2( 4.2 - uTime * 0.011, 1.7 ) );
+    float wisp = smoothstep( 0.42, 0.74, hc * 0.65 + hc2 * 0.35 );
+    float hMask = smoothstep( -0.17, -0.105, y ) * ( 1.0 - smoothstep( 0.06, 0.22, y ) );
+    float rimSun = pow( max( dot( normalize( vec3( d.x, max( d.y, 0.04 ), d.z ) ), uSunDir ), 0.0 ), 2.2 );
+    float crest = smoothstep( 0.48, 0.76, hc2 );
+    vec3 cBelly = mix( uZenith * 0.62, uHaze * 0.78, 0.45 );
+    vec3 cCrest = uHorizon * 1.55 + uSun * ( 0.45 + 0.55 * rimSun );
+    vec3 cLit = mix( cBelly, cCrest, 0.28 + 0.72 * crest * ( 0.35 + 0.65 * rimSun ) );
+    col = mix( col, cLit, wisp * hMask * ( 0.54 - 0.16 * uNight ) );
+  }
+
+  // twilight horizon starlight peeking through evening & night dioramas (isotropic pinpoint stars)
+  if ( uNight > 0.08 && y > -0.155 && y < 0.08 ) {
+    vec2 sDir = d.xz / max( length( d.xz ), 0.001 );
+    float sAng = atan( sDir.y, sDir.x );
+    vec2 sP = vec2( ( sAng + 3.14159265 ) * 195.0, ( y + 0.18 ) * 195.0 );
+    vec2 sGrid = floor( sP );
+    vec2 sLoc = fract( sP ) - 0.5;
+    float sh = hash( sGrid );
+    vec2 sOff = vec2( hash( sGrid + vec2( 1.7, 3.1 ) ), hash( sGrid + vec2( 5.3, 9.2 ) ) ) * 0.56 - 0.28;
+    float st = step( 0.9905, sh ) * ( 1.0 - smoothstep( 0.02, 0.22, length( sLoc - sOff ) ) );
+    st *= 0.6 + 0.4 * sin( uTime * 2.4 + sh * 60.0 );
+    float sMask = smoothstep( -0.15, -0.085, y ) * ( 1.0 - smoothstep( 0.02, 0.08, y ) );
+    vec3 starTint = mix( vec3( 0.80, 0.88, 1.0 ), vec3( 1.0, 0.92, 0.78 ), fract( sh * 31.7 ) );
+    col += starTint * st * sMask * smoothstep( 0.08, 0.46, uNight ) * 1.65;
+  }
+
   // polar Aurora Borealis ribbons draping across the northern sky band (visible from both elevated diorama pitch & low shots)
   if ( uAurora > 0.01 && y > -0.18 ) {
     float az = atan( d.x, d.z );
