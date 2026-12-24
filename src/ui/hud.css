@@ -101,8 +101,47 @@
   background: linear-gradient(90deg, transparent, rgba(227, 184, 79, 0.65) 18%, rgba(255, 231, 163, 0.85) 50%, rgba(227, 184, 79, 0.65) 82%, transparent);
   pointer-events: none;
 }
-/* Photo mode (src/ui/photo-mode.js): every part of the interface hidden but the tip, which fades. */
-#hud-root.is-photo > :not(.hud-photo-tip):not(.hud-photo-flash) { visibility: hidden !important; }
+/* Photo mode (src/ui/photo-mode.js): every part of the interface hidden but the tip and auto-fading director dock. */
+#hud-root.is-photo > :not(.hud-photo-tip):not(.hud-photo-flash):not(.hud-photo-dock) { visibility: hidden !important; }
+.hud-photo-dock {
+  position: absolute;
+  left: 50%;
+  bottom: 1.4em;
+  transform: translateX(-50%);
+  z-index: 45;
+  display: inline-flex;
+  align-items: center;
+  gap: 0.45em;
+  padding: 0.42em 0.58em;
+  border-radius: 999px;
+  border: 1px solid rgba(227, 184, 79, 0.52);
+  background: linear-gradient(180deg, rgba(16, 20, 32, 0.9), rgba(8, 10, 18, 0.94));
+  box-shadow: 0 8px 26px rgba(0, 0, 0, 0.65), inset 0 1px 0 rgba(255, 232, 168, 0.14);
+  pointer-events: auto;
+  transition: opacity 0.45s ease;
+}
+.hud-photo-dock.is-idle { opacity: 0.24; }
+.hud-photo-dock:hover, .hud-photo-dock:focus-within { opacity: 1; }
+.hud-photo-btn {
+  padding: 0.34em 0.78em;
+  border-radius: 999px;
+  border: 1px solid rgba(196, 146, 72, 0.4);
+  background: rgba(255, 255, 255, 0.05);
+  color: var(--mw-ink);
+  font: 700 max(0.8em, 12px)/1.2 var(--mw-font-ui);
+  letter-spacing: 0.03em;
+  white-space: nowrap;
+  cursor: pointer;
+  transition: border-color 140ms ease, background 140ms ease, color 140ms ease, transform 120ms ease;
+}
+.hud-photo-btn:hover { border-color: var(--mw-gold-hi); color: #fff6dc; background: rgba(227, 184, 79, 0.16); transform: translateY(-1px); }
+.hud-photo-btn.is-snap {
+  border-color: rgba(255, 220, 120, 0.85);
+  background: linear-gradient(180deg, #f0c95c, #b88224);
+  color: #1f1304;
+  text-shadow: 0 1px 0 rgba(255, 244, 206, 0.45);
+}
+.hud-photo-btn.is-snap:hover { background: linear-gradient(180deg, #ffe082, #d4982c); color: #190e02; }
 .hud-photo-tip {
   position: absolute;
   top: 1.2em;
@@ -2674,6 +2713,27 @@
 /* ------------------------------------------------------------ campaign objectives (hud-campaign.js) */
 
 .hud-mission .hud-guide-step { margin-bottom: 0.45em; }
+.hud-guide .hud-guide-step.is-focusable {
+  position: relative;
+  padding: 0.22em 1.35em 0.22em 0.28em;
+  margin: 0 -0.28em 0.35em;
+  border-radius: 5px;
+  cursor: pointer;
+  transition: background 140ms ease, box-shadow 140ms ease;
+}
+.hud-guide .hud-guide-step.is-focusable::after {
+  content: '⌖';
+  position: absolute;
+  right: 0.3em;
+  top: 50%;
+  transform: translateY(-50%);
+  font: 700 0.95em/1 var(--mw-font-ui);
+  color: rgba(242, 200, 96, 0.68);
+}
+.hud-guide .hud-guide-step.is-focusable:hover {
+  background: rgba(227, 184, 79, 0.14);
+  box-shadow: inset 0 0 0 1px rgba(242, 200, 96, 0.45);
+}
 .hud-mission-progress { margin-left: 0.5em; font: 700 0.92em/1 var(--mw-font-ui); color: var(--mw-gold-hi); font-variant-numeric: tabular-nums; white-space: nowrap; }
 .hud-tips-step.is-optional { font-style: italic; }
 .hud-tips-step.is-protect .hud-tips-check { border-style: dashed; }

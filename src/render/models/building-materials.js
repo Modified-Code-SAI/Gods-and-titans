@@ -677,18 +677,24 @@ void main() {
   float r = length(p);
   if (r > 1.0) discard;
   float a = atan(p.y, p.x);
-  float arms = sin(a * 3.0 + log(r + 0.04) * 5.5 - uTime * 3.2);
-  float arms2 = sin(a * 5.0 - log(r + 0.04) * 3.0 + uTime * 1.7);
-  float band = smoothstep(-0.2, 0.9, arms) * 0.75 + smoothstep(0.3, 1.0, arms2) * 0.35;
-  vec3 col = mix(uColC, uColB, band);
-  col = mix(col, uColA, smoothstep(0.55, 0.0, r) * 0.9);
-  col += vec3(1.0) * pow(max(0.0, 1.0 - r * 2.4), 2.0);
-  float edge = smoothstep(1.0, 0.82, r);
-  float rim = smoothstep(0.78, 0.95, r) * edge;
-  col += uColB * rim * 0.8;
+  float lr = log(r + 0.045);
+  float arms = sin(a * 3.0 + lr * 5.6 - uTime * 3.1);
+  float arms2 = sin(a * 5.0 - lr * 3.2 + uTime * 1.8);
+  float wisps = pow(max(0.0, sin(a * 7.0 + lr * 8.5 - uTime * 4.2) * sin(r * 11.0 - uTime * 3.4)), 2.6);
+  float band = smoothstep(-0.22, 0.88, arms) * 0.72 + smoothstep(0.28, 1.0, arms2) * 0.34;
+  // subtle mid-ring tunnel darkening frames the radiant inner eye for dimensional depth
+  float depth = 1.0 - smoothstep(0.10, 0.36, r) * (1.0 - smoothstep(0.36, 0.76, r)) * 0.34;
+  vec3 col = mix(uColC, uColB, clamp(band, 0.0, 1.0)) * depth;
+  col = mix(col, uColA, smoothstep(0.52, 0.0, r) * 0.92);
+  col += mix(uColA, vec3(1.0), 0.55) * wisps * 0.65 * smoothstep(0.95, 0.25, r);
+  col += vec3(1.0, 0.98, 0.92) * pow(max(0.0, 1.0 - r * 2.65), 2.3);
+  float edge = smoothstep(1.0, 0.80, r);
+  float rim = smoothstep(0.76, 0.95, r) * edge;
+  float rimSpark = 0.72 + 0.28 * sin(a * 8.0 + uTime * 2.6);
+  col += mix(uColB, uColA, 0.35) * rim * rimSpark * 0.92;
   float gain = uGain;
   #ifdef TONE_MAPPING
-  gain = 0.75;
+  gain = 0.78;
   #endif
   gl_FragColor = vec4(col * edge * gain, edge);
   #include <tonemapping_fragment>

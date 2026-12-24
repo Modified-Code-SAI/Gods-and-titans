@@ -444,7 +444,12 @@ export class Game {
     // Photo mode (src/ui/photo-mode.js): the interface and the overlays out of the picture, P saves it,
     // T / W cycle Time-of-Day & Weather live and restore cleanly when leaving Photo Mode.
     this._photoSavedLook = null;
-    this.photo = new PhotoMode({ root: this.hudRoot, onChange: (on) => {
+    this.photo = new PhotoMode({
+      root: this.hudRoot,
+      onShot: () => this.takePhoto(),
+      onTime: () => this.cyclePhotoTime(),
+      onWeather: () => this.cyclePhotoWeather(),
+      onChange: (on) => {
       const r = this.renderer;
       if (r && typeof r.setPhotoMode === 'function') r.setPhotoMode(on);
       if (on && r) {
@@ -1023,6 +1028,7 @@ export class Game {
     const next = PHOTO_TIMES[(idx + 1) % PHOTO_TIMES.length];
     this.renderer.setTimeOfDay(next.id);
     this.needsRender = true;
+    this.photo.setLookLabels({ time: next.label });
     this.photo.showTip(`Photo mode · Time: ${next.label} · T time · W weather · P saves a picture`);
     return true;
   }
@@ -1035,6 +1041,7 @@ export class Game {
     const next = PHOTO_WEATHERS[(idx + 1) % PHOTO_WEATHERS.length];
     this.renderer.setWeather(next.id);
     this.needsRender = true;
+    this.photo.setLookLabels({ weather: next.label });
     this.photo.showTip(`Photo mode · Weather: ${next.label} · T time · W weather · P saves a picture`);
     return true;
   }

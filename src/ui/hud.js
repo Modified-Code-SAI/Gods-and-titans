@@ -563,7 +563,18 @@ export class Hud {
     });
 
     // The guided first match shows its objectives where the checklist would be (and no gameplay tips).
-    this.tutorial = game.tutorial ? new TutorialView(root, { director: game.tutorial }) : null;
+    this.tutorial = game.tutorial
+      ? new TutorialView(root, {
+        director: game.tutorial,
+        onFocus: (pt) => {
+          const cam = game.renderer && game.renderer.camera;
+          if (cam && pt) {
+            sfx.play('click');
+            cam.centerOn(pt.x, pt.y);
+          }
+        },
+      })
+      : null;
     // A campaign mission shows its objectives there too (and no checklist or gameplay tips).
     this.missionView = !game.tutorial && game.mission
       ? new CampaignView(root, {

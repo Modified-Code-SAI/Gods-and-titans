@@ -31,8 +31,9 @@ export class TutorialView {
    * @param {HTMLElement} root the HUD root (the panel is appended to it)
    * @param {{ director: object }} o the TutorialDirector
    */
-  constructor(root, { director }) {
+  constructor(root, { director, onFocus = null }) {
     this.director = director;
+    this.onFocus = typeof onFocus === 'function' ? onFocus : null;
     this.last = -Infinity;
     this.sig = '';
     this.flashUntil = 0;
@@ -51,9 +52,17 @@ export class TutorialView {
       return d;
     });
     this.foot = el('div', 'hud-tips-foot', tutorialFooterText());
+    this.stepRow = el('div', 'hud-guide-step', this.icon, this.title);
+    if (this.onFocus) {
+      this.stepRow.addEventListener('click', (e) => {
+        e.stopPropagation();
+        const t = !this.director.finished && typeof this.director.target === 'function' ? this.director.target() : null;
+        if (t && Number.isFinite(t.x) && Number.isFinite(t.y)) this.onFocus(t);
+      });
+    }
     this.el = el('section', 'hud-tips hud-guide hud-panel',
       el('header', 'hud-tips-head', el('b', 'hud-tips-title', 'Learn to Play'), this.count),
-      el('div', 'hud-guide-step', this.icon, this.title),
+      this.stepRow,
       this.text,
       this.progress,
       this.dots,
@@ -87,6 +96,10 @@ export class TutorialView {
     if (!v) return;
     const footText = tutorialFooterText();
     if (this.foot.textContent !== footText) setText(this.foot, footText);
+    const tgt = this.onFocus && typeof d.target === 'function' ? d.target() : null;
+    const canFocus = !!(tgt && Number.isFinite(tgt.x) && Number.isFinite(tgt.y));
+    setClass(this.stepRow, 'is-focusable', canFocus);
+    this.stepRow.title = canFocus ? 'Click to jump camera to this step' : '';
     const sig = `${d.index}|${v.text}|${v.progress}`;
     if (sig === this.sig) return;
     this.sig = sig;

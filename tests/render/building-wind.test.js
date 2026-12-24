@@ -11,7 +11,7 @@ export async function resolve(spec, ctx, next) {
   return next(spec, ctx);
 }`)}`);
 
-const { teamMaterial } = await import('../../src/render/models/building-materials.js');
+const { teamMaterial, vortexMaterial } = await import('../../src/render/models/building-materials.js');
 const { WIND_UNIFORMS } = await import('../../src/render/models/foliage-shader.js');
 
 test('building team cloth banners bind global WIND_UNIFORMS.uWind in shader compile', () => {
@@ -25,4 +25,11 @@ test('building team cloth banners bind global WIND_UNIFORMS.uWind in shader comp
   assert.equal(fakeShader.uniforms.uWind, WIND_UNIFORMS.uWind, 'team banner shares global wind uniform');
   assert.match(fakeShader.vertexShader, /uniform vec4 uWind;/);
   assert.match(fakeShader.vertexShader, /uWind\.x \* \(wave \+ lean\)/);
+});
+
+test('Titan Gate vortex shader includes multi-depth cosmic wisps and low-tier tone mapping cap', () => {
+  const vm = vortexMaterial('#ffe89a', '#8c5cf6', '#1e1040');
+  assert.match(vm.fragmentShader, /float wisps =/);
+  assert.match(vm.fragmentShader, /float depth =/);
+  assert.match(vm.fragmentShader, /#ifdef TONE_MAPPING/);
 });

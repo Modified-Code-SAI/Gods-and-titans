@@ -44,6 +44,29 @@ test('the mode marks the HUD root, shows a tip, tells its owner, and lets go cle
   assert.equal(root.classList.contains('is-photo'), false);
 });
 
+test('PhotoMode mounts interactive director dock buttons when callbacks are supplied and updates labels', () => {
+  const root = document.createElement('div');
+  let shots = 0;
+  let times = 0;
+  let weathers = 0;
+  const pm = new PhotoMode({ root, onShot: () => shots++, onTime: () => times++, onWeather: () => weathers++ });
+  pm.set(true);
+  const dock = root.find('hud-photo-dock');
+  assert.ok(dock, 'director dock mounted in photo mode');
+  dock.find('is-snap').click();
+  dock.find('is-time').click();
+  dock.find('is-weather').click();
+  assert.equal(shots, 1);
+  assert.equal(times, 1);
+  assert.equal(weathers, 1);
+  pm.setLookLabels({ time: 'Golden Hour', weather: 'Snow' });
+  assert.match(dock.find('is-time').textContent, /Golden Hour/);
+  assert.match(dock.find('is-weather').textContent, /Snow/);
+  dock.find('is-exit').click();
+  assert.equal(pm.on, false);
+  assert.equal(root.find('hud-photo-dock'), null);
+});
+
 test('through the input: Alt+H in, P asks the game for a picture, F10 leaves photo mode and opens the menu', () => {
   const world = makeWorld();
   const vs = new ViewState({ setup: world.setup, mapData: world.mapData, myIndex: 0 });
