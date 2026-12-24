@@ -1,12 +1,13 @@
 // Pantheon picker: a modal grid of the ten pantheons plus Random. Each card
 // shows the culture, description, the four gods, the titan and the creatures,
 // all read from the data registry.
-import { h } from './menu-dom.js';
+import { h, setChildren } from './menu-dom.js';
 import { PANTHEON_LIST } from '../data/index.js';
 import { PANTHEON_MASTERY_PERKS, CHAPTER_RELICS, pantheonMastery } from '../data/progression.js';
 import { getProgression, unlockedRelicIds } from '../game/progression.js';
 import { pantheonSummary, PANTHEON_EMBLEMS } from './menu-model.js';
 import { sfx } from '../audio/sfx.js';
+import { previewMusic, playTitleMusic } from '../audio/audio.js';
 
 let summaries = null;
 function allSummaries() {
@@ -79,7 +80,7 @@ export function masteryStrip(pantheonId) {
       h('span', relicOpen ? `${relic.icon} Relic: ${relic.name}` : `🔒 Relic: ${relic.name} (Lv. 4 or Campaign)`)) : null);
 }
 
-function card(s, selected, onPick, browse = false) {
+function card(s, selected, onPick, browse = false, onAudio = null) {
   const c = s.colors;
   const tag = browse ? 'article.mw-pcard' : 'div.mw-pcard';
   const attrs = {
@@ -99,6 +100,19 @@ function card(s, selected, onPick, browse = false) {
       }
     };
   }
+  const audioBtn = onAudio ? h('button.mw-pcard-audio', {
+    type: 'button',
+    title: `Listen to the ${s.name} musical theme`,
+    'aria-label': `Preview ${s.name} music`,
+    'aria-pressed': 'false',
+    onclick: (ev) => {
+      ev.stopPropagation();
+      onAudio(s.id, audioBtn);
+    },
+    onkeydown: (ev) => {
+      if (ev.key === 'Enter' || ev.key === ' ') ev.stopPropagation();
+    },
+  }, '🔊 Theme') : null;
   const el = h(tag, attrs,
   h('div.mw-pcard-head',
     h('span.mw-pcard-emblem', { 'aria-hidden': 'true' }, s.emblem),
@@ -106,6 +120,7 @@ function card(s, selected, onPick, browse = false) {
       h('span.mw-pcard-name', s.name),
       h('span.mw-pcard-culture', s.culture),
     ),
+    audioBtn,
     selected ? h('span.mw-pcard-check', '✓ Chosen') : null,
   ),
   h('p.mw-pcard-desc', s.description),
@@ -166,11 +181,36 @@ function randomCard(selected, onPick) {
  */
 export function openPantheonPicker({ host, current = null, title = 'Choose your pantheon', onChoose = null }) {
   let closed = false;
+  let playingId = null;
+  const audioBtns = new Map();
   const browse = typeof onChoose !== 'function';
   const prevFocus = typeof document !== 'undefined' ? document.activeElement : null;
+  const syncAudioBtns = () => {
+    for (const [id, btn] of audioBtns) {
+      const on = id === playingId;
+      btn.classList.toggle('is-playing', on);
+      btn.setAttribute('aria-pressed', on ? 'true' : 'false');
+      setChildren(btn, on ? '🔊 Playing' : '🔊 Theme');
+    }
+  };
+  const toggleTheme = (id, btn) => {
+    audioBtns.set(id, btn);
+    if (playingId === id) {
+      playingId = null;
+      playTitleMusic();
+    } else {
+      playingId = id;
+      previewMusic(id, 0.35);
+    }
+    syncAudioBtns();
+  };
   const close = () => {
     if (closed) return;
     closed = true;
+    if (playingId) {
+      playingId = null;
+      playTitleMusic();
+    }
     document.removeEventListener('keydown', onKey, true);
     overlay.classList.add('is-leaving');
     setTimeout(() => overlay.remove(), 160);
@@ -212,7 +252,7 @@ export function openPantheonPicker({ host, current = null, title = 'Choose your 
     }
   };
   const grid = h('div.mw-pgrid',
-    allSummaries().map((s) => card(s, !browse && s.id === current, pick, browse)),
+    allSummaries().map((s) => card(s, !browse && s.id === current, pick, browse, toggleTheme)),
     browse ? null : randomCard(current === 'random', pick),
   );
   const closeBtn = h('button.mw-icon-btn.mw-modal-close', { type: 'button', title: 'Close (Esc)', 'aria-label': 'Close', onclick: () => {

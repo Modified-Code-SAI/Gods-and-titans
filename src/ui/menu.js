@@ -191,7 +191,12 @@ export function createMenu({ root, onStart, onIntro = null, onLoad = null, onRep
   const search = typeof location !== 'undefined' ? location.search : '';
   const liveOk = liveWanted({ search, webdriver: typeof navigator !== 'undefined' && !!navigator.webdriver });
   const liveForced = new URLSearchParams(search).get('livemenu') === '1';
+  const REALM_KEY = 'mythicwar-realm';
   const pickInitialRealm = () => {
+    try {
+      const saved = typeof localStorage !== 'undefined' ? localStorage.getItem(REALM_KEY) : null;
+      if (saved && PANTHEON_LIST.some((p) => p.id === saved)) return saved;
+    } catch { /* ignore */ }
     const pxp = (getProgression() && getProgression().pantheonXp) || {};
     let bestId = 'greek';
     let bestXp = 0;
@@ -202,6 +207,7 @@ export function createMenu({ root, onStart, onIntro = null, onLoad = null, onRep
     return bestId;
   };
   let showcaseRealm = pickInitialRealm();
+  let realmMusicOn = false;
   const live = createLiveBackdrop(sky, { quality: () => getSettings().quality, enabled: () => liveOk && getSettings().liveMenu !== false, allowSoftware: liveForced, pantheon: () => showcaseRealm,
     // behind the live picture the painted sky need not animate; toggle .has-live so the title transitions to an editorial rail
     onLive: (on) => {
@@ -212,7 +218,9 @@ export function createMenu({ root, onStart, onIntro = null, onLoad = null, onRep
   const cycleShowcaseRealm = () => {
     const idx = PANTHEON_LIST.findIndex((p) => p.id === showcaseRealm);
     showcaseRealm = PANTHEON_LIST[(idx + 1) % PANTHEON_LIST.length].id;
+    try { if (typeof localStorage !== 'undefined') localStorage.setItem(REALM_KEY, showcaseRealm); } catch { /* ignore */ }
     sfx.play('select');
+    if (realmMusicOn) previewMusic(showcaseRealm, 0.28);
     if (live.running || live.shown) {
       live.stop();
       live.start();
@@ -361,7 +369,10 @@ export function createMenu({ root, onStart, onIntro = null, onLoad = null, onRep
     // Each screen sits in its own scroller so tall content scrolls on small windows.
     setChildren(screenLayer, h('div.mw-screen', screen.el));
     root.dataset.screen = name;
-    if (name !== 'settings') playTitleMusic(); // the menu's own score (a no-op while it already plays; Settings may be auditioning another)
+    if (name !== 'settings') {
+      if (name !== 'title') realmMusicOn = false;
+      if (!realmMusicOn) playTitleMusic(); // the menu's own score (a no-op while it already plays; Settings may be auditioning another)
+    }
     // the full sky show on the title; a quieter one behind panels full of controls
     backdrop.setMode(name === 'title' ? 'full' : 'calm');
     live.setMode(name === 'title' ? 'full' : 'calm');
@@ -636,19 +647,35 @@ export function createMenu({ root, onStart, onIntro = null, onLoad = null, onRep
       realmGod.textContent = pan.gods && pan.gods[0] ? pan.gods[0].name : '';
     };
     syncRealmPill();
-    const realmPill = h('button.mw-live-realm', {
+    const realmAudioBtn = h('button.mw-live-audio', {
       type: 'button',
-      title: 'Cycle the live 3D title capital across all 10 pantheons',
+      class: realmMusicOn ? 'is-playing' : '',
+      'aria-pressed': realmMusicOn ? 'true' : 'false',
+      title: 'Play this pantheon\'s signature musical theme on the title screen',
+      'aria-label': 'Toggle pantheon title music',
       onclick: () => {
-        cycleShowcaseRealm();
-        syncRealmPill();
+        realmMusicOn = !realmMusicOn;
+        realmAudioBtn.classList.toggle('is-playing', realmMusicOn);
+        realmAudioBtn.setAttribute('aria-pressed', realmMusicOn ? 'true' : 'false');
+        if (realmMusicOn) previewMusic(showcaseRealm, 0.28);
+        else playTitleMusic();
       },
-    },
-    realmIco,
-    h('span.mw-realm-meta',
-      h('small.mw-realm-kicker', 'Live Realm'),
-      h('span.mw-realm-line', realmName, h('span.mw-realm-sep', '·'), realmGod)),
-    h('span.mw-realm-next', { 'aria-hidden': 'true' }, '↻'));
+    }, '🔊');
+    const realmPill = h('div.mw-live-dock',
+      realmAudioBtn,
+      h('button.mw-live-realm', {
+        type: 'button',
+        title: 'Cycle the live 3D title capital across all 10 pantheons',
+        onclick: () => {
+          cycleShowcaseRealm();
+          syncRealmPill();
+        },
+      },
+      realmIco,
+      h('span.mw-realm-meta',
+        h('small.mw-realm-kicker', 'Live Realm'),
+        h('span.mw-realm-line', realmName, h('span.mw-realm-sep', '·'), realmGod)),
+      h('span.mw-realm-next', { 'aria-hidden': 'true' }, '↻')));
     const el = h('div.mw-title-screen',
       h('header.mw-hero',
         h('div.mw-crest', { 'aria-hidden': 'true' },

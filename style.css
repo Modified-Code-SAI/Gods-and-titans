@@ -2332,15 +2332,45 @@ kbd {
   .mw-root.has-live[data-screen='title'] .mw-title-foot {
     max-width: 100%;
   }
-  .mw-root.has-live[data-screen='title'] .mw-live-realm {
+  .mw-root.has-live[data-screen='title'] .mw-live-dock {
     display: inline-flex;
   }
 }
-.mw-live-realm {
+.mw-live-dock {
   display: none;
   position: fixed;
   right: 2.2em;
   bottom: 3.6em;
+  align-items: center;
+  gap: 0.45em;
+  z-index: 4;
+}
+.mw-live-audio {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 2.65em;
+  height: 2.65em;
+  border: 1px solid rgba(212, 168, 78, 0.48);
+  border-radius: 50%;
+  background: linear-gradient(180deg, rgba(16, 18, 28, 0.84), rgba(10, 12, 19, 0.92));
+  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.48), inset 0 1px 0 rgba(255, 226, 146, 0.16);
+  color: var(--mw-ink);
+  font-size: 1em;
+  cursor: pointer;
+  transition: border-color 0.18s ease, transform 0.18s ease, box-shadow 0.18s ease, background 0.18s ease;
+}
+.mw-live-audio:hover {
+  border-color: rgba(244, 203, 102, 0.9);
+  transform: translateY(-1px);
+}
+.mw-live-audio.is-playing {
+  border-color: #ffe28a;
+  background: linear-gradient(180deg, rgba(112, 82, 26, 0.9), rgba(62, 42, 14, 0.94));
+  box-shadow: 0 0 16px rgba(244, 203, 102, 0.42), 0 6px 20px rgba(0, 0, 0, 0.5);
+}
+.mw-live-realm {
+  display: inline-flex;
   align-items: center;
   gap: 0.65em;
   padding: 0.45em 0.85em 0.45em 0.65em;
@@ -2350,8 +2380,29 @@ kbd {
   box-shadow: 0 8px 24px rgba(0, 0, 0, 0.48), inset 0 1px 0 rgba(255, 226, 146, 0.16);
   color: var(--mw-ink);
   cursor: pointer;
-  z-index: 4;
   transition: border-color 0.18s ease, transform 0.18s ease, box-shadow 0.18s ease;
+}
+.mw-pcard-audio {
+  margin-left: auto;
+  padding: 0.22em 0.6em;
+  border: 1px solid rgba(212, 168, 78, 0.45);
+  border-radius: 999px;
+  background: rgba(12, 14, 22, 0.72);
+  color: var(--mw-ink);
+  font: 600 0.78em/1.2 var(--mw-font-ui);
+  white-space: nowrap;
+  cursor: pointer;
+  transition: border-color 0.15s ease, background 0.15s ease, color 0.15s ease;
+}
+.mw-pcard-audio:hover {
+  border-color: var(--mw-gold-hi, #ffe49c);
+  color: var(--mw-gold-hi, #ffe49c);
+}
+.mw-pcard-audio.is-playing {
+  border-color: #ffe28a;
+  background: linear-gradient(180deg, rgba(128, 92, 30, 0.92), rgba(76, 50, 16, 0.95));
+  color: #fff4d2;
+  box-shadow: 0 0 10px rgba(244, 203, 102, 0.35);
 }
 .mw-live-realm:hover {
   border-color: rgba(244, 203, 102, 0.9);

@@ -45,6 +45,8 @@ test('a click on the age card selects the Town Center', () => {
   panel.update(vsOf({ pantheon: 'norse', tier: 2, gold: 0, wood: 0, faith: 0 }, [{ k: 'b', t: 'house', o: 0 }, tc()]));
   assert.equal(root.find('hr-name').textContent, 'Norse');
   assert.equal(root.find('hr-goal-head').textContent, 'Next: City');
+  assert.match(root.find('hr-blessings').textContent, /Plunder/);
+  assert.match(root.find('hr-blessings').textContent, /Mead Hall/);
   root.find('hr-goal').listeners.get('click')[0]({});
   assert.deepEqual(picked, [2]);
 });

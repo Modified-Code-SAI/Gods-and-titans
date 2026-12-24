@@ -62,8 +62,11 @@ export function realmSummary(vs) {
       progress: growing ? Math.max(0, Math.min(1, growing.q[0].p || 0)) : 0,
     };
   }
+  const blessings = (pan && pan.identity && Array.isArray(pan.identity.blessings))
+    ? pan.identity.blessings.map((b) => ({ name: b.name, icon: b.icon || '✨', desc: b.description || '' }))
+    : [];
   return {
-    pantheon: pan ? { name: pan.name, culture: pan.culture || '', emblem: PANTHEON_EMBLEMS[me.pantheon] || '✦' } : null,
+    pantheon: pan ? { name: pan.name, culture: pan.culture || '', emblem: PANTHEON_EMBLEMS[me.pantheon] || '✦', blessings } : null,
     tier,
     next,
     army,
@@ -91,7 +94,8 @@ export class RealmPanel {
     this.data = null;
     this.lastSnap = -1;
     const crest = el('div', 'hr-crest', el('div', 'hr-ring', this.emblem = el('span', 'hr-emblem', '✦')));
-    const who = el('div', 'hr-who', this.name = el('div', 'hr-name', ''), this.culture = el('div', 'hr-culture', ''), this.age = el('div', 'hr-age', ''));
+    this.blessings = el('div', 'hr-blessings');
+    const who = el('div', 'hr-who', this.name = el('div', 'hr-name', ''), this.culture = el('div', 'hr-culture', ''), this.age = el('div', 'hr-age', ''), this.blessings);
     this.goal = el('button', 'hr-goal');
     this.goal.type = 'button';
     this.goal.tabIndex = -1;
@@ -142,6 +146,18 @@ export class RealmPanel {
     setText(this.name, d.pantheon ? d.pantheon.name : 'Your realm');
     setText(this.culture, d.pantheon ? d.pantheon.culture : '');
     setText(this.age, `${tierName(d.tier)} · age ${d.tier} of 3`);
+    const bl = (d.pantheon && d.pantheon.blessings) || [];
+    const blSig = bl.map((b) => b.name).join('|');
+    if (blSig !== this._blSig) {
+      this._blSig = blSig;
+      this.blessings.textContent = '';
+      this.blessings.hidden = !bl.length;
+      for (const b of bl) {
+        const chip = el('span', 'hr-blessing', el('span', 'hr-bl-i', b.icon), el('span', 'hr-bl-n', b.name));
+        chip.title = `${b.name}: ${b.desc}`;
+        this.blessings.append(chip);
+      }
+    }
     setText(this.goalHead, n ? `Next: ${n.to}` : tierName(d.tier));
     setText(this.goalLine, nextLine(n));
     setClass(this.goal, 'is-done', !n);
