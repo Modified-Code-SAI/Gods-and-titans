@@ -69,6 +69,7 @@ export class Minimap {
     this.titanBeacons = [];
     this.relicBeacons = [];
     this.siteBeacons = [];
+    this.objectiveBeacon = null;
     this.beaconsShown = false;
     this.lastDraw = -Infinity;
     this.lastTerrain = -Infinity;
@@ -341,7 +342,8 @@ export class Minimap {
     for (const site of vs.sites || []) {
       const x = site.x * k;
       const y = site.y * k;
-      if ((site.p > 0 && site.p < 1) || site.c) this.siteBeacons.push({ x: site.x, y: site.y, contested: !!site.c });
+      const contested = !!(site.cn || site.c === true);
+      if ((site.p > 0 && site.p < 1) || contested) this.siteBeacons.push({ x: site.x, y: site.y, contested });
       ctx.beginPath();
       ctx.moveTo(x, y - r);
       ctx.lineTo(x + r, y);
@@ -410,6 +412,11 @@ export class Minimap {
       ctx.strokeStyle = 'rgba(40,20,0,0.9)';
       ctx.stroke();
     }
+    // Active campaign mission objective spot (visible over fog so players always know where the next target lies).
+    const cp = typeof vs.campaign === 'function' ? vs.campaign() : null;
+    this.objectiveBeacon = cp && cp.at && Number.isFinite(cp.at.x) && Number.isFinite(cp.at.y)
+      ? { x: cp.at.x, y: cp.at.y }
+      : null;
   }
 
   /**
@@ -445,7 +452,7 @@ export class Minimap {
     // Nothing moved: keep the last frame (pings, marks and live hero/relic beacons animate).
     const marks = this.marks ? this.marks.active(now) : null;
     const marked = !!marks && marks.length > 0;
-    const hasBeacons = this.titanBeacons.length > 0 || this.relicBeacons.length > 0 || this.siteBeacons.length > 0;
+    const hasBeacons = this.titanBeacons.length > 0 || this.relicBeacons.length > 0 || this.siteBeacons.length > 0 || !!this.objectiveBeacon;
     if (!dirty && !this.pings.length && !this.pingsShown && !marked && !this.marksShown && !hasBeacons && !this.beaconsShown) return;
     this.pingsShown = this.pings.length > 0;
     this.marksShown = marked;
@@ -491,6 +498,28 @@ export class Minimap {
         ctx.strokeStyle = sb.contested ? '#ff8a6a' : '#fff6cf';
         ctx.globalAlpha = 0.36 + 0.52 * (1 - pulse);
         ctx.stroke();
+      }
+      if (this.objectiveBeacon) {
+        const ob = this.objectiveBeacon;
+        const ox = ob.x * k;
+        const oy = ob.y * k;
+        const pulse = (tSafe * 0.00075) % 1;
+        const rad = Math.max(1, (4.5 + pulse * 8.5) * unit);
+        ctx.beginPath();
+        ctx.arc(ox, oy, rad, 0, Math.PI * 2);
+        ctx.lineWidth = Math.max(1.4, 2.0 * unit);
+        ctx.strokeStyle = '#ffd966';
+        ctx.globalAlpha = (1 - pulse) * 0.88;
+        ctx.stroke();
+        // Crisp gilded mission star reticle at the objective center
+        ctx.globalAlpha = 0.96;
+        const sR = Math.max(3.6, 4.4 * unit);
+        drawStar(ctx, ox, oy, sR + 1, sR * 0.45 + 0.5, 4);
+        ctx.fillStyle = 'rgba(0,0,0,0.9)';
+        ctx.fill();
+        drawStar(ctx, ox, oy, sR, sR * 0.45, 4);
+        ctx.fillStyle = '#ffe680';
+        ctx.fill();
       }
       ctx.restore();
     }

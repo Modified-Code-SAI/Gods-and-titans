@@ -115,6 +115,7 @@ export function activeEmpireBonuses(state) {
  */
 export function renderWarCouncil({ onChanged = null } = {}) {
   const root = h('div.mw-wc');
+  let lastForgedId = null;
 
   function rebuild() {
     const state = getProgression();
@@ -218,18 +219,22 @@ export function renderWarCouncil({ onChanged = null } = {}) {
     // 3) 4-Branch War Council Skill Tree (24 Upgrades)
     const branches = WAR_COUNCIL_BRANCHES.map((br) => {
       const ups = WAR_COUNCIL_UPGRADES.filter((u) => u.branch === br.id);
-      return h('section.mw-wc-branch',
+      const doneInBranch = ups.filter((u) => !!state.upgrades[u.id]).length;
+      const complete = doneInBranch >= ups.length;
+      return h('section.mw-wc-branch', { class: complete ? 'is-complete' : '' },
         h('header.mw-wc-branch-head',
           h('span.mw-wc-branch-ico', br.icon),
-          h('div',
+          h('div.mw-wc-branch-titles',
             h('h4.mw-wc-branch-name', br.name),
-            h('p.mw-wc-branch-desc', br.desc))),
+            h('p.mw-wc-branch-desc', br.desc)),
+          h('span.mw-wc-branch-prog', { class: complete ? 'is-complete' : '' }, `${doneInBranch}/${ups.length}`)),
         h('div.mw-wc-nodes', ups.map((u) => {
           const owned = !!state.upgrades[u.id];
           const canBuy = canPurchaseUpgrade(u.id, state).ok;
           const req = u.requires ? WAR_COUNCIL_BY_ID[u.requires] : null;
           const reqMet = !req || !!state.upgrades[req.id];
-          const stateCls = owned ? 'is-owned' : canBuy ? 'is-ready' : reqMet ? 'is-short' : 'is-locked';
+          const justForged = owned && u.id === lastForgedId;
+          const stateCls = `${owned ? 'is-owned' : canBuy ? 'is-ready' : reqMet ? 'is-short' : 'is-locked'}${justForged ? ' is-just-forged' : ''}`;
           const footText = owned
             ? '✅ Forged'
             : !reqMet
@@ -243,6 +248,7 @@ export function renderWarCouncil({ onChanged = null } = {}) {
             onclick: () => {
               const res = purchaseUpgrade(u.id);
               if (res.ok) {
+                lastForgedId = u.id;
                 const stNow = getProgression();
                 recordProgression({ upgrades: Object.keys(stNow.upgrades || {}).length, stars: totalStars(stNow) });
                 sfx.play('forge');
@@ -275,6 +281,7 @@ export function renderWarCouncil({ onChanged = null } = {}) {
         onclick: () => {
           const res = purchaseUpgrade(rec.id);
           if (res.ok) {
+            lastForgedId = rec.id;
             const stNow = getProgression();
             recordProgression({ upgrades: Object.keys(stNow.upgrades || {}).length, stars: totalStars(stNow) });
             sfx.play('forge');
@@ -403,9 +410,13 @@ export function renderCodex({ progress }) {
 
   rebuildList();
 
+  const codexPct = Math.round((stats.unlocked / Math.max(1, stats.total)) * 100);
   return h('div.mw-codex',
     h('div.mw-codex-head',
-      h('span.mw-wc-pill', h('i', '📜'), h('b', `${stats.unlocked} / ${stats.total} Chronicles Unsealed`)),
+      h('div.mw-codex-prog',
+        h('span.mw-wc-pill', h('i', '📜'), h('b', `${stats.unlocked} / ${stats.total} Chronicles Unsealed`)),
+        h('div.mw-codex-bar', { title: `${codexPct}% of the War of the Ten Heavens archive unsealed` },
+          h('i.mw-codex-bar-fill', { style: { width: `${codexPct}%` } }))),
       filtersEl),
     h('div.mw-codex-grid', list, reader));
 }

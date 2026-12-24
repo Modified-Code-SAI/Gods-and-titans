@@ -89,7 +89,10 @@ test('Minimap retains explored gold mines under fog and registers live pulsing c
   vs.visible.fill(0);
   vs.explored.fill(0);
   vs.explored[my * vs.width + mx] = 1;
-  vs.sites = [{ x: 30, y: 30, o: -1, p: 0.45, c: true }];
+  vs.sites = [
+    { x: 30, y: 30, o: 0, p: 0.45, c: 1, cn: 1 },
+    { x: 42, y: 42, o: -1, p: 0.35, c: 1, cn: 0 },
+  ];
 
   const canvas = document.createElement('canvas');
   canvas.width = 160;
@@ -106,6 +109,34 @@ test('Minimap retains explored gold mines under fog and registers live pulsing c
 
   mm.update(1000);
   assert.ok(fills.includes('#ffd34a'), 'explored gold mine stays visible under fog on minimap');
-  assert.equal(mm.siteBeacons.length, 1, 'capturing/contested sacred site registers a live pulsing beacon');
-  assert.equal(mm.siteBeacons[0].contested, true);
+  assert.equal(mm.siteBeacons.length, 2, 'capturing and contested sacred sites register live pulsing beacons');
+  assert.equal(mm.siteBeacons[0].contested, true, 'cn: 1 marks contested warning beacon');
+  assert.equal(mm.siteBeacons[1].contested, false, 'uncontested player-1 capture (c: 1, cn: 0) is not falsely flagged contested');
+});
+
+test('Minimap draws a live pulsing gilded target beacon for the active campaign objective', async () => {
+  const { campaignSetup } = await import('../../src/sim/campaign.js');
+  const { createWorld } = await import('../../src/sim/world.js');
+  const world = createWorld(campaignSetup('longhouses', { name: 'Ada' }));
+  for (let i = 0; i < 25; i++) world.tick();
+  const vs = new ViewState({ setup: world.setup, mapData: world.mapData, myIndex: 0 });
+  vs.pushSnapshot(world.getSnapshot(), 50);
+  vs.update(50);
+
+  const canvas = document.createElement('canvas');
+  canvas.width = 160;
+  canvas.height = 160;
+  canvas.isConnected = true;
+  canvas.getBoundingClientRect = () => ({ left: 0, top: 0, width: 160, height: 160 });
+  globalThis.window.addEventListener = () => {};
+
+  const mm = new Minimap({ canvas, viewState: vs, getCamera: () => null, onPointer: () => {} });
+  const ctx = canvas.getContext('2d');
+  const strokes = [];
+  const origStroke = ctx.stroke.bind(ctx);
+  ctx.stroke = (...a) => { strokes.push(ctx.strokeStyle); return origStroke(...a); };
+
+  mm.update(1000);
+  assert.ok(mm.objectiveBeacon && Number.isFinite(mm.objectiveBeacon.x), 'registers active campaign objective beacon');
+  assert.ok(strokes.includes('#ffd966'), 'draws pulsing golden objective beacon ring on minimap');
 });

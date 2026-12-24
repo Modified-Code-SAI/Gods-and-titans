@@ -1768,6 +1768,26 @@ kbd {
   gap: 0.55em;
 }
 .mw-wc-branch-head { display: flex; align-items: center; gap: 0.55em; }
+.mw-wc-branch-titles { min-width: 0; flex: 1; }
+.mw-wc-branch-prog {
+  margin-left: auto;
+  flex-shrink: 0;
+  padding: 0.16em 0.55em;
+  border-radius: 999px;
+  border: 1px solid rgba(227, 184, 79, 0.35);
+  background: rgba(0, 0, 0, 0.35);
+  font: 700 max(0.76em, 11px)/1.2 var(--mw-font-ui);
+  color: var(--mw-gold-hi);
+  font-variant-numeric: tabular-nums;
+}
+.mw-wc-branch-prog.is-complete {
+  border-color: rgba(124, 224, 146, 0.78);
+  background: rgba(46, 112, 66, 0.34);
+  color: #b8f5c4;
+}
+.mw-wc-branch.is-complete {
+  border-color: rgba(124, 224, 146, 0.52);
+}
 .mw-wc-branch-ico { font-family: var(--mw-emoji); font-size: 1.45em; line-height: 1; }
 .mw-wc-branch-name { margin: 0; font: 700 1.05em/1.15 var(--mw-font-display); color: var(--mw-gold-hi); letter-spacing: 0.05em; }
 .mw-wc-branch-desc { margin: 0.12em 0 0; font-size: max(0.8em, var(--mw-min-text)); color: var(--mw-ink-mute); }
@@ -1795,6 +1815,13 @@ kbd {
   background: linear-gradient(180deg, rgba(38, 76, 48, 0.45), rgba(18, 32, 24, 0.85));
   cursor: default;
 }
+.mw-wc-node.is-just-forged {
+  animation: mw-wc-forged 0.85s cubic-bezier(0.16, 1, 0.3, 1);
+}
+@keyframes mw-wc-forged {
+  0% { border-color: #fff2b2; box-shadow: 0 0 0 0 rgba(255, 222, 112, 0.85), 0 0 1.4em rgba(255, 214, 96, 0.75); transform: scale(1.03); }
+  100% { box-shadow: 0 0 0 0.7em rgba(255, 222, 112, 0); transform: none; }
+}
 .mw-wc-node.is-short { opacity: 0.78; cursor: not-allowed; }
 .mw-wc-node.is-locked { opacity: 0.48; cursor: not-allowed; }
 .mw-wc-node-top { width: 100%; display: flex; align-items: center; gap: 0.35em; flex-wrap: wrap; }
@@ -1808,6 +1835,21 @@ kbd {
 /* Mythic Codex (src/ui/menu-war-council.js) */
 .mw-codex { display: flex; flex-direction: column; gap: 0.75em; }
 .mw-codex-head { display: flex; align-items: center; justify-content: space-between; gap: 0.8em; flex-wrap: wrap; }
+.mw-codex-prog { display: flex; align-items: center; gap: 0.65em; flex-wrap: wrap; }
+.mw-codex-bar {
+  width: 9.5em;
+  height: 0.46em;
+  border-radius: 999px;
+  background: rgba(0, 0, 0, 0.55);
+  border: 1px solid rgba(227, 184, 79, 0.34);
+  overflow: hidden;
+}
+.mw-codex-bar-fill {
+  display: block;
+  height: 100%;
+  background: linear-gradient(90deg, #c9922c, #ffe89e);
+  transition: width 320ms ease;
+}
 .mw-codex-grid { display: grid; grid-template-columns: minmax(15em, 21em) minmax(0, 1fr); gap: 1em; align-items: start; }
 .mw-codex-list { display: flex; flex-direction: column; gap: 0.35em; max-height: 34em; overflow-y: auto; padding-right: 0.25em; }
 .mw-codex-item {
