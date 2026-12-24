@@ -11,7 +11,7 @@ export async function resolve(spec, ctx, next) {
 }`)}`);
 
 const THREE = await import('three');
-const { WEATHER, CLIMATES, weatherAt, spellOf, forcedWeather, applyWeather, WeatherLayer } = await import('../../src/render/weather.js');
+const { WEATHER, CLIMATES, weatherAt, spellOf, forcedWeather, applyWeather, applyBiomeMood, BIOME_MOODS, WeatherLayer } = await import('../../src/render/weather.js');
 const { Atmosphere } = await import('../../src/render/atmosphere.js');
 const { LANDSCAPE_IDS } = await import('../../src/data/landscapes.js');
 
@@ -101,4 +101,24 @@ test('the rain layer shows only while it rains and the view is not wide', () => 
   assert.ok(L.mesh.geometry.instanceCount > 4000);
   L.dispose();
   assert.equal(scene.children.length, 0);
+});
+
+test('applyBiomeMood gives each non-classic landscape a distinct atmospheric signature while leaving classic untouched', () => {
+  const base = new Atmosphere({ mode: 8 }).refresh();
+  const classic = new Atmosphere({ mode: 8 }).refresh();
+  applyBiomeMood(classic, 'classic');
+  assert.equal(classic.hazeFar, base.hazeFar);
+  assert.equal(classic.saturation, base.saturation);
+  for (const land of ['highlands', 'islands', 'forest', 'rivers']) {
+    assert.ok(BIOME_MOODS[land], `biome mood exists for ${land}`);
+    const s = new Atmosphere({ mode: 8 }).refresh();
+    applyBiomeMood(s, land);
+    assert.ok(Number.isFinite(s.hazeFar) && s.hazeFar >= 45 && s.saturation > 0 && s.contrast > 0, `valid mood for ${land}`);
+  }
+  const isl = new Atmosphere({ mode: 8 }).refresh();
+  const forst = new Atmosphere({ mode: 8 }).refresh();
+  applyBiomeMood(isl, 'islands');
+  applyBiomeMood(forst, 'forest');
+  assert.ok(isl.saturation > base.saturation, 'Islands lifts coastal vibrancy');
+  assert.ok(forst.shaft > base.shaft, 'Great Forest deepens sun shafts');
 });

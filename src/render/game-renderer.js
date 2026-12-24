@@ -15,7 +15,7 @@ import { getRelic } from '../data/relics.js';
 import { rankName, RANK_COLORS } from '../data/ranks.js';
 import { wallConnections } from '../data/walls.js';
 import { resolveLandscape } from '../data/landscapes.js';
-import { weatherAt, forcedWeather, applyWeather, WeatherLayer, stormFlashAt } from './weather.js';
+import { weatherAt, forcedWeather, applyWeather, applyBiomeMood, WeatherLayer, stormFlashAt } from './weather.js';
 import { AmbientMotesLayer } from './ambient-motes.js';
 import { WildlifeLayer } from './wildlife.js';
 import { LightPoolLayer, ELEMENT_POOL_COLORS } from './light-pools.js';
@@ -2691,6 +2691,7 @@ export class GameRenderer {
     const s = this.atmo.update(clock);
     const wm = this.weatherMode;
     this.weatherNow = wm === 'auto' ? weatherAt(clock, this.weatherSeed, this.weatherLand) : forcedWeather(wm);
+    applyBiomeMood(s, this.weatherLand);
     applyWeather(s, this.weatherNow);
     const flash = (this.shakeScale ?? 1) > 0 ? stormFlashAt(clock, this.weatherSeed, this.weatherNow.rain || 0) : 0;
     this.stormFlash = flash;

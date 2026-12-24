@@ -12,7 +12,7 @@ import { getProgression, totalStars } from '../game/progression.js';
 import { getBounties } from '../game/bounties.js';
 import { getProgress } from '../game/campaign-progress.js';
 import { codexStats } from '../data/saga-lore.js';
-import { commanderRank, pantheonMastery, WAR_COUNCIL_UPGRADES } from '../data/progression.js';
+import { commanderRank, pantheonMastery, WAR_COUNCIL_UPGRADES, TRIAL_MILESTONES } from '../data/progression.js';
 
 const RESULT_TEXT = { victory: ['Won', '🏆'], defeat: ['Lost', '💀'], draw: ['Draw', '⚖️'], survival: ['Trial of the Titans', '🐉'] };
 
@@ -40,7 +40,10 @@ function profile(c) {
     stat('Time at war', formatPlayTime(c.seconds)),
     stat('Enemies slain', fmt(c.kills), c.best.kills ? `best ${fmt(c.best.kills)} in a game` : null),
     stat('Resources gathered', fmt(c.gathered), c.best.gathered ? `best ${fmt(c.best.gathered)}` : null),
-    c.best.wave ? stat('Best survival wave', fmt(c.best.wave)) : null,
+    c.best.wave ? stat('Best survival wave', fmt(c.best.wave), (() => {
+      const claimed = Object.keys(getProgression().claimedTrialMilestones || {}).length;
+      return claimed > 0 ? `${claimed} / ${TRIAL_MILESTONES.length} chests` : null;
+    })()) : null,
     c.best.medal ? stat('Guided first match', medalLabel(c.best.medal)) : null,
     stat('Campaign Stars', `${totalStars()} / 150 ★`),
     stat('Divine Favor', fmt(getProgression().favor)),
@@ -76,10 +79,12 @@ function pantheonGrid(c) {
   return h('div.mw-car-pantheons', PANTHEON_LIST.map((p) => {
     const r = c.pantheons[p.id] || { games: 0, wins: 0 };
     const m = pantheonMastery(p.id, prog.pantheonXp[p.id] || 0);
-    return h('div.mw-car-pan', { class: r.wins ? 'is-won' : r.games ? 'is-played' : '', title: `${p.name}: ${r.wins} won of ${r.games} played · Mastery Lv. ${m.level} (${m.title})` },
+    const pct = Math.round(m.progress * 100);
+    return h('div.mw-car-pan', { class: r.wins ? 'is-won' : r.games ? 'is-played' : '', title: `${p.name}: ${r.wins} won of ${r.games} played · Mastery Lv. ${m.level}/10 (${m.title})` },
       h('span.mw-car-pan-emblem', { 'aria-hidden': 'true' }, pantheonEmblem(p.id)),
       h('span.mw-car-pan-name', p.name),
-      h('span.mw-car-pan-record', r.games ? `${r.wins} / ${r.games} · Lv.${m.level}` : `Lv.${m.level}`));
+      h('span.mw-car-pan-record', r.games ? `${r.wins} / ${r.games} · Lv.${m.level}` : `Lv.${m.level}`),
+      h('span.mw-car-pan-bar', { 'aria-hidden': 'true' }, h('i', { style: { width: `${pct}%` } })));
   }));
 }
 

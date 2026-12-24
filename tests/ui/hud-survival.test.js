@@ -77,6 +77,7 @@ test('the chip counts down to the first wave, then shows the wave, the monsters 
   tick();
   assert.equal(hud.waveChip.classList.contains('is-boss'), true, 'a Titan leads the next one');
   assert.ok(lines().some((l) => /Wave 5 comes in 8 s, and a Titan leads it!/.test(l)));
+  assert.match(hud.waveChip.title, /Next Milestone Chest: Wave 5/, 'wave chip tooltip tracks next Trial Milestone Chest');
 });
 
 test('the end screen names the wave reached and the best', () => {

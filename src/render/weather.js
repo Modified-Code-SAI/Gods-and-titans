@@ -101,6 +101,32 @@ const RAIN_GREY = new THREE.Color(0.55, 0.6, 0.66);
 const SNOW_GREY = new THREE.Color(0.8, 0.83, 0.88);
 const MIST_GREY = new THREE.Color(0.72, 0.75, 0.76);
 
+/** Subtle painterly atmospheric accents per landscape (classic stays untouched as baseline). */
+export const BIOME_MOODS = Object.freeze({
+  classic: null,
+  highlands: { hazeTint: new THREE.Color(0.64, 0.78, 0.96), tintAmt: 0.16, hazeFarMul: 1.12, contrastMul: 1.04, satMul: 0.98, bloomMul: 1.0, shaftMul: 1.0 },
+  islands: { hazeTint: new THREE.Color(0.62, 0.88, 0.96), tintAmt: 0.15, hazeFarMul: 1.06, contrastMul: 1.02, satMul: 1.06, bloomMul: 1.08, shaftMul: 1.05 },
+  forest: { hazeTint: new THREE.Color(0.6, 0.74, 0.62), tintAmt: 0.16, hazeFarMul: 0.88, contrastMul: 1.0, satMul: 1.03, bloomMul: 1.02, shaftMul: 1.18 },
+  rivers: { hazeTint: new THREE.Color(0.7, 0.82, 0.88), tintAmt: 0.13, hazeFarMul: 0.94, contrastMul: 1.0, satMul: 1.01, bloomMul: 1.03, shaftMul: 1.04 },
+});
+
+/**
+ * Give each landscape its own subtle painterly atmospheric signature (in place), keeping classic untouched
+ * and respecting night/dusk luminance via luma-preserving tinting. Pure on AtmosphereState.
+ */
+export function applyBiomeMood(s, landscape) {
+  const m = BIOME_MOODS[landscape];
+  if (!m || !s) return s;
+  tintGrey(s.haze, m.hazeTint, m.tintAmt);
+  tintGrey(s.skyHorizon, m.hazeTint, m.tintAmt * 0.75);
+  s.hazeFar = Math.max(45, s.hazeFar * m.hazeFarMul);
+  s.contrast *= m.contrastMul;
+  s.saturation *= m.satMul;
+  s.bloom *= m.bloomMul;
+  s.shaft = Math.min(1, s.shaft * m.shaftMul);
+  return s;
+}
+
 function tintGrey(c, base, k) {
   const l = 0.2126 * c.r + 0.7152 * c.g + 0.0722 * c.b;
   const bl = 0.2126 * base.r + 0.7152 * base.g + 0.0722 * base.b;

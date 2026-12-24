@@ -18,8 +18,9 @@ import { BoonBar } from './hud-boon.js';
 import { DialogueBanner } from './hud-dialogue.js';
 import {
   getBoon, ORACLE_BOON_BY_ID, CHAPTER_RELIC_BY_ID, PANTHEON_MASTERY_PERK_BY_ID,
-  WAR_COUNCIL_BY_ID, ASCENSION_MUTATOR_BY_ID,
+  WAR_COUNCIL_BY_ID, ASCENSION_MUTATOR_BY_ID, TRIAL_MILESTONES,
 } from '../data/progression.js';
+import { getProgression } from '../game/progression.js';
 import { hourAt } from '../render/day-clock.js';
 import { setIconVar } from './icons.js';
 import { playEnding } from './hud-ending.js';
@@ -858,6 +859,30 @@ export class Hud {
     setClass(this.waveChip, 'is-ending', sv.next <= WAVE_WARNING);
     const coming = sv.wave + 1;
     const close = sv.next <= WAVE_WARNING;
+    // Live tooltip naming the next Trial Milestone Chest & personal best wave
+    if (sv.wave !== this.waveTipWave) {
+      this.waveTipWave = sv.wave;
+      const prog = getProgression();
+      const nextChest = TRIAL_MILESTONES.find((tm) => sv.wave < tm.wave) || null;
+      const bestWave = Math.max(sv.wave, prog.bestTrialWave || 0);
+      this.waveChip.title = [
+        `${SURVIVAL_NAME} — Wave ${sv.wave}${bestWave > 0 ? ` (Best: Wave ${bestWave})` : ''}`,
+        nextChest ? `Next Milestone Chest: Wave ${nextChest.wave} · ${nextChest.name} (${nextChest.reward})` : 'All 5 Trial Milestone Chests conquered!',
+      ].join('\n');
+    }
+    // Live milestone toast when crossing a Trial Milestone wave (3, 5, 10, 15, 20)
+    if (sv.wave > 0 && !this.vs.gameOver) {
+      if (this.trialMilestoneSeen === undefined) this.trialMilestoneSeen = sv.wave;
+      else if (sv.wave > this.trialMilestoneSeen) {
+        for (const tm of TRIAL_MILESTONES) {
+          if (tm.wave > this.trialMilestoneSeen && tm.wave <= sv.wave) {
+            this.message(`Trial Milestone: ${tm.name} (Wave ${tm.wave} · ${tm.reward})!`, 'good', { icon: tm.icon || '🏆' });
+            sfx.play('milestone', { volume: 0.72 });
+          }
+        }
+        this.trialMilestoneSeen = sv.wave;
+      }
+    }
     // A game first seen inside the last seconds before a wave stays quiet about that one.
     if (this.waveWarned === null) this.waveWarned = close ? coming : coming - 1;
     if (close && this.waveWarned < coming && !this.vs.gameOver) {
