@@ -3153,7 +3153,21 @@
   transition: transform 0.9s cubic-bezier(0.2, 0.8, 0.2, 1);
 }
 .hud-ending-bar.is-top { top: 0; transform: translateY(-101%); }
-.hud-ending-bar.is-bottom { bottom: 0; transform: translateY(101%); }
+.hud-ending-bar.is-bottom {
+  bottom: 0;
+  transform: translateY(101%);
+  display: grid;
+  place-items: center;
+}
+.hud-ending-skip {
+  font: 600 max(0.84em, 12px)/1.2 var(--mw-font-ui);
+  letter-spacing: 0.14em;
+  text-transform: uppercase;
+  color: rgba(236, 220, 186, 0.72);
+  opacity: 0;
+  transition: opacity 0.8s ease 1.7s;
+}
+.hud-ending.is-on .hud-ending-skip { opacity: 1; }
 .hud-ending.is-on .hud-ending-bar { transform: none; }
 .hud-ending-card {
   position: absolute;
@@ -3166,9 +3180,19 @@
   width: min(90vw, 60em);
   text-align: center;
   pointer-events: none;
-  background: radial-gradient(ellipse at center, rgba(0, 0, 0, 0.55) 0%, rgba(0, 0, 0, 0.25) 45%, transparent 70%);
+  background: radial-gradient(ellipse at center, rgba(0, 0, 0, 0.58) 0%, rgba(0, 0, 0, 0.25) 45%, transparent 70%);
   padding: 2.4em 0;
 }
+.hud-ending-crest {
+  font-family: var(--mw-emoji);
+  font-size: clamp(2.1em, 4.2vw, 3.3em);
+  line-height: 1;
+  filter: drop-shadow(0 0 0.45em var(--end-glow)) drop-shadow(0 3px 6px rgba(0, 0, 0, 0.85));
+  opacity: 0;
+  transform: translateY(8px) scale(0.85);
+  transition: opacity 0.8s ease 0.2s, transform 1s cubic-bezier(0.16, 0.9, 0.2, 1) 0.2s;
+}
+.hud-ending.is-on .hud-ending-crest { opacity: 1; transform: none; }
 .hud-ending-title {
   font: 700 clamp(3.2em, 9vw, 7.5em)/1 var(--mw-font-display);
   letter-spacing: 0.14em;
@@ -3203,7 +3227,7 @@
 }
 .hud-ending.is-on .hud-ending-rule { transform: scaleX(1); }
 @media (prefers-reduced-motion: reduce) {
-  .hud-ending-bar, .hud-ending-title, .hud-ending-line, .hud-ending-rule { transition-duration: 0.01s; transition-delay: 0s; }
+  .hud-ending-bar, .hud-ending-title, .hud-ending-line, .hud-ending-rule, .hud-ending-crest, .hud-ending-skip { transition-duration: 0.01s; transition-delay: 0s; }
 }
 
 /* ---- the sky dial over the banner's centre jewel (hud-sky.js): sun by day, moon by night, sky colours by hour */

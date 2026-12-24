@@ -5,6 +5,13 @@ import { el } from './hud-dom.js';
 /** A press this soon after the ending began is not taken as a skip (a click that was already on its way). */
 export const SKIP_AFTER_MS = 700;
 
+const RESULT_CREST = Object.freeze({
+  victory: '👑',
+  defeat: '💀',
+  draw: '⚔️',
+  survival: '🐉',
+});
+
 /**
  * Play the ending over the HUD root. `done` is called once: after `ms`, or sooner when the player clicks or
  * presses a key. Returns { skip, dispose }.
@@ -16,10 +23,13 @@ export function playEnding(root, words, result, ms, done) {
   const doc = root.ownerDocument || document;
   const started = Date.now();
   let finished = false;
+  const crest = RESULT_CREST[result] || '👑';
   const box = el('div', `hud-ending is-${result}`,
     el('div', 'hud-ending-bar is-top'),
-    el('div', 'hud-ending-bar is-bottom'),
+    el('div', 'hud-ending-bar is-bottom',
+      el('div', 'hud-ending-skip', 'Click or press any key to continue')),
     el('div', 'hud-ending-card',
+      el('div', 'hud-ending-crest', crest),
       el('div', 'hud-ending-rule'),
       el('div', 'hud-ending-title', words.title),
       el('div', 'hud-ending-line', words.line),

@@ -1097,8 +1097,10 @@ export function createMenu({ root, onStart, onIntro = null, onLoad = null, onRep
       h('div.mw-hint.mw-peace-hint', 'Creatures still fight. A horn sounds when the peace ends.'),
     );
     const survivalBest = h('span.mw-survival-best');
+    const survivalTrack = h('div.mw-trial-track', { role: 'list', 'aria-label': 'Trial of the Titans milestone chests' });
     const survivalRow = h('div.mw-peace-row.mw-survival-row',
       h('div.mw-hint.mw-peace-hint', `Everyone plays on one team. The first wave comes at ${clockText(SURVIVAL_FIRST_WAVE)}, then one every ${SURVIVAL_INTERVAL} s, and a Titan leads every ${ordinal(SURVIVAL_BOSS_EVERY)} wave. Clearing a wave pays gold. The trial ends when your last building falls.`, ' ', survivalBest),
+      survivalTrack,
     );
     const modeStatic = h('div.mw-map-static');
     // Victory: destroy every enemy building, and with Sacred Victory on, holding every sacred site for 8 minutes too.
@@ -1364,6 +1366,21 @@ export function createMenu({ root, onStart, onIntro = null, onLoad = null, onRep
       if (nextChest) bestParts.push(`Next chest: Wave ${nextChest.wave} — ${nextChest.name} (${nextChest.reward}).`);
       else if (survival && best >= TRIAL_MILESTONES[TRIAL_MILESTONES.length - 1].wave) bestParts.push('All Endless Trial Chests claimed!');
       survivalBest.textContent = bestParts.join(' ');
+      if (survival) {
+        setChildren(survivalTrack, TRIAL_MILESTONES.map((m) => {
+          const claimed = !!(best >= m.wave || (prog && prog.claimedTrialMilestones && prog.claimedTrialMilestones[m.id]));
+          const isNext = !claimed && nextChest && nextChest.id === m.id;
+          return h('div.mw-trial-chest', {
+            role: 'listitem',
+            class: claimed ? 'is-claimed' : isNext ? 'is-next' : '',
+            title: `${m.name} (Wave ${m.wave}) — ${m.reward}${claimed ? ' · Claimed' : isNext ? ' · Next Milestone' : ''}`,
+          },
+          h('span.mw-trial-chest-ico', { 'aria-hidden': 'true' }, claimed ? '✓' : m.icon),
+          h('span.mw-trial-chest-body',
+            h('b', `W${m.wave}`),
+            h('small', `+${m.favor} ✨`)));
+        }));
+      }
       modeStatic.textContent = M.gameModeLabel(st());
       sacredInput.checked = M.sacredOn(st());
       victoryStatic.textContent = M.victoryLabel(st());

@@ -139,6 +139,8 @@ const _m = new THREE.Matrix4();
 const _X = new THREE.Vector3(1, 0, 0);
 const _c = new THREE.Color();
 const WHITE = new THREE.Color(1, 1, 1);
+const VAPOR_EDGE = new THREE.Color('#e6d9b8');
+const VAPOR_CORE = new THREE.Color('#fff9ea');
 const _track = { x: 0, y: 0, h: 0, hidden: false };
 const BOLT = new Float32Array(BOLT_N * 3);
 const _lc = { r: 1, g: 1, b: 1 };
@@ -1039,6 +1041,17 @@ export class VFXSystem {
         r.u.uHot.value = p.kind === 'bolt' ? 4 : spec.trail === 'ray' ? 3 : 1.6;
         p.rib = r;
       }
+    } else if (this.quality !== 'low' && (p.kind === 'arrow' || p.kind === 'spear')) {
+      const r = this.ribbons.acquire();
+      if (r) {
+        const edge = p.magic ? pal.glow : VAPOR_EDGE;
+        const core = p.magic ? pal.core : VAPOR_CORE;
+        r.reset().color(edge, core);
+        r.u.uWidth.value = (p.kind === 'spear' ? 0.095 : 0.065) * big;
+        r.u.uFade.value.set(0.65, 0.02);
+        r.u.uHot.value = p.magic ? 1.1 : 0.9;
+        p.rib = r;
+      }
     }
     // fireballs and big (ability) orbs light the ground under their flight
     if (p.kind === 'fireball') p.light = this.holdLight(ax, ah, ay, pal.mid, 4.5 * big, 3.5 + 1.5 * big, 0.06, 0.18);
@@ -1141,7 +1154,8 @@ export class VFXSystem {
   layProjRibbon(p, u) {
     const r = p.rib;
     const dist = Math.hypot(p.bx - p.ax, p.by - p.ay, p.bh - p.ah) || 1;
-    const tailLen = p.kind === 'bolt' ? 2.2 : p.kind === 'spear' ? 1.4 : 3.2;
+    const physArc = !p.magic && (p.kind === 'arrow' || p.kind === 'spear');
+    const tailLen = p.kind === 'bolt' ? 2.2 : p.kind === 'arrow' ? 1.55 : p.kind === 'spear' ? 1.75 : 3.2;
     const u0 = Math.max(0, u - tailLen / dist);
     const n = p.kind === 'bolt' ? 8 : 5;
     for (let i = 0; i < n; i++) {
@@ -1155,10 +1169,15 @@ export class VFXSystem {
         oy = rnd(-0.18, 0.18);
         oz = rnd(-0.18, 0.18);
       }
-      r.set(i, q.x + ox, q.y + oy, q.z + oz, p.kind === 'bolt' ? 0.7 + Math.random() * 0.5 : 0.25 + (0.75 * i) / (n - 1));
+      const wScale = p.kind === 'bolt'
+        ? 0.7 + Math.random() * 0.5
+        : physArc ? 0.08 + (0.92 * i) / (n - 1) : 0.25 + (0.75 * i) / (n - 1);
+      r.set(i, q.x + ox, q.y + oy, q.z + oz, wScale);
     }
     r.commit(n);
-    r.u.uOpacity.value = p.kind === 'bolt' ? 0.75 + Math.random() * 0.35 : 0.95;
+    r.u.uOpacity.value = p.kind === 'bolt'
+      ? 0.75 + Math.random() * 0.35
+      : physArc ? (p.kind === 'spear' ? 0.48 : 0.38) : 0.95;
   }
 
   projTrail(p, x, h, z, dt) {
