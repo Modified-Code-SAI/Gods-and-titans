@@ -27,7 +27,10 @@ export const HEAT = {
   ownDeath: 4,
   ownBuildingDeath: 8,
   ownBigDeath: 40, // a god or a Titan fell
+  godSummoned: 16, // a god arrived on the field
   titanRising: 36, // a Titan is being summoned, or has appeared, anywhere
+  godPower: 26, // a cataclysmic god power struck the battlefield
+  relicHoused: 14, // a relic was enshrined in a Temple
   peaceEnd: 40,
   wave: 20, // Trial of the Titans: a wave comes out (a Titan's wave counts as titanRising too)
 };
@@ -145,8 +148,15 @@ export class MusicDirector {
       case 'spawn': {
         const t = UNITS[ev.t];
         if (t && t.class === 'titan') add(HEAT.titanRising);
+        else if (t && t.class === 'god' && ev.o === vs.myIndex) add(HEAT.godSummoned);
         break;
       }
+      case 'godPower':
+        add(HEAT.godPower);
+        break;
+      case 'relic':
+        if (ev.ev === 'house' && ev.player === vs.myIndex) add(HEAT.relicHoused);
+        break;
       case 'peaceEnd':
         add(HEAT.peaceEnd);
         break;

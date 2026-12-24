@@ -1480,6 +1480,7 @@
 .hi-stat-i { font-style: normal; font-family: var(--mw-emoji); }
 .hi-stat-l { color: var(--mw-ink-mute); }
 .hi-stat-v { color: #fff4d8; font-variant-numeric: tabular-nums; }
+.hi-stat-v.is-buffed { color: #a8f4b6; text-shadow: 0 0 8px rgba(120, 232, 146, 0.35); }
 .hi-extra { display: flex; flex-direction: column; gap: 0.3em; margin-top: auto; }
 .hi-xp { display: flex; flex-direction: column; gap: 0.2em; }
 .hi-xp-text, .hi-progress-text, .hi-state, .hi-note { font-size: max(0.86em, var(--mw-min-text)); color: var(--mw-ink-dim); }

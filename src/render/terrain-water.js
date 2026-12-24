@@ -143,6 +143,14 @@ void main() {
   float dd = 1.0 - exp( - max( depth, 0.0 ) * 3.4 );
   vec3 body = mix( uShallow, uMid, smoothstep( 0.0, 0.5, dd ) );
   body = mix( body, uDeep, smoothstep( 0.4, 0.95, dd ) );
+  #ifdef WATER_HQ
+    // animated sunlit shoreline caustics dancing across shallow submerged sand/stone
+    float c1 = texture2D( uFx, p * 0.52 + vec2( t * 0.045, t * 0.032 ) ).a;
+    float c2 = texture2D( uFx, p * 0.68 + vec2( - t * 0.038, t * 0.041 ) + 0.37 ).a;
+    float caust = pow( saturate( 1.0 - abs( c1 - c2 ) * 2.6 ), 5.0 );
+    float shallowBand = smoothstep( 0.01, 0.08, depth ) * ( 1.0 - smoothstep( 0.14, 0.36, depth ) );
+    body += uSunColor * caust * shallowBand * 0.18 * shade * ( 1.0 - uNight ) * ( 1.0 - uWetness * 0.7 );
+  #endif
   // lit by the sky and, a little, by the sun that gets in under the surface
   body *= lightK * ( 0.62 + 0.38 * shade );
   float alpha = mix( 0.3, 0.95, smoothstep( 0.0, 0.7, dd ) );

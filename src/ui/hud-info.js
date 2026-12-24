@@ -457,17 +457,30 @@ export class InfoView {
     const p = s.parts;
     if (e.k === 'u' && def) {
       const isGod = def.class === 'god';
-      const um = unitMods(modsOf(vs, e.o), def);
+      const playerMods = modsOf(vs, e.o);
+      const um = unitMods(playerMods, def);
       const rb = rankBonus(rk);
       if (p.dmg) {
-        const dmg = def.attack.damage * (isGod ? 1 + GOD_LEVEL_DAMAGE * (lv - 1) : 1) * (1 + um.damage) * (1 + rb.damage) * (e.wd > 0 ? e.wd : 1); // wd: a Trial of the Titans monster's damage boost
+        const baseDmg = def.attack.damage * (isGod ? 1 + GOD_LEVEL_DAMAGE * (lv - 1) : 1);
+        const dmg = baseDmg * (1 + um.damage) * (1 + rb.damage) * (e.wd > 0 ? e.wd : 1); // wd: a Trial of the Titans monster's damage boost
         setText(p.dmg, `${Math.round(dmg)}${def.attack.splash ? ' (splash)' : ''}`);
+        setClass(p.dmg, 'is-buffed', um.damage > 0.001 || rb.damage > 0.001);
+        p.dmg.title = um.damage > 0.001 || rb.damage > 0.001 ? `Base ${Math.round(baseDmg)} → ${Math.round(dmg)} (empowered by upgrades, ranks & blessings)` : '';
         setText(p.range, rangeText(def.attack));
       }
-      const armor = def.armor + (isGod ? GOD_LEVEL_ARMOR * (lv - 1) : 0) + um.armor + rb.armor;
+      const baseArmor = def.armor + (isGod ? GOD_LEVEL_ARMOR * (lv - 1) : 0);
+      const armor = baseArmor + um.armor + rb.armor;
       setText(p.armor, String(Math.round(armor * 10) / 10));
-      setText(p.speed, String(Math.round(def.speed * (1 + um.speed) * 100) / 100));
-      if (p.work) setText(p.work, workText(modsOf(vs, e.o)));
+      setClass(p.armor, 'is-buffed', um.armor > 0.001 || rb.armor > 0.001);
+      p.armor.title = um.armor > 0.001 || rb.armor > 0.001 ? `Base ${Math.round(baseArmor * 10) / 10} → ${Math.round(armor * 10) / 10} (+${Math.round((um.armor + rb.armor) * 10) / 10})` : '';
+      const spd = Math.round(def.speed * (1 + um.speed) * 100) / 100;
+      setText(p.speed, String(spd));
+      setClass(p.speed, 'is-buffed', um.speed > 0.001);
+      p.speed.title = um.speed > 0.001 ? `Base ${def.speed} → ${spd} (+${Math.round(um.speed * 100)}%)` : '';
+      if (p.work) {
+        setText(p.work, workText(playerMods));
+        setClass(p.work, 'is-buffed', (playerMods.work || 0) > 0.001 || (playerMods.chop || 0) > 0.001);
+      }
       if (p.xpFill && isGod) {
         const lo = GOD_XP_LEVELS[lv - 1] || 0;
         const hi = GOD_XP_LEVELS[lv];
@@ -506,11 +519,17 @@ export class InfoView {
     } else if (e.k === 'b' && def) {
       const bm = buildingMods(modsOf(vs, e.o), e.t);
       setText(p.armor, String(def.armor + bm.armor));
+      setClass(p.armor, 'is-buffed', bm.armor > 0);
       if (p.dmg) {
         setText(p.dmg, String(Math.round(def.attack.damage * (1 + bm.damage))));
+        setClass(p.dmg, 'is-buffed', bm.damage > 0.001);
         setText(p.range, String(def.attack.range + bm.range));
+        setClass(p.range, 'is-buffed', bm.range > 0);
       }
-      if (p.popp) setText(p.popp, `+${def.popProvided + bm.pop}`);
+      if (p.popp) {
+        setText(p.popp, `+${def.popProvided + bm.pop}`);
+        setClass(p.popp, 'is-buffed', bm.pop > 0);
+      }
       if (p.workers) {
         const n = workersAt(vs, e.id);
         setText(p.workers, buildingWorkersText({ build: n.build, repair: n.repair }) || (isComplete(e) ? '' : 'No Worshippers are building it.'));

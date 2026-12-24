@@ -323,20 +323,27 @@ export function pantheonOf(vs, owner) {
   return p && typeof p.pantheon === 'string' && Object.hasOwn(PANTHEONS, p.pantheon) ? p.pantheon : null;
 }
 
+/** Active boon ids of a player in the view (War Council upgrades, Chapter Relics, Mastery Perks, Oracle Boons). */
+export function boonsOf(vs, owner) {
+  const p = Number.isInteger(owner) && owner >= 0 && vs.players ? vs.players[owner] : null;
+  return p && Array.isArray(p.bn) ? p.bn : [];
+}
+
 /**
- * Combined effects of a player's pantheon blessings and researched upgrades
- * (data/upgrades.js computeMods), cached by pantheon and upgrade list.
+ * Combined effects of a player's pantheon blessings, researched upgrades, housed relics,
+ * and active War Council / Chapter Relic / Mastery / Oracle boons (data/upgrades.js computeMods).
  */
 export function modsOf(vs, owner) {
   const up = upgradesOf(vs, owner);
   const pantheon = pantheonOf(vs, owner);
   const rl = relicsOf(vs, owner);
-  if (!up.length && !pantheon && !rl.length) return NO_MODS;
-  const key = `${pantheon || ''}|${up.join(',')}|${rl.join(',')}`;
+  const bn = boonsOf(vs, owner);
+  if (!up.length && !pantheon && !rl.length && !bn.length) return NO_MODS;
+  const key = `${pantheon || ''}|${up.join(',')}|${rl.join(',')}|${bn.join(',')}`;
   let m = modsCache.get(key);
   if (!m) {
     if (modsCache.size > 64) modsCache.clear();
-    m = computeMods(up, pantheon, rl);
+    m = computeMods(up, pantheon, rl, bn);
     modsCache.set(key, m);
   }
   return m;
