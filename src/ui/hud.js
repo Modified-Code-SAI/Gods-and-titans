@@ -1527,7 +1527,24 @@ export class Hud {
 
   /** My god or Titan has arrived: the arrival card, which takes the banner's place while it shows. */
   showArrival(def, opts) {
-    const ok = this.arrival.show(def, opts);
+    let onFocus = opts && typeof opts.onFocus === 'function' ? opts.onFocus : null;
+    if (!onFocus && opts && Number.isInteger(opts.id) && !opts.foe && !Number.isFinite(opts.wave)) {
+      const uid = opts.id;
+      onFocus = () => {
+        const u = this.vs && this.vs.entities && this.vs.entities.get(uid);
+        if (!u) return;
+        if (this.game.selection) this.game.selection.set([u.id]);
+        const cam = this.game.renderer && this.game.renderer.camera;
+        if (cam && typeof cam.centerOn === 'function') cam.centerOn(u.ix ?? u.x, u.iy ?? u.y);
+      };
+    } else if (!onFocus && opts && opts.at && Number.isFinite(opts.at.x) && Number.isFinite(opts.at.y)) {
+      const at = opts.at;
+      onFocus = () => {
+        const cam = this.game.renderer && this.game.renderer.camera;
+        if (cam && typeof cam.centerOn === 'function') cam.centerOn(at.x, at.y);
+      };
+    }
+    const ok = this.arrival.show(def, { ...(opts || {}), onFocus });
     if (ok && this.momentum) this.momentum.hide();
     return this.takeBanner(ok);
   }
@@ -1535,14 +1552,22 @@ export class Hud {
   /** My settlement reached `tier`: the same card, with the tier's name and what it opens. */
   showAge(tier) {
     const me = this.vs && this.vs.me;
-    const ok = this.arrival.showSpec(ageSpec(tier, me && me.pantheon));
+    const ok = this.arrival.showSpec(ageSpec(tier, me && me.pantheon), { onFocus: () => this.focusTownCenter() });
     if (ok && this.momentum) this.momentum.hide();
     return this.takeBanner(ok);
   }
 
   /** A major God Power (Town Strike or City Cataclysm) has been unleashed. */
   showPower(pw, opts) {
-    const ok = this.arrival.showSpec(powerSpec(pw, opts));
+    let onFocus = opts && typeof opts.onFocus === 'function' ? opts.onFocus : null;
+    if (!onFocus && opts && opts.at && Number.isFinite(opts.at.x) && Number.isFinite(opts.at.y)) {
+      const at = opts.at;
+      onFocus = () => {
+        const cam = this.game.renderer && this.game.renderer.camera;
+        if (cam && typeof cam.centerOn === 'function') cam.centerOn(at.x, at.y);
+      };
+    }
+    const ok = this.arrival.showSpec(powerSpec(pw, opts), { onFocus });
     if (ok && this.momentum) this.momentum.hide();
     return this.takeBanner(ok);
   }

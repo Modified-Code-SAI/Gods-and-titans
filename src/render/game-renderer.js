@@ -2917,10 +2917,16 @@ export class GameRenderer {
     p.setCanvas(want.canvas);
     const u = this.units.get(want.id);
     if (u) {
-      const hero = u.def && (u.def.class === 'god' || u.def.class === 'titan');
-      const heroEl = hero ? ((u.def.attack && u.def.attack.element) || (u.def.abilities && u.def.abilities[0] && u.def.abilities[0].element) || 'holy') : null;
-      const accent = heroEl && ELEMENT_POOL_COLORS[heroEl] ? ELEMENT_POOL_COLORS[heroEl] : null;
-      p.setTarget({ kind: 'unit', id: want.id, root: u.model.root, height: u.height * (u.model.root.scale.y || 1), radius: u.radius, color: this.colorOf(u.e.o), hero, accent });
+      const isDivine = !!(u.def && (u.def.class === 'god' || u.def.class === 'titan'));
+      const champion = !isDivine && !!(u.e && (u.e.rk || 0) >= 3);
+      const hero = isDivine || champion;
+      const ascended = !!(isDivine && (u.def.class === 'titan' || (u.e && (u.e.lv || 1) >= 4)));
+      const ab0 = u.def && u.def.abilities && u.def.abilities[0];
+      const heroEl = isDivine ? ((u.def.attack && u.def.attack.element) || (ab0 && (ab0.element || (ab0.vfx && ab0.vfx.element))) || 'holy') : null;
+      const accent = isDivine && heroEl && ELEMENT_POOL_COLORS[heroEl]
+        ? ELEMENT_POOL_COLORS[heroEl]
+        : champion ? ELEMENT_POOL_COLORS.holy : null;
+      p.setTarget({ kind: 'unit', id: want.id, root: u.model.root, height: u.height * (u.model.root.scale.y || 1), radius: u.radius, color: this.colorOf(u.e.o), hero, ascended, accent });
       return;
     }
     const b = this.buildings.get(want.id);

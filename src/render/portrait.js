@@ -57,8 +57,10 @@ uniform vec3 uBgCenter;
 uniform vec3 uBgEdge;
 uniform vec3 uAccent;
 uniform float uHero;
+uniform float uAscended;
 uniform float uTime;
 varying vec2 vUv;
+float pHash( vec2 p ) { return fract( sin( dot( p, vec2( 127.1, 311.7 ) ) ) * 43758.5453 ); }
 void main() {
   vec4 c = texture2D(tColor, vUv);
   // Cinematic studio radial spotlight + deep obsidian edge framing behind the bust
@@ -67,17 +69,38 @@ void main() {
   float spot = exp( -r * r * 3.8 );
   vec3 bg = mix( uBgEdge, uBgCenter, spot );
   if ( uHero > 0.5 ) {
-    // Gods & Titans: pulsing elemental studio halo with delicate rotating rays behind the shoulders
+    // Gods, Titans & Champions: pulsing elemental studio halo with delicate rotating rays behind the shoulders
     float ang = atan( p.y, p.x );
     float rays = 0.5 + 0.5 * sin( ang * 6.0 - uTime * 0.65 );
-    float halo = exp( -r * r * 5.2 ) * ( 0.34 + 0.14 * rays * ( 0.85 + 0.15 * sin( uTime * 1.9 ) ) );
-    bg += uAccent * halo;
+    float halo = exp( -r * r * 5.0 ) * ( 0.36 + 0.16 * rays * ( 0.85 + 0.15 * sin( uTime * 1.9 ) ) );
+    bg += uAccent * halo * ( uAscended > 0.5 ? 1.25 : 1.0 );
+  }
+  if ( uAscended > 0.5 ) {
+    // Ascended Lv.4+ Gods & Titans: delicate rising elemental motes behind the portrait bust
+    vec2 g = vec2( vUv.x * 7.0, vUv.y * 7.0 - uTime * 0.65 );
+    vec2 cell = floor( g );
+    vec2 f = fract( g ) - 0.5;
+    float seed = pHash( cell );
+    if ( seed > 0.68 ) {
+      vec2 off = vec2( ( pHash( cell + 3.1 ) - 0.5 ) * 0.55, ( pHash( cell + 7.7 ) - 0.5 ) * 0.55 );
+      float d = length( f - off );
+      float mote = smoothstep( 0.18, 0.02, d ) * ( 0.5 + 0.5 * sin( uTime * 3.4 + seed * 40.0 ) );
+      bg += uAccent * mote * 0.62 * smoothstep( 0.05, 0.35, vUv.y ) * ( 1.0 - smoothstep( 0.72, 0.98, vUv.y ) );
+    }
   }
   // Subtle lower-edge studio shadow so the bust feels grounded in its gilt frame
   float vig = smoothstep( 0.96, 0.32, length( ( vUv - 0.5 ) * vec2( 1.25, 1.22 ) ) );
   bg *= 0.62 + 0.38 * vig;
   float mask = clamp( c.a, 0.0, 1.0 );
-  vec3 lit = c.rgb * uExposure;
+  // 4-tap alpha silhouette rim light: crisp studio rim kiss along helm, shoulders & crown
+  float aL = texture2D( tColor, vUv + vec2( -0.018, 0.0 ) ).a;
+  float aR = texture2D( tColor, vUv + vec2( 0.018, 0.0 ) ).a;
+  float aU = texture2D( tColor, vUv + vec2( 0.0, 0.018 ) ).a;
+  float aD = texture2D( tColor, vUv + vec2( 0.0, -0.018 ) ).a;
+  float minA = min( min( aL, aR ), min( aU, aD ) );
+  float rim = clamp( mask * ( 1.0 - minA ), 0.0, 1.0 ) * ( 0.45 + 0.55 * smoothstep( 0.2, 0.85, vUv.y ) );
+  float rimGain = uAscended > 0.5 ? 0.82 : uHero > 0.5 ? 0.56 : 0.24;
+  vec3 lit = c.rgb * uExposure + uAccent * rim * rimGain;
   vec3 outCol = mix( bg, lit, mask );
   // Delicate corner vignette across the finished portrait
   outCol *= mix( 0.84, 1.0, vig );
@@ -134,7 +157,7 @@ export class Portrait {
       this.target = null;
       return;
     }
-    if (this.target && this.target.id === t.id && this.target.root === t.root && !!this.target.hero === !!t.hero) return;
+    if (this.target && this.target.id === t.id && this.target.root === t.root && !!this.target.hero === !!t.hero && !!this.target.ascended === !!t.ascended) return;
     this.target = { ...t };
     // Studio backdrop palette: soft team-tinted radial spotlight fading into deep obsidian corners
     this.clear.set(t.color || '#888888').lerp(this._dark, 0.88);
@@ -202,6 +225,7 @@ export class Portrait {
           uBgEdge: { value: new THREE.Color(0x070608) },
           uAccent: { value: new THREE.Color(0xe6b84c) },
           uHero: { value: 0 },
+          uAscended: { value: 0 },
           uTime: { value: 0 },
         },
         vertexShader: QUAD_VS,
@@ -291,6 +315,7 @@ export class Portrait {
         u.uBgEdge.value.copy(this.bgEdge);
         u.uAccent.value.copy(this.accent);
         u.uHero.value = tg.hero ? 1 : 0;
+        u.uAscended.value = tg.ascended ? 1 : 0;
         u.uTime.value = t;
         r.render(this.quad, this.quadCam);
       } else {

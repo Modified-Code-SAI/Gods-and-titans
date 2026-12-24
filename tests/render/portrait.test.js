@@ -57,8 +57,9 @@ test('a bigger model is framed from further away, and a building turns slowly', 
 test('without a real renderer or canvas the portrait draws nothing and throws nothing', () => {
   const p = new Portrait(null, null);
   assert.equal(p.draw(0), false);
-  p.setTarget({ kind: 'unit', id: 3, root: { parent: {}, position: pos, rotation: { y: 0 } }, height: 1, radius: 0.4, color: '#ff0000', hero: true, accent: '#ffd866' });
+  p.setTarget({ kind: 'unit', id: 3, root: { parent: {}, position: pos, rotation: { y: 0 } }, height: 1, radius: 0.4, color: '#ff0000', hero: true, ascended: true, accent: '#ffd866' });
   assert.equal(p.target.hero, true);
+  assert.equal(p.target.ascended, true);
   assert.equal(p.draw(0), false, 'no canvas yet');
   p.setTarget(null);
   assert.equal(p.target, null);

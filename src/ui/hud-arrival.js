@@ -6,6 +6,7 @@
 // settlement growing into a Town or a City (ageSpec): the new tier's name and what it opens (units, buildings, the
 // god power of that tier).
 import { el } from './hud-dom.js';
+import { sfx } from '../audio/sfx.js';
 import { PANTHEONS, UNITS, BUILDINGS, POWERS } from '../data/index.js';
 import { tierName } from './hud-data.js';
 
@@ -92,19 +93,29 @@ export class ArrivalCard {
     this.el.hidden = true;
     this.el.setAttribute('role', 'status');
     this.timer = 0;
+    this._onFocus = null;
+    this.el.addEventListener('click', (e) => {
+      if (!this._onFocus) return;
+      if (e && e.stopPropagation) e.stopPropagation();
+      sfx.play('click');
+      this._onFocus();
+    });
   }
 
   /** Shows the card for a god or Titan type; returns whether it showed. */
   show(def, opts) {
-    return this.showSpec(arrivalSpec(def, opts));
+    return this.showSpec(arrivalSpec(def, opts), opts);
   }
 
   /** Shows a card spec (arrivalSpec, ageSpec); returns whether it showed. */
-  showSpec(s) {
+  showSpec(s, opts = null) {
     if (!s) return false;
+    const onFocus = opts && typeof opts.onFocus === 'function' ? opts.onFocus : null;
+    this._onFocus = onFocus;
     const ring = el('div', 'hud-arrival-ring', el('span', 'hud-arrival-icon', s.icon));
+    const kickerText = onFocus ? `${s.kicker} · Click to view` : s.kicker;
     const text = el('div', 'hud-arrival-text',
-      el('div', 'hud-arrival-kicker', s.kicker),
+      el('div', 'hud-arrival-kicker', kickerText),
       el('div', 'hud-arrival-name', s.name),
       el('div', 'hud-arrival-title', [s.title, s.pantheon].filter(Boolean).join(' · ')));
     if (s.powers.length) {
@@ -112,14 +123,16 @@ export class ArrivalCard {
       text.appendChild(el('div', 'hud-arrival-powers', s.powers.map((p) => el('span', 'hud-arrival-power', el('i', null, p.icon), p.name))));
     }
     this.el.replaceChildren(ring, text);
-    this.el.className = `hud-arrival is-${s.kind}`;
+    this.el.className = `hud-arrival is-${s.kind}${onFocus ? ' is-clickable' : ''}`;
     this.el.setAttribute('aria-label', `${s.kicker}: ${s.name}, ${s.title}`);
+    this.el.title = onFocus ? 'Click to focus the camera here' : '';
     this.el.hidden = false;
     void this.el.offsetWidth;
     this.el.classList.add('is-on');
     clearTimeout(this.timer);
     this.timer = setTimeout(() => {
       this.el.classList.remove('is-on');
+      this._onFocus = null;
       this.timer = setTimeout(() => (this.el.hidden = true), 600);
     }, ARRIVAL_MS);
     return true;
