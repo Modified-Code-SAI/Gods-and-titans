@@ -928,8 +928,10 @@ export class RallyFlags {
     it.g.visible = true;
     it.g.position.set(x, y, z);
     it.flag.material = this.flagMat(color);
-    // wave coupled to unified world wind strength (brisk snap in storms, gentle flutter on calm days)
-    const windStr = Math.max(0.55, Math.min(2.2, (WIND_UNIFORMS.uWind && WIND_UNIFORMS.uWind.value.z) || 0.95));
+    // align pennant downwind and scale flutter wave to unified world wind vector
+    const wVec = WIND_UNIFORMS.uWind && WIND_UNIFORMS.uWind.value;
+    if (wVec && (wVec.x !== 0 || wVec.y !== 0)) it.g.rotation.y = Math.atan2(-wVec.y, wVec.x);
+    const windStr = Math.max(0.55, Math.min(2.2, (wVec && wVec.z) || 0.95));
     const freq = 5.2 + windStr * 2.4;
     const amp = 0.055 + windStr * 0.025;
     const p = it.geo.attributes.position;

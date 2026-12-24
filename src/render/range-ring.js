@@ -24,11 +24,15 @@ varying vec2 vRing;
 void main() {
   float v = vRing.y;
   float band = smoothstep( uWash, uWash + 0.04, v ) * ( 1.0 - smoothstep( 0.93, 1.0, v ) );
-  float dash = smoothstep( 0.2, 0.32, fract( vRing.x * 0.9 - uTime * 0.35 ) );
-  float wash = smoothstep( 0.0, uWash, v ) * ( 1.0 - step( uWash, v ) ) * 0.22;
-  float a = ( band * ( 0.55 + 0.45 * dash ) + wash ) * uAlpha;
+  float dash = smoothstep( 0.2, 0.34, fract( vRing.x * 0.88 - uTime * 0.35 ) );
+  // crisp inner perimeter hairline + rhythmic architectural compass ticks
+  float innerLine = smoothstep( uWash - 0.12, uWash - 0.07, v ) * ( 1.0 - smoothstep( uWash - 0.07, uWash - 0.02, v ) ) * 0.55;
+  float tick = ( 1.0 - smoothstep( 0.0, 0.12, abs( fract( vRing.x * 0.22 - uTime * 0.08 ) - 0.5 ) ) ) * smoothstep( uWash - 0.24, uWash, v ) * ( 1.0 - smoothstep( 0.96, 1.0, v ) ) * 0.52;
+  float wash = smoothstep( 0.0, uWash, v ) * ( 1.0 - smoothstep( uWash, uWash + 0.02, v ) ) * ( 0.19 + 0.03 * sin( uTime * 2.4 ) );
+  float a = clamp( band * ( 0.56 + 0.44 * dash ) + innerLine + tick + wash, 0.0, 1.0 ) * uAlpha;
   if ( a < 0.003 ) discard;
-  gl_FragColor = vec4( uColor * ( 1.0 + 0.35 * band ), a );
+  vec3 col = uColor * ( 1.0 + 0.35 * band + 0.45 * tick );
+  gl_FragColor = vec4( col, a );
   #include <colorspace_fragment>
 }`;
 
