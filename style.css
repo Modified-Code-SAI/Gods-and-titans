@@ -2078,7 +2078,7 @@ kbd {
 .mw-chapter-tab.is-locked { cursor: not-allowed; opacity: 0.55; }
 .mw-chapter-tab-n { font: 600 max(0.68em, var(--mw-min-text))/1.2 var(--mw-font-ui); letter-spacing: 0.1em; text-transform: uppercase; color: var(--mw-ink-mute); white-space: nowrap; }
 .mw-chapter-tab.is-won .mw-chapter-tab-n { color: var(--mw-ok); }
-.mw-chapter-tab-title { font: 700 0.86em/1.2 var(--mw-font-display); letter-spacing: 0.03em; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 100%; }
+.mw-chapter-tab-title { font: 700 0.8em/1.22 var(--mw-font-display); letter-spacing: 0.015em; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 100%; }
 @media (max-width: 900px) { .mw-chapter-tabs { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
 .mw-campaign-blurb { margin: 0 0 0.7em; font: italic 0.93em/1.4 var(--mw-font-body); color: var(--mw-ink-dim); }
 .mw-mission-list { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 0.4em; }

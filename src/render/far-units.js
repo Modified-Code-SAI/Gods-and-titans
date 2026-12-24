@@ -64,7 +64,7 @@ export class FarUnits {
     this.geometry = farUnitGeometry();
     const m = new THREE.MeshLambertMaterial({ vertexColors: true });
     m.name = 'far-units';
-    patchWorldMaterial(m, { cloud: true, rim: 0.3 });
+    patchWorldMaterial(m, { cloud: true, rim: 0.3, snow: false });
     patchFowMaterial(m);
     this.material = m;
     this.mesh = null;

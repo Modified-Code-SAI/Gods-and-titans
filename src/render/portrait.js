@@ -30,12 +30,14 @@ export const TURN_SECONDS = 40;
  * rotY) or from a slowly turning angle around a building. Pure, for tests.
  * @returns {{ eye: {x,y,z}, at: {x,y,z} }}
  */
-export function portraitCamera(kind, pos, height, radius, rotY, t) {
+export function portraitCamera(kind, pos, height, radius, rotY, t, hero = false) {
   const f = FRAMING[kind] || FRAMING.unit;
   const h = Math.max(0.3, height);
-  const at = { x: pos.x, y: pos.y + h * f.aim, z: pos.z };
+  const aim = kind === 'unit' && hero ? f.aim + 0.04 : f.aim;
+  const at = { x: pos.x, y: pos.y + h * aim, z: pos.z };
   const span = kind === 'building' ? Math.max(h, radius * 1.6) : h * (1 - f.aim) * 2 + 0.2;
-  const dist = (span * f.fill) / Math.tan((f.fov * Math.PI) / 360) + (kind === 'building' ? radius * 0.55 : radius * 0.6);
+  const baseDist = (span * f.fill) / Math.tan((f.fov * Math.PI) / 360) + (kind === 'building' ? radius * 0.55 : radius * 0.6);
+  const dist = kind === 'unit' && hero ? baseDist * 1.14 : baseDist;
   // a unit faces +x at rotY 0 (the renderer sets rotation.y = -facing, facing = atan2(dy, dx))
   const yaw = kind === 'building' ? f.yaw + (t / TURN_SECONDS) * Math.PI * 2 : rotY + Math.PI / 2 + f.yaw;
   const ch = Math.cos(f.pitch);
@@ -238,7 +240,7 @@ export class Portrait {
     const byTop = Math.max(0, Math.min(buf.y - bh, Math.round(rect.y * k)));
     const by = buf.y - byTop - bh; // GL counts rows from the bottom
 
-    const cam = portraitCamera(tg.kind, root.position, tg.height, tg.radius, root.rotation.y, t);
+    const cam = portraitCamera(tg.kind, root.position, tg.height, tg.radius, root.rotation.y, t, !!tg.hero);
     this.camera.aspect = bw / bh;
     this.camera.fov = (FRAMING[tg.kind] || FRAMING.unit).fov;
     this.camera.position.set(cam.eye.x, cam.eye.y, cam.eye.z);

@@ -35,6 +35,11 @@ test('a unit is seen three-quarter from the front, at chest height', () => {
   assert.ok(turned.eye.z > pos.z + 0.3, 'still in front after the unit turned to +z');
   // the same view whatever the time: a unit does not orbit
   assert.deepEqual(portraitCamera('unit', pos, 1, 0.4, 0, 99), c);
+  // Gods & Titans get extra framing headroom so tall crowns and halos never clip
+  const heroCam = portraitCamera('unit', pos, 1, 0.4, 0, 0, true);
+  assert.ok(heroCam.at.y > c.at.y, 'hero portrait lifts aim slightly for crowns/halos');
+  const distOf = (p) => Math.hypot(p.eye.x - p.at.x, p.eye.y - p.at.y, p.eye.z - p.at.z);
+  assert.ok(distOf(heroCam) > distOf(c) * 1.1, 'hero portrait backs up cleanly for headroom');
 });
 
 test('a bigger model is framed from further away, and a building turns slowly', () => {

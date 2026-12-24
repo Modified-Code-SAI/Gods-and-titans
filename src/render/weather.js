@@ -185,13 +185,15 @@ void main() {
   float len = length( d );
   vec2 dir = len > 1e-4 ? d / len : vec2( 0.0, -1.0 );
   vec2 perp = vec2( -dir.y, dir.x );
-  float w = mix( 0.024, 0.04 + 0.035 * aSeed.z, uSnow );
+  float flake = aSeed.z * aSeed.z;
+  float w = mix( 0.024, 0.022 + 0.032 * flake, uSnow );
   vec4 c = a;
-  // rain: a thin streak from a to b; snow: a little square around a
+  // rain: a thin streak from a to b; snow: a delicate varied flake around a
   c.xy += mix( d * position.y + perp * w * ( position.x - 0.5 ) * 2.0, ( position.xy - 0.5 ) * 2.0 * w, uSnow );
-  // thin out toward the box's edges and right in front of the lens
+  // thin out toward the box's edges and keep snowflakes clear of the near lens so no big blobs pop in front
   vec2 off = ( xz - uCenter.xz ) / ( uBox * 0.5 );
-  vFade = ( 1.0 - smoothstep( 0.6, 1.0, length( off ) ) ) * smoothstep( 2.0, 6.0, -a.z );
+  float nearFade = mix( smoothstep( 2.0, 6.0, -a.z ), smoothstep( 3.8, 9.8, -a.z ), uSnow );
+  vFade = ( 1.0 - smoothstep( 0.6, 1.0, length( off ) ) ) * nearFade;
   gl_Position = projectionMatrix * c;
 }`;
 
@@ -204,8 +206,13 @@ varying float vFade;
 void main() {
   float a;
   if ( uSnow > 0.5 ) {
-    float r = length( vUv - 0.5 ) * 2.0;
-    a = 1.0 - smoothstep( 0.35, 1.0, r );
+    vec2 q = ( vUv - 0.5 ) * 2.0;
+    float r = length( q );
+    // Soft feathered crystal with a subtle 6-ray star glint
+    float ang = atan( q.y, q.x );
+    float crystal = 0.84 + 0.16 * cos( ang * 6.0 );
+    float core = pow( max( 0.0, 1.0 - r / crystal ), 1.65 );
+    a = clamp( core, 0.0, 1.0 );
   } else {
     a = ( 1.0 - abs( vUv.x - 0.5 ) * 2.0 ) * smoothstep( 0.0, 0.35, vUv.y );
   }
@@ -297,7 +304,7 @@ export class WeatherLayer {
     if (this.material.blending !== blending) this.material.blending = blending;
     if (snow) U.uColor.value.setRGB(0.95 * l, 0.96 * l, 1.0 * l);
     else U.uColor.value.setRGB(0.8 * l, 0.85 * l, 0.95 * l);
-    U.uAlpha.value = snow ? 0.9 : 0.3;
+    U.uAlpha.value = snow ? 0.78 : 0.3;
   }
 
   dispose() {

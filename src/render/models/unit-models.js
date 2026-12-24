@@ -255,7 +255,7 @@ export function getUnitMaterial(teamColor, morphCount = 0, ghost = false, skinne
   m.name = `unit-${key}`;
   patchUnitShader(m);
   // drifting cloud shadows like the ground, and a cool rim so units stand off it
-  patchWorldMaterial(m, { rim: 0.3, cloud: true });
+  patchWorldMaterial(m, { rim: 0.3, cloud: true, snow: false });
   MATERIALS.set(key, m);
   return m;
 }

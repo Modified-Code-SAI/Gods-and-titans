@@ -602,6 +602,14 @@ if ( uWetness > 0.005 ) {
   tAlbedo *= mix( 1.0, 0.76, rainW * porous );
   tRough = mix( tRough, 0.24, rainW * ( 0.45 + 0.45 * porous ) );
 }
+// winter snow blanket: shore-aware, canopy-sheltered alpine rime during snowfall
+if ( uSnow > 0.005 ) {
+  float snowW = uSnow * ( 1.0 - tUnder ) * smoothstep( 0.08, 0.58, gShore + 0.25 );
+  float drift = 0.65 + 0.35 * tnB.w;
+  float cover = clamp( snowW * drift * ( 1.0 - 0.35 * gForest ), 0.0, 0.82 );
+  tAlbedo = mix( tAlbedo, vec3( 0.85, 0.90, 0.97 ), cover );
+  tRough = mix( tRough, 0.52, cover * 0.7 );
+}
 diffuseColor.rgb *= tAlbedo;`;
 
 const TERRAIN_BUMP = /* glsl */ `
@@ -676,7 +684,7 @@ function terrainMaterial(textures, tiles, gdata, field, map, time, quality) {
   mat.customProgramCacheKey = () => 'mythicwar-terrain-v6';
   setTerrainQuality(mat, quality);
   // order matters: the fog-of-war patch keeps the hooks installed before it
-  patchWorldMaterial(mat, { cloud: true });
+  patchWorldMaterial(mat, { cloud: true, snow: false });
   patchFowMaterial(mat);
   return mat;
 }

@@ -74,8 +74,9 @@ test('WildlifeLayer soars by day, shelters in heavy storms, disables on low, and
   assert.equal(parent.children.length, 0);
 });
 
-test('WORLD_UNIFORMS exposes uWetness for rain surface sheen', () => {
+test('WORLD_UNIFORMS exposes uWetness and uSnow for dynamic rain and winter frost shaders', () => {
   assert.ok(WORLD_UNIFORMS.uWetness && typeof WORLD_UNIFORMS.uWetness.value === 'number');
+  assert.ok(WORLD_UNIFORMS.uSnow && typeof WORLD_UNIFORMS.uSnow.value === 'number');
 });
 
 test('LightPoolLayer transient spell pulses decay cleanly and stormFlashAt stays bounded', () => {

@@ -2674,6 +2674,7 @@ export class GameRenderer {
     const rain = this.weatherNow ? Math.max(0, Math.min(1, this.weatherNow.rain || 0)) : 0;
     const snow = this.weatherNow ? Math.max(0, Math.min(1, this.weatherNow.snow || 0)) : 0;
     WORLD_UNIFORMS.uWetness.value = rain;
+    WORLD_UNIFORMS.uSnow.value = snow;
     const landWind = this.weatherLand === 'highlands' ? 1.22 : this.weatherLand === 'islands' ? 1.12 : this.weatherLand === 'forest' ? 0.78 : 0.94;
     const windStr = Math.min(2.35, landWind + rain * 1.32 + snow * 0.76);
     const windAng = 0.37 + Math.sin(clock * 0.025) * 0.28;
@@ -3066,6 +3067,8 @@ export class GameRenderer {
     this.scene.environment = null;
     this.scene.clear();
     this.overlayScene.clear();
+    WORLD_UNIFORMS.uWetness.value = 0;
+    WORLD_UNIFORMS.uSnow.value = 0;
     clearUnitModelCache();
     clearBuildingCaches();
     clearPropCaches();
