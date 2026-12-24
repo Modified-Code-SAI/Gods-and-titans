@@ -245,7 +245,7 @@ float cloudShade( vec3 wp ) {
  * @param {THREE.Material} mat
  * @param {{ rim?: number, cloud?: boolean, key?: string }} [o]
  */
-export function patchWorldMaterial(mat, { rim = 0, cloud = true, snow = true, key = '' } = {}) {
+export function patchWorldMaterial(mat, { rim = 0, cloud = true, snow = true, wet = true, key = '' } = {}) {
   if (!mat || mat.userData.__world) return mat;
   mat.userData.__world = true;
   const prev = mat.onBeforeCompile;
@@ -259,7 +259,8 @@ export function patchWorldMaterial(mat, { rim = 0, cloud = true, snow = true, ke
     shader.vertexShader = shader.vertexShader
       .replace('#include <common>', `#include <common>\n${PARS_VERTEX}`)
       .replace('#include <project_vertex>', `#include <project_vertex>\n${VERTEX}`);
-    let fs = shader.fragmentShader.replace('#include <common>', `#include <common>\n${WORLD_PARS_FRAGMENT}\nuniform float uRimStrength;`);
+    const skyDecl = wet && !/\buniform\s+vec3\s+uSkyHorizon\b/.test(shader.fragmentShader) ? '\nuniform vec3 uSkyHorizon;' : '';
+    let fs = shader.fragmentShader.replace('#include <common>', `#include <common>\n${WORLD_PARS_FRAGMENT}${skyDecl}\nuniform float uRimStrength;`);
     if (snow) {
       // Winter frost & snow dusting on upward-facing roofs, stone cornices, canopies, and boulders
       fs = fs.replace(
@@ -271,6 +272,31 @@ export function patchWorldMaterial(mat, { rim = 0, cloud = true, snow = true, ke
           float grainS = texture2D( uCloudTex, vWorldPos.xz * 0.14 + vec2( 0.23, 0.61 ) ).g;
           float frostS = uSnow * upS * ( 0.45 + 0.35 * grainS );
           diffuseColor.rgb = mix( diffuseColor.rgb, vec3( 0.86, 0.91, 0.98 ), frostS * 0.72 );
+        }`,
+      );
+    }
+    if (wet) {
+      // Rain-drenched wet darkening, tightened PBR roughness, and grazing sky-horizon rain sheen
+      if (fs.includes('#include <roughnessmap_fragment>')) {
+        fs = fs.replace(
+          '#include <roughnessmap_fragment>',
+          `#include <roughnessmap_fragment>
+          if ( uWetness > 0.005 ) {
+            roughnessFactor = mix( roughnessFactor, min( roughnessFactor, 0.24 ), uWetness * ( 1.0 - uSnow ) * 0.78 );
+          }`,
+        );
+      }
+      fs = fs.replace(
+        '#include <emissivemap_fragment>',
+        `#include <emissivemap_fragment>
+        if ( uWetness > 0.005 ) {
+          vec3 wnW = inverseTransformDirection( normal, viewMatrix );
+          float upW = smoothstep( -0.15, 0.72, wnW.y );
+          float wetF = uWetness * ( 1.0 - uSnow ) * ( 0.32 + 0.68 * upW );
+          diffuseColor.rgb *= mix( 1.0, 0.78, wetF );
+          float ndvW = saturate( dot( normal, normalize( vViewPosition ) ) );
+          float wetSheen = pow( 1.0 - ndvW, 3.4 ) * ( 0.25 + 0.75 * upW ) * wetF;
+          totalEmissiveRadiance += uSkyHorizon * wetSheen * 0.24;
         }`,
       );
     }
@@ -326,7 +352,7 @@ export function patchWorldMaterial(mat, { rim = 0, cloud = true, snow = true, ke
       .replace(POINT_LIGHT_DIRECT, `if ( directLight.visible ) ${POINT_LIGHT_DIRECT}`);
     shader.fragmentShader = fs;
   };
-  mat.customProgramCacheKey = () => `${prevKey}|world${cloud ? 'c' : ''}${rim > 0 ? 'r' : ''}${snow ? 's' : ''}${key}`;
+  mat.customProgramCacheKey = () => `${prevKey}|world2${cloud ? 'c' : ''}${rim > 0 ? 'r' : ''}${snow ? 's' : ''}${wet ? 'w' : ''}${key}`;
   mat.needsUpdate = true;
   return mat;
 }

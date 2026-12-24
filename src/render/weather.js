@@ -294,7 +294,10 @@ void main() {
     float core = pow( max( 0.0, 1.0 - r / crystal ), 1.65 );
     a = clamp( core, 0.0, 1.0 );
   } else {
-    a = ( 1.0 - abs( vUv.x - 0.5 ) * 2.0 ) * smoothstep( 0.0, 0.35, vUv.y );
+    float across = 1.0 - abs( vUv.x - 0.5 ) * 2.0;
+    float taper = smoothstep( 0.0, 0.32, vUv.y ) * ( 1.0 - smoothstep( 0.82, 1.0, vUv.y ) );
+    float droplet = exp( -pow( ( vUv.y - 0.78 ) * 7.5, 2.0 ) ) * 0.35;
+    a = across * ( taper + droplet * across );
   }
   a *= vFade * uAlpha;
   if ( a < 0.004 ) discard;

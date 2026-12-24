@@ -1075,6 +1075,22 @@
 .hud-powerbtn.is-used .hud-powerbtn-ico { filter: grayscale(1) brightness(0.5); opacity: 0.35; }
 .hud-powerbtn.is-armed { animation: none; background: radial-gradient(circle at 50% 35%, #b88a2c, #3d2a0e 70%); box-shadow: inset 0 0 0 2px #fff0b8, 0 0 1em rgba(255, 220, 120, 0.9); }
 .hud-powerbtn.is-armed::after { display: none; }
+.hud-powerbtn.is-running {
+  background: radial-gradient(circle at 50% 35%, #2f6b36, #102412 72%);
+  box-shadow: inset 0 0 0 1.5px #a8ff9e, 0 0 0.85em rgba(120, 245, 130, 0.58);
+}
+.hud-powerbtn.is-running .hud-powerbtn-ico { filter: none; opacity: 1; }
+.hud-powerbtn.is-unlocked-pop { animation: hud-power-unlock 0.78s cubic-bezier(0.22, 1, 0.36, 1); }
+.hud-powerbtn.is-unlocked-pop::before {
+  content: '';
+  position: absolute;
+  inset: -3px;
+  border-radius: inherit;
+  border: 2px solid #fff0a8;
+  box-shadow: 0 0 1.2em rgba(255, 224, 118, 0.95);
+  pointer-events: none;
+  animation: hud-power-ring-burst 0.78s ease-out forwards;
+}
 .hud-powerbtn-time {
   position: absolute;
   right: -0.35em;
@@ -1090,8 +1106,19 @@
   0%, 100% { opacity: 0.25; }
   50% { opacity: 1; }
 }
+@keyframes hud-power-unlock {
+  0% { transform: scale(1.22); filter: brightness(1.55); }
+  55% { transform: scale(0.96); filter: brightness(1.18); }
+  100% { transform: scale(1); filter: brightness(1); }
+}
+@keyframes hud-power-ring-burst {
+  0% { transform: scale(0.88); opacity: 1; }
+  100% { transform: scale(1.78); opacity: 0; }
+}
 @media (prefers-reduced-motion: reduce) {
   .hud-powerbtn.is-ready::after { animation: none; opacity: 0.75; }
+  .hud-powerbtn.is-unlocked-pop,
+  .hud-powerbtn.is-unlocked-pop::before { animation: none; }
 }
 .hud-powerring {
   position: absolute;

@@ -91,12 +91,17 @@ export class PowerBar {
     this.hoverIdx = -1;
     this.tipSig = '';
     this.lastState = null;
+    this.prevStates = [];
+    this.popTimers = [];
   }
 
   /** Build the three buttons for a pantheon. */
   setPantheon(pantheonId) {
     if (pantheonId === this.pantheon) return;
     this.pantheon = pantheonId;
+    for (const tid of this.popTimers) clearTimeout(tid);
+    this.popTimers = [];
+    this.prevStates = [];
     this.root.textContent = '';
     this.hoverIdx = -1;
     this.renderTip();
@@ -169,9 +174,19 @@ export class PowerBar {
       this.sig = sig;
       this.buttons.forEach(({ pw, b, time }, i) => {
         const st = states[i];
+        const prev = this.prevStates[i];
         for (const k of ['ready', 'locked', 'used', 'peace']) setClass(b, `is-${k}`, st.state === k);
         setClass(b, 'is-armed', armedId === pw.id);
         const left = lefts[i];
+        setClass(b, 'is-running', left > 0);
+        if ((prev === 'locked' || prev === 'peace') && st.state === 'ready') {
+          b.classList.remove('is-unlocked-pop');
+          void b.offsetWidth;
+          b.classList.add('is-unlocked-pop');
+          clearTimeout(this.popTimers[i]);
+          this.popTimers[i] = setTimeout(() => b.classList.remove('is-unlocked-pop'), 820);
+        }
+        this.prevStates[i] = st.state;
         setText(time, left > 0 ? `${left}s` : '');
         const running = left > 0 ? `\n${pw.effects.filter((e) => e.type === 'boon').map((e) => BOON_TEXT[e.stat]).join(', ')} blessing: ${left} s left.` : '';
         b.setAttribute('aria-label', `${pw.name} (${TIER_NAMES[pw.tier - 1] || `Tier ${pw.tier}`} god power)`);

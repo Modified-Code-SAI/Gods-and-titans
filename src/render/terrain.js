@@ -708,7 +708,7 @@ function terrainMaterial(textures, tiles, gdata, field, map, time, quality) {
   mat.customProgramCacheKey = () => 'mythicwar-terrain-v7';
   setTerrainQuality(mat, quality);
   // order matters: the fog-of-war patch keeps the hooks installed before it
-  patchWorldMaterial(mat, { cloud: true, snow: false });
+  patchWorldMaterial(mat, { cloud: true, snow: false, wet: false });
   patchFowMaterial(mat);
   return mat;
 }

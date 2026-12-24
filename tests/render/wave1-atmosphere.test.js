@@ -14,8 +14,8 @@ export async function resolve(spec, ctx, next) {
 const THREE = await import('three');
 const { LightPoolLayer, lightPoolFalloff, ELEMENT_POOL_COLORS } = await import('../../src/render/light-pools.js');
 const { WildlifeLayer, wildlifeState } = await import('../../src/render/wildlife.js');
-const { WORLD_UNIFORMS } = await import('../../src/render/shading.js');
-const { stormFlashAt } = await import('../../src/render/weather.js');
+const { WORLD_UNIFORMS, patchWorldMaterial } = await import('../../src/render/shading.js');
+const { stormFlashAt, WeatherLayer } = await import('../../src/render/weather.js');
 const { VFXSystem } = await import('../../src/render/vfx.js');
 const { AmbientMotesLayer, LANDSCAPE_MOTE_PROFILES, ambientPalette } = await import('../../src/render/ambient-motes.js');
 
@@ -137,4 +137,36 @@ test('LightPoolLayer transient spell pulses decay cleanly and stormFlashAt stays
     if (f > maxFlash) maxFlash = f;
   }
   assert.ok(maxFlash > 0.2, 'heavy storm produces at least one distant lightning sheet flash');
+});
+
+test('patchWorldMaterial adds rain wetness PBR darkening/roughness/sheen and WeatherLayer tapers rain streaks', () => {
+  const mat = patchWorldMaterial(new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.85 }));
+  const shader = {
+    uniforms: {},
+    vertexShader: '#include <common>\n#include <project_vertex>',
+    fragmentShader: '#include <common>\n#include <roughnessmap_fragment>\n#include <emissivemap_fragment>\n#include <lights_fragment_begin>\n#include <lights_fragment_end>',
+  };
+  mat.onBeforeCompile(shader, null);
+  assert.match(shader.fragmentShader, /uniform vec3 uSkyHorizon;/, 'exposes uSkyHorizon for wet grazing sheen');
+  assert.match(shader.fragmentShader, /roughnessFactor = mix\( roughnessFactor, min\( roughnessFactor, 0\.24 \)/, 'tightens PBR roughness during rain');
+  assert.match(shader.fragmentShader, /diffuseColor\.rgb \*= mix\( 1\.0, 0\.78, wetF \)/, 'darkens wet porous surfaces during rain');
+  assert.match(shader.fragmentShader, /totalEmissiveRadiance \+= uSkyHorizon \* wetSheen/, 'adds sky-horizon rain sheen');
+  mat.dispose();
+
+  // Terrain passes { wet: false } and declares its own uSkyHorizon -> no duplicate declaration
+  const tMat = patchWorldMaterial(new THREE.MeshStandardMaterial({ color: 0xffffff }), { snow: false, wet: false });
+  const tShader = {
+    uniforms: {},
+    vertexShader: '#include <common>\n#include <project_vertex>',
+    fragmentShader: '#include <common>\nuniform vec3 uSkyHorizon;\n#include <roughnessmap_fragment>\n#include <emissivemap_fragment>\n#include <lights_fragment_begin>\n#include <lights_fragment_end>',
+  };
+  tMat.onBeforeCompile(tShader, null);
+  assert.equal((tShader.fragmentShader.match(/uniform vec3 uSkyHorizon;/g) || []).length, 1, 'never duplicates uSkyHorizon');
+  assert.doesNotMatch(tShader.fragmentShader, /wetSheen/, 'wet: false omits world wetness patch');
+  tMat.dispose();
+
+  const parent = new THREE.Group();
+  const weather = new WeatherLayer(parent, { quality: 'high' });
+  assert.match(weather.material.fragmentShader, /1\.0 - smoothstep\( 0\.82, 1\.0, vUv\.y \)/, 'rain streaks taper softly at leading edge');
+  weather.dispose();
 });
