@@ -48,6 +48,7 @@ import { MarksLayer, MarkPalette, teammateCount, aiAllyCount } from './hud-marks
 import { PowerBar } from './hud-powers.js';
 import { RosterView } from './hud-roster.js';
 import { GroupBar } from './hud-groups.js';
+import { RitesView } from './hud-rites.js';
 import { TeamMarks } from '../game/team-marks.js';
 import { getSettings, saveSettings, onSettingsChange } from '../settings.js';
 import { sfx } from '../audio/sfx.js';
@@ -477,11 +478,16 @@ export class Hud {
 
     this.dangerEdge = el('div', 'hud-danger-edge');
     this.dangerEdge.setAttribute('aria-hidden', 'true');
+    this.rites = new RitesView(this.vs, (id) => {
+      sfx.play('click');
+      game.selection.set([id]);
+      if (game.input) game.input.centerOnSelection();
+    });
     this.overlayRoot = el('div', 'hud-overlays');
-    root.append(this.dangerEdge, this.top, this.boonsLedger, this.rotateNudge, this.gods, ...(this.roster ? [this.roster.root] : []), this.market.root, this.mismatch, this.stall, this.pauseBar, this.banner, this.arrival.el, this.momentum.el, this.taunt, this.msgs, this.errorEl, this.chatLog, this.chatBox, this.dialogue.el, this.boonBar.root, this.workers, this.bottom, this.tip, this.overlayRoot);
+    root.append(this.dangerEdge, this.top, this.boonsLedger, this.rotateNudge, this.gods, ...(this.roster ? [this.roster.root] : []), this.market.root, this.mismatch, this.stall, this.pauseBar, this.banner, this.arrival.el, this.momentum.el, this.taunt, this.msgs, this.errorEl, this.chatLog, this.chatBox, this.dialogue.el, this.boonBar.root, this.workers, this.rites.root, this.bottom, this.tip, this.overlayRoot);
 
     // Keep the canvas from seeing clicks on panels.
-    for (const p of [this.top, this.boonsLedger, this.bottom, this.gods, ...(this.roster ? [this.roster.root] : []), this.idleBtn, this.tasks, this.chatLog, this.chatBox, this.dialogue.el, this.boonBar.root, this.tip, this.market.root, this.pauseBar]) {
+    for (const p of [this.top, this.boonsLedger, this.bottom, this.gods, ...(this.roster ? [this.roster.root] : []), this.idleBtn, this.tasks, this.rites.root, this.chatLog, this.chatBox, this.dialogue.el, this.boonBar.root, this.tip, this.market.root, this.pauseBar]) {
       p.addEventListener('mousedown', (e) => {
         if (e.target !== this.chatInput) e.preventDefault();
       });
@@ -688,6 +694,7 @@ export class Hud {
     this.updateDeleteButton();
     if (this.roster) this.roster.update(now);
     this.groupBar.update(now);
+    this.rites.update(now);
     if (!this.groupBar.root.hidden) setStyle(this.groupBar.root, 'left', `${this.groupBarLeft()}px`);
     const input = game.input;
     const mode = input ? input.cardMode() : 'root';

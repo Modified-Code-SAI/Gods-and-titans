@@ -2696,6 +2696,94 @@
 .hud-group-plus { font: 800 1.05em/1 var(--mw-font-ui); color: var(--mw-gold-hi); }
 .hud.is-replay .hud-groups { display: none; }
 
+/* ------------------------------------------------------------ global active rites & research (hud-rites.js)
+   Compact vertical stack above the command card showing ongoing Titan Gates, Titan summons, Age-ups,
+   God summons, tech research, and Manor merges while the player micros elsewhere. */
+
+.hud-rites {
+  position: absolute;
+  right: 0.8em;
+  bottom: calc(var(--hb) + 0.65em);
+  z-index: 2;
+  display: flex;
+  flex-direction: column;
+  gap: 0.32em;
+  width: 14.2em;
+  pointer-events: none;
+  transition: opacity 140ms ease;
+}
+.hud-rites[hidden],
+.hud.is-replay .hud-rites,
+.hud.is-photo .hud-rites { display: none !important; }
+.hud:has(.hud-tip:not([hidden])) .hud-rites { opacity: 0.14; pointer-events: none; }
+.hud-rite {
+  pointer-events: auto;
+  display: flex;
+  align-items: center;
+  gap: 0.45em;
+  width: 100%;
+  padding: 0.32em 0.55em 0.36em 0.45em;
+  border-radius: 5px;
+  border: 1px solid rgba(196, 146, 72, 0.5);
+  background: linear-gradient(180deg, rgba(22, 26, 40, 0.94), rgba(10, 13, 22, 0.95));
+  box-shadow: 0 0 0 1px rgba(0, 0, 0, 0.78), 0 0.25em 0.8em rgba(0, 0, 0, 0.58);
+  color: var(--mw-ink);
+  text-align: left;
+  cursor: pointer;
+  transition: border-color 140ms ease, transform 120ms ease, box-shadow 150ms ease;
+}
+.hud-rite:hover {
+  border-color: var(--mw-gold-hi);
+  transform: translateX(-2px);
+  box-shadow: 0 0 0 1px rgba(0, 0, 0, 0.82), 0 0 0.85em rgba(227, 184, 79, 0.35);
+}
+.hud-rite.is-titan {
+  border-color: rgba(255, 198, 86, 0.82);
+  background: linear-gradient(180deg, rgba(52, 34, 18, 0.95), rgba(18, 12, 10, 0.96));
+}
+.hud-rite.is-age {
+  border-color: rgba(235, 192, 92, 0.75);
+}
+.hud-rite.is-god {
+  border-color: rgba(138, 206, 255, 0.7);
+}
+.hud-rite-ico { font-family: var(--mw-emoji); font-size: 1.25em; line-height: 1; flex: none; }
+.hud-rite-main { display: flex; flex-direction: column; gap: 0.2em; min-width: 0; flex: 1; }
+.hud-rite-top { display: flex; align-items: baseline; justify-content: space-between; gap: 0.4em; }
+.hud-rite-name {
+  font: 700 max(0.76em, var(--mw-min-text))/1.15 var(--mw-font-display);
+  letter-spacing: 0.04em;
+  color: var(--mw-gold-hi);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.hud-rite.is-god .hud-rite-name { color: #d8f0ff; }
+.hud-rite-pct {
+  font: 700 max(0.72em, 11px)/1 var(--mw-font-ui);
+  color: var(--mw-ink-dim);
+  font-variant-numeric: tabular-nums;
+  flex: none;
+}
+.hud-rite-bar {
+  display: block;
+  width: 100%;
+  height: 3.5px;
+  border-radius: 999px;
+  background: rgba(0, 0, 0, 0.65);
+  overflow: hidden;
+}
+.hud-rite-fill {
+  display: block;
+  height: 100%;
+  width: 0;
+  border-radius: 999px;
+  background: linear-gradient(90deg, #b88424, #ffe699);
+  transition: width 180ms linear;
+}
+.hud-rite.is-titan .hud-rite-fill { background: linear-gradient(90deg, #e07228, #ffe078); }
+.hud-rite.is-god .hud-rite-fill { background: linear-gradient(90deg, #4a9ae6, #b8e6ff); }
+
 /* The ending (hud-ending.js, DESIGN 9 "The ending"): letterbox bars, the HUD stepping aside, the result carved
    across the middle until the game-over screen. */
 .hud.is-ending > :not(.hud-ending) { opacity: 0; pointer-events: none; transition: opacity 0.6s ease; }
@@ -3817,7 +3905,7 @@
   .hud-bottom { padding-left: max(1em, calc((100vw - 2080px) * 0.5)); padding-right: max(1em, calc((100vw - 2080px) * 0.5)); }
   .hud-gods, .hud-workers, .hud-msgs { left: max(0.6em, calc((100vw - 2080px) * 0.5)); }
   .hud-roster { left: calc(max(0.6em, (100vw - 2080px) * 0.5) + 4.3em); }
-  .hud-tips, .hud-hint { right: max(0.6em, calc((100vw - 2080px) * 0.5)); }
+  .hud-tips, .hud-hint, .hud-rites { right: max(0.6em, calc((100vw - 2080px) * 0.5)); }
 }
 
 @media (prefers-reduced-motion: reduce) {
