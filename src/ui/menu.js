@@ -545,10 +545,13 @@ export function createMenu({ root, onStart, onIntro = null, onLoad = null, onRep
     const newCount = career.unseen.length;
     // The daily challenge (src/game/daily.js, DESIGN 9.3): the same seeded game for everyone today, today's best and the streak.
     const daily = dailyStatus();
+    const dailyFavorBonus = 70 + Math.min(100, Math.max(0, daily.streak || 0) * 15);
     const dailySub = [`Today: ${dailyLabel(daily.challenge)}`];
-    if (daily.today) dailySub.push(`best ${daily.today.best.toLocaleString('en-US')}`);
+    if (daily.today && daily.today.won) dailySub.push(`✓ Won · best ${daily.today.best.toLocaleString('en-US')}`);
+    else if (daily.today) dailySub.push(`best ${daily.today.best.toLocaleString('en-US')} · +${dailyFavorBonus} ✨`);
+    else dailySub.push(`+${dailyFavorBonus} ✨ Favor`);
     const dailyBtn = mainBtn('Daily Challenge', dailySub.join(' · '), playDaily, 'mw-daily-btn');
-    dailyBtn.title = `${daily.challenge.twist.name}: ${daily.challenge.twist.desc}`;
+    dailyBtn.title = `${daily.challenge.twist.name}: ${daily.challenge.twist.desc}\nWin today for +${dailyFavorBonus} bonus Divine Favor & +100 Commander XP.`;
     if (daily.streak > 0) {
       dailyBtn.appendChild(h('span.mw-new-badge.mw-start-badge.mw-streak-badge', {
         title: daily.playedToday ? `${daily.streak} day${daily.streak === 1 ? '' : 's'} in a row` : `Play today to keep your ${daily.streak}-day streak`,

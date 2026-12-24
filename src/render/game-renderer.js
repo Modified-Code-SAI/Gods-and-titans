@@ -11,6 +11,7 @@
 import * as THREE from 'three';
 import { NEUTRAL_COLOR, PLAYER_COLORS, GOLD_MINE_AMOUNT, EXPANSION_MINE_AMOUNT, TERRAIN } from '../config.js';
 import { UNITS, BUILDINGS, PANTHEONS } from '../data/index.js';
+import { getRelic } from '../data/relics.js';
 import { rankName, RANK_COLORS } from '../data/ranks.js';
 import { wallConnections } from '../data/walls.js';
 import { resolveLandscape } from '../data/landscapes.js';
@@ -2434,19 +2435,46 @@ export class GameRenderer {
         const owner = Number.isInteger(s.o) ? s.o : -1;
         const capturer = Number.isInteger(s.c) ? s.c : -1;
         const sy = this.groundAt(s.x, s.y);
-        if (owner >= 0) _c.set(this.colorOf(owner)).lerp(POOL_SACRED, 0.45);
+        if (capturer >= 0 && s.p > 0) _c.set(this.colorOf(capturer)).lerp(POOL_SACRED, 0.25);
+        else if (owner >= 0) _c.set(this.colorOf(owner)).lerp(POOL_SACRED, 0.45);
         else _c.copy(POOL_SACRED);
         if (this.lightPools) {
-          const pulseBoost = s.p > 0 ? 1.25 : 1.0;
-          this.lightPools.add(s.x, sy + 0.04, s.y, 3.6, _c, nightLift * pulseBoost, 4.1 + i * 1.1);
+          const pulseBoost = s.p > 0 ? 1.2 + 0.55 * Math.min(1, s.p) : 1.0;
+          const siteR = s.p > 0 ? 3.6 + 0.7 * Math.min(1, s.p) : 3.6;
+          this.lightPools.add(s.x, sy + 0.04, s.y, siteR, _c, nightLift * pulseBoost, 4.1 + i * 1.1);
         }
         if (this.quality !== 'low' && zd < 65 && this.vfx && this.vfx.budget > 0.6 && this.visibleAt(s.x, s.y)) {
           this.siteMoteCd[i] -= dt;
           if (this.siteMoteCd[i] <= 0) {
             const active = !!(s.cn || s.p > 0);
-            this.siteMoteCd[i] = active ? 0.24 : (owner >= 0 ? 0.52 : 0.85);
-            if (capturer >= 0 && s.p > 0) _c.set(this.colorOf(capturer)).lerp(POOL_SACRED, 0.25);
+            this.siteMoteCd[i] = active ? 0.22 : (owner >= 0 ? 0.52 : 0.85);
             this.vfx.spawnSiteMote({ x: s.x, y: s.y, color: _c, contested: !!s.cn });
+          }
+        }
+      }
+    }
+
+    // Ground Relic jewel radiance pools & delicate rising sparkles for unclaimed relics
+    if (this.vs.relics && this.vs.relics.length) {
+      const rLift = 0.34 + 0.55 * WORLD_UNIFORMS.uLamp.value;
+      if (!this.relicMoteCd || this.relicMoteCd.length !== this.vs.relics.length) {
+        this.relicMoteCd = this.vs.relics.map((_, i) => 0.2 + i * 0.19);
+      }
+      for (let i = 0; i < this.vs.relics.length; i++) {
+        const r = this.vs.relics[i];
+        if ((r.s !== 'g' && r.s !== 'k') || !this.vs.relicKnown(r)) continue;
+        const def = getRelic(r.t);
+        _c.set(def ? def.color : '#ffd34a');
+        const free = r.s === 'g';
+        const ry = this.groundAt(r.x, r.y);
+        if (this.lightPools) {
+          this.lightPools.add(r.x, ry + 0.05, r.y, free ? 2.45 : 1.75, _c, rLift * (free ? 1.15 : 0.7), 6.2 + i * 1.3);
+        }
+        if (free && this.quality !== 'low' && zd < 58 && this.vfx && this.vfx.budget > 0.65 && this.visibleAt(r.x, r.y)) {
+          this.relicMoteCd[i] -= dt;
+          if (this.relicMoteCd[i] <= 0) {
+            this.relicMoteCd[i] = 0.55;
+            this.vfx.spawnSiteMote({ x: r.x, y: r.y, color: _c, contested: false });
           }
         }
       }

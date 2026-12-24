@@ -8,6 +8,7 @@ import { peaceClock } from '../sim/peace.js';
 import { el, setClass, setText } from './hud-dom.js';
 
 const TIER_NAMES = ['Village', 'Town', 'City'];
+const TIER_NUMERALS = ['I', 'II', 'III'];
 
 /**
  * Where a power of mine stands: 'ready', 'locked' (tier not reached), 'used' or 'peace'
@@ -64,7 +65,8 @@ export class PowerBar {
     this.root.textContent = '';
     this.buttons = powersFor(pantheonId).map((pw) => {
       const time = el('b', 'hud-powerbtn-time');
-      const b = el('button', `hud-powerbtn is-tier${pw.tier}`, el('span', 'hud-powerbtn-ico', pw.icon), time);
+      const tier = el('span', 'hud-powerbtn-tier', TIER_NUMERALS[pw.tier - 1] || String(pw.tier));
+      const b = el('button', `hud-powerbtn is-tier${pw.tier}`, tier, el('span', 'hud-powerbtn-ico', pw.icon), time);
       b.type = 'button';
       b.tabIndex = -1;
       b.addEventListener('mousedown', (e) => e.preventDefault());
