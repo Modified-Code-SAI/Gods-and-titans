@@ -228,7 +228,7 @@ test('the title screen opens the chapter; a locked mission cannot start; Begin s
   menu.showMenu('title');
   const btn = root.all('button').find((b) => b.textContent.includes('Campaign'));
   assert.ok(btn, 'the Campaign button');
-  assert.match(btn.textContent, /10 chapters · 50 narrated story missions/);
+  assert.match(btn.textContent, /10 chapters · 50 missions/);
   btn.click();
   assert.match(root.textContent, /Chapter I: The Long Winter/);
   assert.match(root.textContent, /Thera, a small island/, 'the first briefing');

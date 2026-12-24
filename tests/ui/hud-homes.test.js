@@ -353,8 +353,8 @@ test('selection panel: the House and Manor notes, the queue label and the Manor\
     info.update();
     return root.textContent;
   };
-  assert.match(panel(sq[0].id), /Provides housing for 8 population\. Select four Houses that stand in a square to combine them into a Manor\./);
-  assert.match(panel(m.id), /Provides housing for 48 population: 16 more than the Houses it replaced\./);
+  assert.match(panel(sq[0].id), /\+8 pop · Select 4 in a 2×2 square to merge into a Manor\./);
+  assert.match(panel(m.id), /\+48 pop \(\+16 bonus over 4 Houses\)\./);
   merge(world, sq);
   vs = viewOf(world);
   assert.match(panel(sq[1].id), /Upgrading to Manor/);

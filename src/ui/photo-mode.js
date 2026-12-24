@@ -74,7 +74,7 @@ export class PhotoMode {
     if (on) {
       this.timeLabel = PHOTO_TIMES[0].label;
       this.weatherLabel = PHOTO_WEATHERS[0].label;
-      this.showTip('Photo mode · P saves a picture · T time · W weather · Esc or Alt+H brings the interface back');
+      this.showTip('Photo Mode · P Snap · T Time · W Weather · Esc Exit');
       this.showDock();
     } else {
       this.hideTip();

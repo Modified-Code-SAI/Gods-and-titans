@@ -215,18 +215,42 @@ function achievementsSection(c, unseen) {
 
 /**
  * The screen's body for a career `c`; `unseen` (ids unlocked since the screen was last open)
- * get a "New" badge.
+ * get a "New" badge. Organized into clean tabs so every section fits above the fold.
  */
 export function renderCareerContent(c, unseen = new Set(), replays = null, { onInspectPantheon = null } = {}) {
+  const counts = achievementCounts(c);
+  const defs = [
+    ['overview', 'Overview', [profile(c), h('h3.mw-label', 'Recent Matches'), history(c)]],
+    ['pantheons', 'Pantheons', [h('h3.mw-label', 'Wins & Mastery (click to inspect)'), pantheonGrid(c, onInspectPantheon)]],
+    replays ? ['replays', 'Replays', [replays]] : null,
+    ['achievements', `Achievements (${counts.unlocked}/${counts.total})`, achievementsSection(c, unseen)],
+  ].filter(Boolean);
+
+  const btns = [];
+  const panes = [];
+  const pick = (id) => {
+    for (const b of btns) {
+      const on = b.dataset.tab === id;
+      b.classList.toggle('is-active', on);
+      b.setAttribute('aria-selected', on ? 'true' : 'false');
+    }
+    for (const p of panes) p.hidden = p.dataset.tab !== id;
+  };
+  for (const [id, label, kids] of defs) {
+    const b = h('button.mw-stab', {
+      type: 'button',
+      role: 'tab',
+      dataset: { tab: id },
+      onclick: () => pick(id),
+    }, label);
+    btns.push(b);
+    panes.push(h('div.mw-car-pane', { role: 'tabpanel', dataset: { tab: id } }, ...kids));
+  }
+  pick(defs[0][0]);
+
   return [
     renownBanner(c),
-    profile(c),
-    h('h3.mw-label', 'Wins & Mastery by pantheon'),
-    pantheonGrid(c, onInspectPantheon),
-    h('h3.mw-label', 'Last games'),
-    history(c),
-    replays ? h('h3.mw-label', 'Replays') : null,
-    replays,
-    ...achievementsSection(c, unseen),
-  ].filter(Boolean);
+    h('div.mw-stabs.mw-car-tabs', { role: 'tablist', 'aria-label': 'Career sections' }, ...btns),
+    ...panes,
+  ];
 }

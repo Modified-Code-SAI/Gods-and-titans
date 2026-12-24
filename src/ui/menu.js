@@ -22,7 +22,7 @@ import { h, setChildren, copyText } from './menu-dom.js';
 import { createMenuBackdrop } from './menu-fx.js';
 import { createLiveBackdrop, liveWanted } from './menu-live.js';
 import { titleMoodFor } from '../intro/title-moods.js';
-import { openPantheonPicker, pantheonLabel, pantheonEmblem, summaryFor, unitRow, blessingRow, styleLine, masteryStrip } from './menu-pantheons.js';
+import { openPantheonPicker, pantheonLabel, pantheonEmblem, summaryFor, masteryStrip } from './menu-pantheons.js';
 import { howToPages } from './menu-howto.js';
 import { NEWS, hasUnreadNews, unreadNews, markNewsSeen } from '../data/whats-new.js';
 import { MapPreview } from './map-preview.js';
@@ -543,7 +543,7 @@ export function createMenu({ root, onStart, onIntro = null, onLoad = null, onRep
       if (subEl && peerOffline()) subEl.textContent = M.OFFLINE_SUB;
       return b;
     };
-    const playBtn = mainBtn('Play vs AI', 'Skirmish or co-op against the computer', () => playVsAI(), 'mw-btn--primary');
+    const playBtn = mainBtn('Play vs AI', 'Solo or co-op skirmish', () => playVsAI(), 'mw-btn--primary');
     // Quick Match: the last game against the computer again, in one click (src/game/rematch.js). Shown once the lobby
     // module has read it back; none on a first visit.
     const quickSub = h('span.mw-btn-sub', '');
@@ -556,14 +556,14 @@ export function createMenu({ root, onStart, onIntro = null, onLoad = null, onRep
     const continueBtn = saves.length ? mainBtn('Continue', saveLine(saves[0]), () => loadSlot(saves[0].slot), 'mw-continue-btn') : null;
     // Rejoin: an online game this browser dropped out of (a lost link, a reloaded page) while an AI holds its seat.
     const ticket = readTicket();
-    const rejoinBtn = ticket ? mainBtn('Rejoin Online Game', `Back into room ${ticket.roomCode} as ${ticket.name}`, () => go('rejoin'), 'mw-rejoin-btn') : null;
+    const rejoinBtn = ticket ? mainBtn('Rejoin Online Game', `Room ${ticket.roomCode} · ${ticket.name}`, () => go('rejoin'), 'mw-rejoin-btn') : null;
     let quick = null;
     let nav = null;
     loadLobby().then((mod) => {
       if (typeof mod.sanitizeLobbyState !== 'function') return; // the mock lobby keeps no games
       quick = loadSkirmish(mod);
       if (!quick) return;
-      quickSub.textContent = `Again: ${skirmishLabel(quick)}`;
+      quickSub.textContent = `Again · ${skirmishLabel(quick)}`;
       quickBtn.hidden = false;
       nav.classList.add('has-quick'); // pairs Quick Match with the Daily Challenge (style.css)
     }).catch(() => {});
@@ -584,17 +584,17 @@ export function createMenu({ root, onStart, onIntro = null, onLoad = null, onRep
     // The daily challenge (src/game/daily.js, DESIGN 9.3): the same seeded game for everyone today, today's best and the streak.
     const daily = dailyStatus();
     const dailyFavorBonus = 70 + Math.min(100, Math.max(0, daily.streak || 0) * 15);
-    const dailySub = [`Today: ${dailyLabel(daily.challenge)}`];
-    if (daily.today && daily.today.won) dailySub.push(`✓ Won · best ${daily.today.best.toLocaleString('en-US')}`);
-    else if (daily.today) dailySub.push(`best ${daily.today.best.toLocaleString('en-US')} · +${dailyFavorBonus} ✨`);
-    else dailySub.push(`+${dailyFavorBonus} ✨ Favor`);
+    const dailySub = [dailyLabel(daily.challenge)];
+    if (daily.today && daily.today.won) dailySub.push(`✓ ${daily.today.best.toLocaleString('en-US')}`);
+    else if (daily.today) dailySub.push(`Best ${daily.today.best.toLocaleString('en-US')}`);
+    else dailySub.push(`+${dailyFavorBonus} ✨`);
     const dailyBtn = mainBtn('Daily Challenge', dailySub.join(' · '), playDaily, 'mw-daily-btn');
-    dailyBtn.title = `${daily.challenge.twist.name}: ${daily.challenge.twist.desc}\nWin today for +${dailyFavorBonus} bonus Divine Favor & +100 Commander XP.`;
+    dailyBtn.title = `${daily.challenge.twist.name}: ${daily.challenge.twist.desc}\nReward: +${dailyFavorBonus} Favor · +100 XP`;
     if (daily.streak > 0) {
       dailyBtn.appendChild(h('span.mw-new-badge.mw-start-badge.mw-streak-badge', {
-        title: daily.playedToday ? `${daily.streak} day${daily.streak === 1 ? '' : 's'} in a row` : `Play today to keep your ${daily.streak}-day streak`,
-      }, daily.playedToday ? `🔥 ${daily.streak}` : `🔥 ${daily.streak} · keep it`));
-    } else if (!daily.playedToday && !newcomer) dailyBtn.appendChild(h('span.mw-new-badge.mw-start-badge', 'New today'));
+        title: daily.playedToday ? `${daily.streak}-day streak` : `Play today to keep ${daily.streak}-day streak`,
+      }, `🔥 ${daily.streak}`));
+    } else if (!daily.playedToday && !newcomer) dailyBtn.appendChild(h('span.mw-new-badge.mw-start-badge', 'Today'));
     async function playDaily() {
       try {
         const launch = dailyLaunch(await import('../net/lobby.js'), daily.challenge.day, getSettings().name); // the real lobby: it builds the setup
@@ -605,7 +605,7 @@ export function createMenu({ root, onStart, onIntro = null, onLoad = null, onRep
       }
     }
     // A guided first match; a player who has never finished a game or the lesson is pointed at it.
-    const learnBtn = mainBtn('Learn to Play', career.best.medal ? `A guided first match · your best: ${medalLabel(career.best.medal)}` : 'A guided first match: gather, build, pray, summon and fight', startTutorial, 'mw-learn-btn');
+    const learnBtn = mainBtn('Learn to Play', career.best.medal ? `Guided · your best: ${medalLabel(career.best.medal)}` : 'Guided tutorial · 5 min', startTutorial, 'mw-learn-btn');
     if (newcomer) learnBtn.appendChild(h('span.mw-new-badge.mw-start-badge', 'New? Start here'));
     // The chapter being played: the one of the next mission to play.
     const totalWon = wonCount();
@@ -613,8 +613,8 @@ export function createMenu({ root, onStart, onIntro = null, onLoad = null, onRep
     const won = wonCount(undefined, chapter.id);
     const total = chapter.missions.length;
     const campaignSub = totalWon
-      ? `${chapter.chapter}: ${chapter.title} · ${won ? `${won} of ${total} won` : `${totalWon} of ${MISSIONS.length} missions won`}`
-      : `${CHAPTERS.length} chapters · ${MISSIONS.length} narrated story missions`;
+      ? `${chapter.chapter}: ${chapter.title} · ${won ? `${won}/${total}` : `${totalWon}/${MISSIONS.length}`}`
+      : `${CHAPTERS.length} chapters · ${MISSIONS.length} missions`;
     const campaignBtn = mainBtn('Campaign', campaignSub, () => go('campaign'), 'mw-campaign-btn');
     const prog = getProgression();
     const cmdRank = commanderRank(prog.xp);
@@ -625,15 +625,15 @@ export function createMenu({ root, onStart, onIntro = null, onLoad = null, onRep
     const warRoomTarget = readyContracts > 0 && readyUps === 0 ? 'bounties' : 'warcouncil';
     const crestBar = h('button.mw-cmd-crest', {
       type: 'button',
-      title: 'Open the War Council to view your Commander Rank, claim Mythic Bounties, spend Divine Favor, and equip Chapter Relics',
+      title: 'War Council — Upgrades, Bounties & Relics',
       onclick: () => go(warRoomTarget),
     },
-    h('span.mw-cmd-lv', `Lv. ${cmdRank.level}`),
+    h('span.mw-cmd-lv', `Lv.${cmdRank.level}`),
     h('span.mw-cmd-title', cmdRank.title),
     h('span.mw-cmd-sep', '·'),
     h('span.mw-cmd-stat', `⭐ ${starsTotal}/150`),
     h('span.mw-cmd-sep', '·'),
-    h('span.mw-cmd-stat.is-favor', `✨ ${prog.favor.toLocaleString('en-US')} Favor`),
+    h('span.mw-cmd-stat.is-favor', `✨ ${prog.favor.toLocaleString('en-US')}`),
     readyContracts > 0
       ? h('span.mw-cmd-ready', `${readyContracts} claim`)
       : readyUps > 0
@@ -716,7 +716,7 @@ export function createMenu({ root, onStart, onIntro = null, onLoad = null, onRep
         newcomer ? dailyBtn : learnBtn,
         newcomer ? null : campaignBtn,
         onlineBtn('Host Online Game', 'Invite friends with a room code', hostOnline),
-        onlineBtn('Join Online Game', 'Enter a friend\'s room code', () => go('join')),
+        onlineBtn('Join Online Game', 'Enter a room code', () => go('join')),
         h('div.mw-nav-row',
           saves.length ? h('button.mw-btn.mw-btn--small', { type: 'button', onclick: () => go('load') }, 'Load Game') : null,
           h('button.mw-btn.mw-btn--small.mw-warcouncil-btn', { type: 'button', title: `Commander Lv. ${cmdRank.level} (${cmdRank.title}) · ${starsTotal}/150 ★ · ${prog.favor} Divine Favor`, onclick: () => go(warRoomTarget) }, '⚒️ War Council',
@@ -785,7 +785,7 @@ export function createMenu({ root, onStart, onIntro = null, onLoad = null, onRep
       h('section.mw-panel.mw-load-panel',
         h('header.mw-panel-head', backBtn, h('h2.mw-h2', 'Load Game'), h('span.mw-head-spacer')),
         list,
-        h('p.mw-hint', 'Saved games are kept in this browser on this device. A game is autosaved every three minutes of game time; Save & Quit in the game menu keeps it for Continue.')),
+        h('p.mw-hint', 'Saved locally in this browser · Autosaves every 3 min.')),
     );
     return { el, focus: backBtn, onEscape: () => go('title') };
   }
@@ -936,28 +936,28 @@ export function createMenu({ root, onStart, onIntro = null, onLoad = null, onRep
       if (s.kind === 'ai') {
         const choice = styleChoice(s.style);
         const info = styleChoiceInfo(choice);
-        const tip = `${info.name}: ${info.blurb}`;
+        const tip = `AI Style — ${info.name}: ${info.blurb}`;
         const chip = isHost
           ? h('button.mw-style-chip', {
             type: 'button',
-            title: `${tip} Click to change.`,
+            title: `${tip} (Click to change)`,
             'aria-label': `Play style for slot ${i + 1}: ${info.name}`,
             onclick: () => patchSlot(i, { style: STYLE_CHOICES[(STYLE_CHOICES.indexOf(choice) + 1) % STYLE_CHOICES.length] }),
-          }, info.icon)
-          : h('span.mw-style-chip.is-static', { title: tip, 'aria-label': `Play style: ${info.name}` }, info.icon);
+          }, h('span', { 'aria-hidden': 'true' }, info.icon), h('span.mw-style-lbl', info.name))
+          : h('span.mw-style-chip.is-static', { title: tip, 'aria-label': `Play style: ${info.name}` }, h('span', { 'aria-hidden': 'true' }, info.icon), h('span.mw-style-lbl', info.name));
         who = h('div.mw-who-wrap', who, chip);
       }
       // a player's handicap (DESIGN 5.1): the host sets anyone's, a player their own; shown to all when below 100%
       if (s.kind === 'human' || s.kind === 'host') {
         const hc = HANDICAPS.includes(s.handicap) ? s.handicap : 100;
         const editable = isHost || i === me;
-        const tip = hc === 100 ? 'No handicap: this player keeps all they gather and pray.' : `Handicap: this player keeps ${hc}% of the gold, wood and faith they gather and pray.`;
+        const tip = hc === 100 ? 'Handicap — 100% resource rate (none).' : `Handicap — ${hc}% gold, wood & faith rate.`;
         if (editable || hc !== 100) {
           const label = `${hc}%`;
           const chip = editable
             ? h('button.mw-style-chip.mw-handicap-chip', {
               type: 'button',
-              title: `${tip} Click to change.`,
+              title: `${tip} Click to cycle.`,
               'aria-label': `Handicap for slot ${i + 1}: ${label}`,
               class: hc === 100 ? '' : 'is-on',
               onclick: () => patchSlot(i, { handicap: HANDICAPS[(HANDICAPS.indexOf(hc) + 1) % HANDICAPS.length] }),
@@ -988,7 +988,7 @@ export function createMenu({ root, onStart, onIntro = null, onLoad = null, onRep
           h('span.mw-pbtn-gods', { 'aria-hidden': 'true' }, godIcons(s.pantheon))),
         editable ? h('span.mw-pbtn-caret', { 'aria-hidden': 'true' }, '▸') : null);
       } else {
-        pantheon = h('div.mw-slot-empty', s.kind === 'open' ? h('span.mw-waiting', 'Waiting for a player to join…') : h('span', 'Slot closed'));
+        pantheon = h('div.mw-slot-empty', s.kind === 'open' ? h('span.mw-waiting', 'Open seat…') : h('span', 'Closed'));
       }
 
       // team
@@ -1099,7 +1099,7 @@ export function createMenu({ root, onStart, onIntro = null, onLoad = null, onRep
     const survivalBest = h('span.mw-survival-best');
     const survivalTrack = h('div.mw-trial-track', { role: 'list', 'aria-label': 'Trial of the Titans milestone chests' });
     const survivalRow = h('div.mw-peace-row.mw-survival-row',
-      h('div.mw-hint.mw-peace-hint', `Everyone plays on one team. The first wave comes at ${clockText(SURVIVAL_FIRST_WAVE)}, then one every ${SURVIVAL_INTERVAL} s, and a Titan leads every ${ordinal(SURVIVAL_BOSS_EVERY)} wave. Clearing a wave pays gold. The trial ends when your last building falls.`, ' ', survivalBest),
+      h('div.mw-hint.mw-peace-hint', `Co-op vs waves · First wave ${clockText(SURVIVAL_FIRST_WAVE)}, then every ${SURVIVAL_INTERVAL}s (Titan every ${ordinal(SURVIVAL_BOSS_EVERY)}).`, ' ', survivalBest),
       survivalTrack,
     );
     const modeStatic = h('div.mw-map-static');
@@ -1145,25 +1145,46 @@ export function createMenu({ root, onStart, onIntro = null, onLoad = null, onRep
         renderOptions();
       },
     }, h('span', `${m.icon} ${m.name}`), m.mult > 1 ? h('small.mw-mut-mult', `+${Math.round((m.mult - 1) * 100)}%`) : null)) : [];
-    const options = h('div.mw-lobby-options',
-      isHost ? h('div.mw-opt-group',
-        h('div.mw-label', 'Presets'),
-        h('div.mw-chip-row', presetBtns),
-      ) : null,
-      h('div.mw-opt-group',
-        h('div.mw-label', 'Map'),
-        isHost ? h('div.mw-segmented', mapBtns) : mapStatic,
-      ),
-      h('div.mw-opt-group.mw-landscape-group',
-        h('div.mw-label', 'Landscape'),
-        isHost ? [h('div.mw-chip-row', landBtns), landNote] : landStatic,
-      ),
-      h('div.mw-opt-col',
-        h('div.mw-opt-group.mw-mode-group',
-          h('div.mw-label', 'Game mode'),
-          isHost ? [h('div.mw-segmented', modeBtns), peaceRow, survivalRow] : [modeStatic, survivalRow],
+
+    // Split Match Options into two clean tabs (Match Setup | Rules & Modifiers) so everything fits without scrolling.
+    let optTab = 'match';
+    const rulesBadge = h('span.mw-opt-badge', { hidden: true });
+    const matchTabBtn = h('button.mw-stab.is-active', {
+      type: 'button',
+      role: 'tab',
+      'aria-selected': 'true',
+      onclick: () => switchOptTab('match'),
+    }, 'Match Setup');
+    const rulesTabBtn = h('button.mw-stab', {
+      type: 'button',
+      role: 'tab',
+      'aria-selected': 'false',
+      onclick: () => switchOptTab('rules'),
+    }, 'Rules & Modifiers', rulesBadge);
+    const matchPane = h('div.mw-lobby-options.mw-opt-pane',
+      h('div.mw-opt-maincol',
+        isHost ? h('div.mw-opt-group',
+          h('div.mw-label', 'Presets'),
+          h('div.mw-chip-row', presetBtns),
+        ) : null,
+        h('div.mw-opt-row',
+          h('div.mw-opt-group',
+            h('div.mw-label', 'Map'),
+            isHost ? h('div.mw-segmented', mapBtns) : mapStatic,
+          ),
+          h('div.mw-opt-group.mw-mode-group',
+            h('div.mw-label', 'Game mode'),
+            isHost ? [h('div.mw-segmented', modeBtns), peaceRow, survivalRow] : [modeStatic, survivalRow],
+          ),
         ),
-        mapPreview.el),
+        h('div.mw-opt-group.mw-landscape-group',
+          h('div.mw-label', 'Landscape'),
+          isHost ? [h('div.mw-chip-row', landBtns), landNote] : landStatic,
+        ),
+      ),
+      mapPreview.el,
+    );
+    const rulesPane = h('div.mw-lobby-options.mw-opt-pane', { hidden: true },
       h('div.mw-opt-group.mw-victory-group',
         h('div.mw-label', 'Victory'),
         isHost ? [sacredToggle, victoryStatic] : victoryStatic,
@@ -1177,6 +1198,20 @@ export function createMenu({ root, onStart, onIntro = null, onLoad = null, onRep
         h('div.mw-chip-row', mutBtns),
         mutNote,
       ) : null,
+    );
+    function switchOptTab(id) {
+      optTab = id;
+      matchTabBtn.classList.toggle('is-active', id === 'match');
+      matchTabBtn.setAttribute('aria-selected', String(id === 'match'));
+      rulesTabBtn.classList.toggle('is-active', id === 'rules');
+      rulesTabBtn.setAttribute('aria-selected', String(id === 'rules'));
+      matchPane.hidden = id !== 'match';
+      rulesPane.hidden = id !== 'rules';
+    }
+    const options = h('div.mw-opt-shell',
+      h('div.mw-stabs.mw-opt-tabs', { role: 'tablist', 'aria-label': 'Match options' }, matchTabBtn, rulesTabBtn),
+      matchPane,
+      rulesPane,
     );
 
     // ---- side panel ----
@@ -1229,15 +1264,12 @@ export function createMenu({ root, onStart, onIntro = null, onLoad = null, onRep
           h('div.mw-label', 'Room code'),
           h('div.mw-room-code', { 'aria-label': `Room code ${code.split('').join(' ')}` }, code.split('').map((ch) => h('span', ch))),
           h('div.mw-room-actions',
-            copyBtn('Copy Code', () => code, 'Code copied ✓'),
             copyBtn('Copy Invite Link', () => M.inviteLink(location.href, code), 'Link copied ✓'),
+            copyBtn('Copy Code', () => code, 'Code copied ✓'),
           ),
-          isHost
-            ? h('ol.mw-room-steps',
-              h('li', h('strong', 'Easiest: '), 'Copy Invite Link and send it to your friends. Opening it takes them straight into this room.'),
-              h('li', h('strong', 'Or: '), `tell them the code ${code}. They choose Join Online Game on the title screen and type it in.`),
-              h('li', 'Keep this lobby open. Joined players appear in the list; then press Start Battle.'))
-            : h('p.mw-hint', 'You are in the host\'s room. To bring more friends, send them the invite link or this code (Join Online Game → enter the code).'),
+          h('p.mw-hint.mw-room-note', isHost
+            ? `Share the link or code ${code} · Keep this room open until everyone joins.`
+            : `Share the link or code ${code} to invite others.`),
           M.customServerNote(location.href) ? h('p.mw-hint.mw-room-server', M.customServerNote(location.href)) : null,
         ),
         h('section.mw-panel.mw-chat',
@@ -1263,12 +1295,23 @@ export function createMenu({ root, onStart, onIntro = null, onLoad = null, onRep
       if (id === previewId) return;
       previewId = id;
       const sum = summaryFor(id);
+      const changeBtn = h('button.mw-btn.mw-btn--small.mw-btn--ghost.mw-preview-change', {
+        type: 'button',
+        onclick: () => openPantheonPicker({
+          host: root,
+          current: id,
+          title: 'Choose your pantheon',
+          onChoose: (pid) => patchSlot(myIndex(), { pantheon: pid }),
+        }),
+      }, 'Change ›');
       if (!sum) {
         setChildren(preview,
-          h('div.mw-preview-head', h('span.mw-preview-emblem', pantheonEmblem('random')), h('div', h('div.mw-preview-name', 'Random'), h('div.mw-preview-culture', 'Let the Fates decide'))),
-          h('p.mw-preview-desc', 'A pantheon will be drawn by lot when the battle begins. Choose one of the ten mythologies below, or click your pantheon in the player list.'),
-          // each pantheon by emblem and name; a click chooses it
-          h('div.mw-random-list', PANTHEON_LIST.map((p) => h('button.mw-random-pick', { type: 'button', title: `Play the ${p.name} pantheon`, onclick: () => patchSlot(myIndex(), { pantheon: p.id }) },
+          h('div.mw-preview-head',
+            h('span.mw-preview-emblem', pantheonEmblem('random')),
+            h('div.mw-preview-titles', h('div.mw-preview-name', 'Random'), h('div.mw-preview-culture', 'Drawn at start')),
+            changeBtn),
+          h('p.mw-preview-desc', 'Pick a mythology below or leave on Random.'),
+          h('div.mw-random-list', PANTHEON_LIST.map((p) => h('button.mw-random-pick', { type: 'button', title: `Play ${p.name}`, onclick: () => patchSlot(myIndex(), { pantheon: p.id }) },
             h('span.mw-random-emblem', { 'aria-hidden': 'true' }, pantheonEmblem(p.id)),
             h('span.mw-random-name', p.name)))),
         );
@@ -1277,28 +1320,30 @@ export function createMenu({ root, onStart, onIntro = null, onLoad = null, onRep
       setChildren(preview,
         h('div.mw-preview-head', { style: { '--p-accent': sum.colors.accent || '#d4af37' } },
           h('span.mw-preview-emblem', sum.emblem),
-          h('div', h('div.mw-preview-name', sum.name), h('div.mw-preview-culture', sum.culture))),
+          h('div.mw-preview-titles', h('div.mw-preview-name', sum.name), h('div.mw-preview-culture', sum.tagline || sum.culture)),
+          changeBtn),
         masteryStrip(sum.id),
-        h('p.mw-preview-desc', { title: sum.description }, sum.description),
-        styleLine(sum),
+        sum.playstyle ? h('p.mw-preview-desc', { title: sum.description }, sum.playstyle) : null,
         sum.blessings.length ? h('div.mw-pcard-label', 'Blessings') : null,
-        sum.blessings.length ? h('ul.mw-pcard-gods', sum.blessings.map(blessingRow)) : null,
+        sum.blessings.length ? h('div.mw-preview-chips',
+          sum.blessings.map((b) => h('span.mw-chip.mw-chip--bless', { title: `${b.name} — ${b.description}` }, `${b.icon} ${b.name}`)),
+        ) : null,
         sum.powers && sum.powers.length ? h('div.mw-pcard-label', 'God Powers') : null,
         sum.powers && sum.powers.length ? h('div.mw-preview-chips.mw-pcard-powers',
           sum.powers.map((pw) => h('span.mw-chip.mw-chip--power', {
             title: `${pw.name} (${['', 'Village', 'Town', 'City'][pw.tier] || ''} · ${pw.kind})\n${pw.description}`,
-          }, `${pw.icon} ${pw.name}`, h('span.mw-pw-tier', ['', 'Village', 'Town', 'City'][pw.tier] || ''))),
+          }, `${pw.icon} ${pw.name}`, h('span.mw-pw-tier', ['', 'I', 'II', 'III'][pw.tier] || ''))),
         ) : null,
-        h('div.mw-pcard-label', 'Gods'),
-        h('ul.mw-pcard-gods', sum.gods.map((g) => unitRow(g, 'god'))),
-        h('div.mw-pcard-label', 'Titan'),
-        h('ul.mw-pcard-small', sum.titan ? unitRow(sum.titan, 'god') : null),
-        h('div.mw-pcard-label', 'Creatures'),
+        h('div.mw-pcard-label', 'Gods & Titan'),
         h('div.mw-preview-chips',
-          sum.creatures.map((c) => h('span.mw-chip', { title: c.description }, `${c.icon} ${c.name}`, c.air ? h('span.mw-air', { title: 'Flying' }, '✈') : null)),
+          sum.gods.map((g) => h('span.mw-chip', { title: `${g.name} — ${g.title}\n${g.description}` }, `${g.icon} ${g.name}`)),
+          sum.titan ? h('span.mw-chip.is-titan', { title: `${sum.titan.name} — ${sum.titan.title}\n${sum.titan.description}` }, `${sum.titan.icon} ${sum.titan.name}`) : null,
         ),
-        sum.elite ? h('div.mw-pcard-label', 'Elite soldier') : null,
-        sum.elite ? h('ul.mw-pcard-small', unitRow(sum.elite, 'elite')) : null,
+        h('div.mw-pcard-label', 'Creatures & Elite'),
+        h('div.mw-preview-chips',
+          sum.creatures.map((c) => h('span.mw-chip', { title: `${c.name}\n${c.description}` }, `${c.icon} ${c.name}`, c.air ? h('span.mw-air', { title: 'Flying' }, '✈') : null)),
+          sum.elite ? h('span.mw-chip', { title: `${sum.elite.name} — ${sum.elite.description}` }, `${sum.elite.icon} ${sum.elite.name}`) : null,
+        ),
       );
     }
 
@@ -1330,7 +1375,7 @@ export function createMenu({ root, onStart, onIntro = null, onLoad = null, onRep
       if (startBtn) {
         const status = M.startStatus(lobby, { online });
         startBtn.disabled = !status.ok;
-        reason.textContent = status.ok ? 'All set. May the gods favor you.' : status.reason;
+        reason.textContent = status.ok ? 'Ready to launch' : status.reason;
         reason.classList.toggle('is-ok', status.ok);
       }
     }
@@ -1403,6 +1448,10 @@ export function createMenu({ root, onStart, onIntro = null, onLoad = null, onRep
         sacredToggle.hidden = survival;
         victoryStatic.hidden = !survival;
       }
+      const customRules = (M.sacredOn(st()) && !survival ? 1 : 0) + (purse !== 'standard' ? 1 : 0) + (mutator !== 'none' ? 1 : 0);
+      rulesBadge.textContent = customRules ? String(customRules) : '';
+      rulesBadge.hidden = !customRules;
+      if (optTab === 'rules') rulesTabBtn.classList.add('is-active');
     }
 
     function renderAll() {
@@ -1532,7 +1581,7 @@ export function createMenu({ root, onStart, onIntro = null, onLoad = null, onRep
     );
     renderAll();
     if (online && isHost && chatLog && chatLog.children.length === 0) {
-      addChat(null, `Room ${M.cleanRoomCode(lobby.roomCode)} is open. Send your friends the invite link, or the code for Join Online Game.`);
+      addChat(null, `Room ${M.cleanRoomCode(lobby.roomCode)} open. Share the invite link or code to play.`);
     }
     return {
       el,
@@ -1592,7 +1641,7 @@ export function createMenu({ root, onStart, onIntro = null, onLoad = null, onRep
     });
     const status = h('div.mw-join-status', { role: 'status', 'aria-live': 'polite' });
     const joinBtn = h('button.mw-btn.mw-btn--primary', { type: 'button', onclick: () => join() }, 'Join Game');
-    const backBtn = h('button.mw-btn.mw-btn--ghost', { type: 'button', onclick: () => back() }, 'Back');
+    const backBtn = h('button.mw-btn.mw-btn--ghost', { type: 'button', onclick: () => back() }, '‹ Back');
     joinBtn.disabled = !M.isCompleteRoomCode(codeInput.value);
 
     function setStatus(kind, text, extra) {
@@ -1673,14 +1722,13 @@ export function createMenu({ root, onStart, onIntro = null, onLoad = null, onRep
     if (error) setStatus('error', M.friendlyJoinError(error, M.cleanRoomCode(code)));
     const el = h('div.mw-center-screen',
       h('section.mw-panel.mw-form-panel.mw-join',
-        h('h2.mw-h2', 'Join Online Game'),
-        h('p.mw-panel-sub', 'Ask the host for the 5-character room code shown in their lobby. Codes use the letters A-Z (no I or O) and the digits 2-9.'),
+        h('header.mw-panel-head', backBtn, h('h2.mw-h2', 'Join Online'), h('span.mw-head-spacer')),
+        h('p.mw-panel-sub', 'Enter the 5-character room code or paste an invite link.'),
         titleNotice ? h('p.mw-notice', { role: 'alert' }, titleNotice) : null, // an invite link opened on a phone lands here
         h('label.mw-field', h('span.mw-label', 'Your name'), nameInput),
         h('label.mw-field', h('span.mw-label', 'Room code'), codeInput),
         status,
-        h('div.mw-form-actions', backBtn, joinBtn),
-        h('p.mw-hint', 'Tip: opening a friend\'s invite link fills in the code for you. Pasting the whole link here works too.'),
+        h('div.mw-form-actions', joinBtn),
       ),
     );
     return { el, focus: M.isCompleteRoomCode(codeInput.value) ? joinBtn : codeInput, onEscape: back, cleanup: () => { attempt++; abortJoin(); } };
@@ -1695,7 +1743,7 @@ export function createMenu({ root, onStart, onIntro = null, onLoad = null, onRep
     let ctrl = null;
     const status = h('div.mw-join-status', { role: 'status', 'aria-live': 'polite' });
     const actions = h('div.mw-form-actions');
-    const backBtn = h('button.mw-btn.mw-btn--ghost', { type: 'button', onclick: () => back() }, 'Back');
+    const backBtn = h('button.mw-btn.mw-btn--ghost', { type: 'button', onclick: () => back() }, '‹ Back');
     const retryBtn = h('button.mw-btn.mw-btn--primary', { type: 'button', onclick: () => attempt() }, 'Try Again');
 
     function back() {
@@ -1754,10 +1802,10 @@ export function createMenu({ root, onStart, onIntro = null, onLoad = null, onRep
     attempt();
     const el = h('div.mw-center-screen',
       h('section.mw-panel.mw-form-panel.mw-join.mw-rejoin',
-        h('h2.mw-h2', 'Rejoin Online Game'),
+        h('header.mw-panel-head', h('button.mw-btn.mw-btn--ghost', { type: 'button', onclick: () => back() }, '‹ Back'), h('h2.mw-h2', 'Rejoin Match'), h('span.mw-head-spacer')),
         h('p.mw-panel-sub', ticket
-          ? `While you are away, an AI plays for ${ticket.name}. Rejoining gives you your seat back, with everything your side has now.`
-          : 'Nothing to rejoin.'),
+          ? `Reclaiming ${ticket.name}'s seat from AI control.`
+          : 'No active match to rejoin.'),
         status,
         actions,
       ),
@@ -1777,7 +1825,7 @@ export function createMenu({ root, onStart, onIntro = null, onLoad = null, onRep
     const roomCode = join ? M.cleanRoomCode(join.roomCode) : '';
     const status = h('div.mw-join-status', { role: 'status', 'aria-live': 'polite' });
     const actions = h('div.mw-form-actions');
-    const backBtn = h('button.mw-btn.mw-btn--ghost', { type: 'button', onclick: () => back() }, 'Back');
+    const backBtn = h('button.mw-btn.mw-btn--ghost', { type: 'button', onclick: () => back() }, '‹ Back');
     const retryBtn = h('button.mw-btn.mw-btn--primary', { type: 'button', onclick: () => attempt() }, 'Try Again');
 
     function back() {
@@ -1821,8 +1869,8 @@ export function createMenu({ root, onStart, onIntro = null, onLoad = null, onRep
     attempt();
     const el = h('div.mw-center-screen',
       h('section.mw-panel.mw-form-panel.mw-join.mw-rematch',
-        h('h2.mw-h2', 'Rematch'),
-        h('p.mw-panel-sub', 'Back to the lobby with the same players, sides and settings. The host starts the battle when everyone is in.'),
+        h('header.mw-panel-head', h('button.mw-btn.mw-btn--ghost', { type: 'button', onclick: () => back() }, '‹ Back'), h('h2.mw-h2', 'Rematch'), h('span.mw-head-spacer')),
+        h('p.mw-panel-sub', 'Returning to the lobby with the same players and rules.'),
         status,
         actions,
       ),
@@ -1854,12 +1902,15 @@ export function createMenu({ root, onStart, onIntro = null, onLoad = null, onRep
     const el = h('div.mw-center-screen.mw-wide-screen',
       h('section.mw-panel.mw-howto-panel.mw-news-panel',
         h('header.mw-panel-head', backBtn, h('h2.mw-h2', 'What\'s New'), h('span.mw-head-spacer')),
-        h('div.mw-scroll', NEWS.map((n) => h('article.mw-news', unread.has(n.id) ? { class: 'is-unread' } : {},
-          h('header.mw-news-head',
-            h('h3.mw-news-title', n.title),
-            h('span.mw-news-date', n.date),
-            unread.has(n.id) ? h('span.mw-new-badge', 'New') : null),
-          h('ul.mw-news-list', n.items.map((t) => h('li', t)))))),
+        h('div.mw-scroll', NEWS.map((n, idx) => h('details.mw-news', {
+          class: unread.has(n.id) ? 'is-unread' : '',
+          open: idx === 0 || unread.has(n.id),
+        },
+        h('summary.mw-news-head',
+          h('h3.mw-news-title', n.title),
+          h('span.mw-news-date', n.date),
+          unread.has(n.id) ? h('span.mw-new-badge', 'New') : null),
+        h('ul.mw-news-list', n.items.map((t) => h('li', t)))))),
       ),
     );
     return { el, focus: backBtn, onEscape: () => go('title') };
@@ -1892,7 +1943,7 @@ export function createMenu({ root, onStart, onIntro = null, onLoad = null, onRep
             onShowcase: (rid) => setShowcaseRealm(rid),
           }),
         }),
-          h('p.mw-hint', 'Your career is kept in this browser on this device. A game counts once it ends, or when you leave it after its first minute.')),
+          h('p.mw-hint', 'Saved locally in this browser · Matches count on completion or after 1 min.')),
       ),
     );
     return { el, focus: backBtn, onEscape: () => go('title') };
@@ -2082,49 +2133,53 @@ export function createMenu({ root, onStart, onIntro = null, onLoad = null, onRep
     const backBtn = h('button.mw-btn.mw-btn--ghost', { type: 'button', onclick: () => go('title') }, '‹ Back');
     const pages = settingsPages([
       ['general', 'General', [
-          h('label.mw-field', h('span.mw-label', 'Player name'), nameInput, h('span.mw-field-note', 'Shown to other players in online lobbies.')),
-          h('div.mw-field', h('span.mw-label', 'Game speed'), ...segField('gameSpeed', GAME_SPEED_OPTIONS)),
-          h('div.mw-field', h('span.mw-label', 'Camera speed'), ...segField('scrollSpeed', SCROLL_SPEED_OPTIONS)),
-          h('div.mw-field', h('span.mw-label', 'Gameplay'),
-            toggle('edgeScroll', 'Edge scrolling', 'Move the camera when the mouse touches the screen edge.'),
-            toggle('showAllBars', 'Always show health bars', 'Otherwise hold Alt to see them all.'),
-            toggle('tipsDismissed', 'Getting-started tips', 'Show the new-player checklist in your next game.', true),
-            toggle('hints', 'Gameplay tips', 'A short tip now and then during a match.'),
-            toggle('aiChat', 'AI chatter', 'Computer players greet you, taunt you and beg for mercy in chat, each in the voice of its pantheon.'),
-            toggle('aiVoices', 'AI voices', 'Computer players say their lines aloud, each pantheon in its own voice. It follows the Volume and AI chatter settings.'),
+        h('label.mw-field.mw-srow', h('span.mw-label', 'Player name'), h('div.mw-sctrl', nameInput, h('span.mw-field-note', 'Shown in online lobbies.'))),
+        h('div.mw-field.mw-srow', h('span.mw-label', 'Game speed'), h('div.mw-sctrl', ...segField('gameSpeed', GAME_SPEED_OPTIONS))),
+        h('div.mw-field.mw-srow', h('span.mw-label', 'Camera speed'), h('div.mw-sctrl', ...segField('scrollSpeed', SCROLL_SPEED_OPTIONS))),
+        h('div.mw-field', h('span.mw-label', 'Gameplay'),
+          h('div.mw-toggle-grid',
+            toggle('edgeScroll', 'Edge scrolling', 'Pan camera at screen edges.'),
+            toggle('showAllBars', 'Always show health bars', 'Else hold Alt to reveal.'),
+            toggle('tipsDismissed', 'Getting-started tips', 'New-player match checklist.', true),
+            toggle('hints', 'Gameplay tips', 'Occasional tactical tips.'),
+            toggle('aiChat', 'AI chatter', 'In-match pantheon taunts.'),
+            toggle('aiVoices', 'AI voices', 'Spoken AI dialogue.'),
           ),
-          h('div.mw-field', h('span.mw-label', 'Alerts'), h('div.mw-segmented', aBtns), aNote),
-          h('div.mw-field', h('span.mw-label', 'When this tab is in the background'), h('div.mw-segmented', wBtns), wNote),
-          h('div.mw-field', h('span.mw-label', 'Intro film'),
-            h('span.mw-field-note', 'A short film of the game that plays every time the game opens, with a score that follows the Music setting. Browsers keep sound off until a key press or a click, so it waits for one; allow sound for this site in your browser\'s site settings and it starts by itself. Esc skips it.'),
-            toggle('narration', 'Narration', browserSpeech() || sfx.supported ? 'A narrator reads the film\'s captions aloud. It follows the Volume above.' : 'This browser cannot play the narration, so the film plays with its captions only.'),
-            onIntro ? h('button.mw-btn.mw-btn--small.mw-silent.mw-intro-watch', { type: 'button', onclick: () => onIntro('settings') }, '▶ Watch it now') : null),
+        ),
+        h('div.mw-field.mw-srow', h('span.mw-label', 'Alerts'), h('div.mw-sctrl', h('div.mw-segmented', aBtns), aNote)),
+        h('div.mw-field.mw-srow', h('span.mw-label', 'When this tab is in the background'), h('div.mw-sctrl', h('div.mw-segmented', wBtns), wNote)),
+        h('div.mw-field.mw-srow', h('span.mw-label', 'Intro film'),
+          h('div.mw-sctrl',
+            h('div.mw-intro-ctrl',
+              toggle('narration', 'Narration', browserSpeech() || sfx.supported ? 'Spoken intro captions.' : 'Captions only in this browser.'),
+              onIntro ? h('button.mw-btn.mw-btn--small.mw-silent.mw-intro-watch', { type: 'button', onclick: () => onIntro('settings') }, '▶ Watch it now') : null),
+            h('span.mw-field-note', 'Plays on launch · Esc skips anytime.'))),
       ]],
       ['look', 'Graphics', [
-          h('div.mw-field', h('span.mw-label', 'Graphics quality'), h('div.mw-segmented', qBtns), qDesc),
-          h('div.mw-field', h('span.mw-label', 'Time of day'), h('div.mw-segmented', tBtns), tDesc),
-          h('div.mw-field', h('span.mw-label', 'Weather'), toggle('weather', 'Weather', 'Passing showers, snow in the Highlands and mist over the woods, the same for every player. Off keeps the sky clear.')),
-          h('div.mw-field', h('span.mw-label', 'Live title screen'), toggle('liveMenu', 'Live title screen', 'The village at work in 3D behind the menus. Off shows the painted night sky, which is lighter on a slow machine.')),
-          h('div.mw-field', h('span.mw-label', 'Screen shake'), ...segField('screenShake', SCREEN_SHAKE_OPTIONS)),
-          h('div.mw-field', h('span.mw-label', 'Frame rate limit'), ...segField('frameCap', FRAME_CAP_OPTIONS)),
-          h('div.mw-field', h('span.mw-label', 'Show frame rate'), toggle('showFps', 'Show frame rate', 'A small counter in the top right corner of a match: frames a second and how long each takes.')),
-          h('div.mw-field', h('span.mw-label', 'Interface size'), ...segField('uiScale', UI_SCALE_OPTIONS)),
-          h('div.mw-field', h('span.mw-label', 'Team colours'), ...segField('teamColors', TEAM_COLOR_OPTIONS)),
+        h('div.mw-field.mw-srow', h('span.mw-label', 'Graphics quality'), h('div.mw-sctrl', h('div.mw-segmented', qBtns), qDesc)),
+        h('div.mw-field.mw-srow', h('span.mw-label', 'Time of day'), h('div.mw-sctrl', h('div.mw-segmented', tBtns), tDesc)),
+        h('div.mw-field.mw-srow', h('span.mw-label', 'Screen shake'), h('div.mw-sctrl', ...segField('screenShake', SCREEN_SHAKE_OPTIONS))),
+        h('div.mw-field.mw-srow', h('span.mw-label', 'Frame rate limit'), h('div.mw-sctrl', ...segField('frameCap', FRAME_CAP_OPTIONS))),
+        h('div.mw-field.mw-srow', h('span.mw-label', 'Interface size'), h('div.mw-sctrl', ...segField('uiScale', UI_SCALE_OPTIONS))),
+        h('div.mw-field.mw-srow', h('span.mw-label', 'Team colours'), h('div.mw-sctrl', ...segField('teamColors', TEAM_COLOR_OPTIONS))),
+        h('div.mw-field', h('span.mw-label', 'Display toggles'),
+          h('div.mw-toggle-grid',
+            toggle('weather', 'Weather', 'Rain, snow, and forest mist.'),
+            toggle('liveMenu', 'Live title screen', '3D village diorama behind menus.'),
+            toggle('showFps', 'Show frame rate', 'FPS and frame-time readout.'),
+          )),
       ]],
       ['sound', 'Audio', [
-          h('div.mw-field', h('span.mw-label', 'Sound effects'),
-            h('div.mw-range-row', volume, volValue, testBtn)),
-          h('div.mw-field', h('span.mw-label', 'Voices'),
-            h('div.mw-range-row', voiceRange, voiceOut),
-            h('span.mw-field-note', 'The narrator, the campaign storyteller and the taunts of the computer players. The sound effects volume turns them down too.')),
-          h('div.mw-field', h('span.mw-label', 'Music'),
-            h('div.mw-range-row', musicRange, musicOut, muteBtn),
-            preview,
-            h('span.mw-field-note', 'Every pantheon has its own score: calm while you build, louder in a fight. The Decade of Peace stays calm until the war horn.')),
+        h('div.mw-field.mw-srow', h('span.mw-label', 'Sound effects'),
+          h('div.mw-sctrl', h('div.mw-range-row', volume, volValue, testBtn))),
+        h('div.mw-field.mw-srow', h('span.mw-label', 'Voices'),
+          h('div.mw-sctrl', h('div.mw-range-row', voiceRange, voiceOut), h('span.mw-field-note', 'Narrator, campaign voice, and AI taunts.'))),
+        h('div.mw-field.mw-srow', h('span.mw-label', 'Music'),
+          h('div.mw-sctrl', h('div.mw-range-row', musicRange, musicOut, muteBtn), preview, h('span.mw-field-note', 'Adaptive pantheon score · swells in battle.'))),
       ]],
       ['keys', 'Keys', [
-          h('div.mw-field', h('span.mw-label', 'Command keys'), ...segField('cardKeys', CARD_KEY_OPTIONS)),
-          h('div.mw-field', h('span.mw-label', 'Keys'), keyPanel.el),
+        h('div.mw-field.mw-srow', h('span.mw-label', 'Command keys'), h('div.mw-sctrl', ...segField('cardKeys', CARD_KEY_OPTIONS))),
+        h('div.mw-field', h('span.mw-label', 'Key bindings'), keyPanel.el),
       ]],
     ]);
     const el = h('div.mw-center-screen',
@@ -2132,16 +2187,16 @@ export function createMenu({ root, onStart, onIntro = null, onLoad = null, onRep
         h('header.mw-panel-head', backBtn, h('h2.mw-h2', 'Settings'), h('span.mw-head-spacer')),
         pages.tabs,
         ...pages.pages,
-        h('p.mw-hint.mw-saved-note', '✓ Settings are saved automatically in this browser. ',
-          h('button.mw-link.mw-restore-defaults', { type: 'button', title: 'Every setting back to how the game first came, except your name and your keys', onclick: () => {
+        h('p.mw-hint.mw-saved-note', '✓ Saved automatically. ',
+          h('button.mw-link.mw-restore-defaults', { type: 'button', title: 'Reset settings (keeps player name and key bindings)', onclick: () => {
             confirmModal({
               title: 'Restore Default Settings',
-              text: 'Put every setting back to its default? Your name and your keys stay as they are.',
+              text: 'Reset all settings to defaults? Your name and key bindings stay unchanged.',
               confirmLabel: 'Restore Defaults',
               onConfirm: () => {
                 restoreDefaults();
                 go('settings');
-                toast('Settings are back to their defaults.', 'info', 2600);
+                toast('Settings restored to defaults.', 'info', 2600);
               },
             });
           } }, 'Restore defaults')),

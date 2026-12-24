@@ -9,10 +9,10 @@ const STATE_CLASSES = ['is-ready', 'is-cooldown', 'is-unaffordable', 'is-locked'
 export function toggleNote(b) {
   if (b.toggle.kind === 'repeat') {
     return b.autocast
-      ? 'Repeating: another is queued whenever the queue runs empty. Right-click to stop.'
-      : 'Right-click to repeat: another is queued whenever the queue runs empty, while you can pay for it.';
+      ? 'Repeating · Right-click to stop.'
+      : 'Right-click to repeat training.';
   }
-  return b.autocast ? 'Casts automatically. Right-click to cast it yourself.' : 'Manual: cast it yourself. Right-click to cast automatically.';
+  return b.autocast ? 'Casts automatically · Right-click for manual.' : 'Manual · Right-click for autocast.';
 }
 
 /** Signature of the parts of a button that need a DOM rebuild. */
@@ -213,7 +213,8 @@ export class CardView {
   renderTip() {
     const b = this.hoverSlot >= 0 ? this.card[this.hoverSlot] : null;
     const short = b ? shortCosts(b.cost, this.me) : null;
-    const sig = b ? `${shape(b)}|${b.title}|${b.reason}|${b.description}|${JSON.stringify(b.cost)}|${b.fastTime || ''}|${short.join()}` : '';
+    const cdLeft = b && b.state === 'cooldown' && b.cooldownLeft > 0 ? Math.ceil(b.cooldownLeft) : 0;
+    const sig = b ? `${shape(b)}|${b.title}|${b.reason}|${b.description}|${JSON.stringify(b.cost)}|${b.fastTime || ''}|${cdLeft}|${short.join()}` : '';
     if (sig === this.tipSig) return;
     this.tipSig = sig;
     const tip = this.tip;
@@ -253,7 +254,8 @@ export class CardView {
     if (b.toggle) tip.appendChild(el('div', 'ht-note', toggleNote(b)));
     else if (b.autocast) tip.appendChild(el('div', 'ht-note', 'Casts automatically.'));
     if (b.passive) tip.appendChild(el('div', 'ht-note', 'Passive.'));
-    if (b.reason && b.state !== 'cooldown') tip.appendChild(el('div', 'ht-reason', b.reason));
+    if (cdLeft > 0) tip.appendChild(el('div', 'ht-reason', `Cooling down · ${cdLeft}s left`));
+    else if (b.reason && b.state !== 'cooldown') tip.appendChild(el('div', 'ht-reason', b.reason));
     setHidden(tip, false);
   }
 

@@ -85,7 +85,7 @@ export function rowTitle(row, focusable = false) {
   lines.push(`${row.tierName} · score ${fmt(row.score)}`);
   const st = standingText(row);
   if (st) lines.push(st);
-  if (focusable) lines.push('Click to center camera on their capital.');
+  if (focusable) lines.push('Click to focus capital.');
   return lines.join('\n');
 }
 
@@ -135,7 +135,7 @@ export class RosterView {
     setClass(this.root, 'is-open', this.open);
     setHidden(this.list, !this.open);
     setText(this.chev, this.open ? '▾' : '▸');
-    this.head.title = this.open ? 'Hide the player list' : 'Show the player list: every player, their pantheon, tier and score';
+    this.head.title = this.open ? 'Hide players' : 'Show players';
     this.head.setAttribute('aria-expanded', String(this.open));
   }
 
@@ -225,7 +225,7 @@ export class RosterView {
         setClass(v.row, 'is-focusable', focusable);
         v.row.title = rowTitle(r, focusable);
         if (v.mute) {
-          const tip = muted ? `Unmute ${r.name}: show their chat again` : `Mute ${r.name}: hide their chat for this match`;
+          const tip = muted ? `Unmute ${r.name} (chat & taunts)` : `Mute ${r.name} (chat & taunts)`;
           v.mute.title = tip;
           v.mute.setAttribute('aria-pressed', String(muted));
           v.mute.setAttribute('aria-label', tip);

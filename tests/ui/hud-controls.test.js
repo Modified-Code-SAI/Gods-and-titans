@@ -46,7 +46,7 @@ test('Controls shows the player\'s rebound camera keys and, in the Grid layout, 
   const { root, ov } = controls();
   assert.deepEqual(keysOf(rowOf(root, 'Center on selection or the last alert')), ['J']);
   assert.deepEqual(keysOf(rowOf(root, 'Move the camera (also the screen edge, a middle-drag or the minimap)')), ['I', '↓', '←', '→']);
-  assert.match(root.textContent, /Command keys: Grid\. The card's buttons take Y W E R · A S D F · Z X C V by place/);
+  assert.match(root.textContent, /Grid keys: Y W E R · A S D F · Z X C V/);
   ov.escape();
   assert.equal(ov.name, 'menu', 'Esc goes back to the game menu');
 });

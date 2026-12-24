@@ -90,7 +90,17 @@ export class MarketView {
       el('div', 'hud-market-amountrow', this.amountEl, steps),
       this.summary,
       this.sendBtn,
-      el('div', 'hud-market-note', `The market keeps ${TRADE_TAX_PCT}% of every shipment. At least ${TRADE_MIN} per shipment.`));
+      el('div', 'hud-market-note', `${TRADE_TAX_PCT}% tax · min ${TRADE_MIN} per shipment.`));
+    this.root.tabIndex = -1;
+    this.root.addEventListener('keydown', (e) => {
+      if (e.key === 'Escape') {
+        e.stopPropagation();
+        this.close();
+      } else if (e.key === 'Enter' && !this.sendBtn.disabled) {
+        e.stopPropagation();
+        this.send();
+      }
+    });
     this.root.hidden = true;
   }
 

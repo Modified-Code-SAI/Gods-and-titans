@@ -93,6 +93,11 @@ export class PowerBar {
     this.lastState = null;
     this.prevStates = [];
     this.popTimers = [];
+    this.held = -1;
+    this.touchDown = false;
+    this.touchAt = -Infinity;
+    this.downStamp = 0;
+    this.holdTimer = 0;
   }
 
   /** Build the three buttons for a pantheon. */
@@ -112,8 +117,42 @@ export class PowerBar {
       b.type = 'button';
       b.tabIndex = -1;
       b.addEventListener('mousedown', (e) => e.preventDefault());
-      b.addEventListener('click', () => this.onPick(pw.id));
-      const show = () => { this.hoverIdx = idx; this.renderTip(); };
+      b.addEventListener('pointerdown', (e) => {
+        this.touchDown = e.pointerType === 'touch';
+        if (!this.touchDown) return;
+        this.touchAt = performance.now();
+        this.downStamp = e.timeStamp;
+        clearTimeout(this.holdTimer);
+        this.held = -1;
+        this.holdTimer = setTimeout(() => {
+          this.held = idx;
+          this.hoverIdx = idx;
+          this.renderTip();
+        }, 450);
+      });
+      const release = (e) => {
+        clearTimeout(this.holdTimer);
+        if (this.touchDown) this.touchAt = performance.now();
+        if (this.held === idx && Number.isFinite(e.timeStamp) && e.timeStamp - this.downStamp < 450) this.held = -1;
+        if (this.touchDown && this.hoverIdx === idx) {
+          this.hoverIdx = -1;
+          this.renderTip();
+        }
+      };
+      b.addEventListener('pointerup', release);
+      b.addEventListener('pointercancel', release);
+      b.addEventListener('click', () => {
+        if (this.held === idx) {
+          this.held = -1;
+          return;
+        }
+        this.onPick(pw.id);
+      });
+      const show = () => {
+        if (this.touchDown && performance.now() - this.touchAt < 1000) return;
+        this.hoverIdx = idx;
+        this.renderTip();
+      };
       const hide = () => { if (this.hoverIdx === idx) { this.hoverIdx = -1; this.renderTip(); } };
       b.addEventListener('mouseenter', show);
       b.addEventListener('focus', show);

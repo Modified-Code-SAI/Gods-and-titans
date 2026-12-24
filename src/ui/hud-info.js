@@ -443,15 +443,15 @@ export class InfoView {
     }
     if (queueing) return;
     if (e.t === 'town_center' && e.o === vs.myIndex) {
-      extra.appendChild(el('div', 'hi-note is-dim', 'Trains Worshippers. Gold and wood are delivered here.'));
+      extra.appendChild(el('div', 'hi-note is-dim', 'Trains Worshippers · Gold & wood drop-off.'));
     } else if (e.t === 'storehouse' && e.o === vs.myIndex) {
-      extra.appendChild(el('div', 'hi-note is-dim', 'Gold and wood can be delivered here.'));
+      extra.appendChild(el('div', 'hi-note is-dim', 'Gold & wood drop-off.'));
     } else if (e.t === 'house' && e.o === vs.myIndex) {
-      extra.appendChild(el('div', 'hi-note is-dim', `Provides housing for ${def.popProvided} population. Select four Houses that stand in a square to combine them into a Manor.`));
+      extra.appendChild(el('div', 'hi-note is-dim', `+${def.popProvided} pop · Select 4 in a 2×2 square to merge into a Manor.`));
     } else if (e.t === MANOR && e.o === vs.myIndex) {
-      extra.appendChild(el('div', 'hi-note is-dim', `Provides housing for ${def.popProvided} population: ${def.popProvided - mergeRule().count * BUILDINGS.house.popProvided} more than the Houses it replaced.`));
+      extra.appendChild(el('div', 'hi-note is-dim', `+${def.popProvided} pop (+${def.popProvided - mergeRule().count * BUILDINGS.house.popProvided} bonus over 4 Houses).`));
     } else if (def && def.wall && e.o === vs.myIndex) {
-      extra.appendChild(el('div', 'hi-note is-dim', def.wallUpgrade ? 'Blocks the way. Upgrade it to stone for more health and armor.' : 'Blocks the way until enemies break through. A Tower built on it joins the wall.'));
+      extra.appendChild(el('div', 'hi-note is-dim', def.wallUpgrade ? 'Blocks enemies · Upgrade it to stone.' : 'Blocks enemies · Build a Tower on it to join.'));
     }
   }
 
@@ -608,9 +608,9 @@ export class InfoView {
       const inSight = vs.mineInSight(e);
       setText(p.gold, fmt(vs.mineGold(e)));
       setText(p.miners, inSight ? minersText(e) : '?');
-      setText(p.mineRule, `Up to ${MINE_SLOTS} Worshippers mine at once, ${mineTripText(modsOf(vs, vs.myIndex))}; the others wait their turn.`);
+      setText(p.mineRule, `Up to ${MINE_SLOTS} miners at once · ${mineTripText(modsOf(vs, vs.myIndex))}.`);
       const mine = ownMinersAt(vs, e.id);
-      setText(p.mineNote, mine ? `${mine} of your Worshippers ${mine === 1 ? 'works' : 'work'} here.` : inSight ? '' : 'Not in sight: gold left as last seen.');
+      setText(p.mineNote, mine ? `${mine} of your Worshippers ${mine === 1 ? 'mines' : 'mine'} here.` : inSight ? '' : 'Out of sight · last seen gold.');
     }
     // Name can change (town center tier).
     setText(s.nameEl, nameOf(e));

@@ -24,7 +24,8 @@ const chapterForPantheon = (pid) => CHAPTERS.find((c) => c.missions[0]?.players?
  */
 export function renderBountiesAndMastery({ onChanged = null, onOpenChapter = null, progress = null } = {}) {
   const root = h('div.mw-bounties');
-  let claimFlash = null; // transient golden confirmation banner after claiming a contract
+  let claimFlash = null;
+  let subTab = 'contracts';
 
   function rebuild() {
     const state = getBounties();
@@ -49,18 +50,18 @@ export function renderBountiesAndMastery({ onChanged = null, onOpenChapter = nul
               sfx.play('forge');
               const g = res.grant;
               claimFlash = g && g.levelsGained > 0
-                ? `Claimed ${def.name}: +${fmt(g.favorGained)} Favor & +${fmt(g.xpGained)} XP — LEVEL UP to Lv. ${g.nextRank.level}!`
-                : `Claimed ${def.name}: +${fmt(def.favor)} Divine Favor & +${fmt(def.xp)} Commander XP!`;
+                ? `${def.name}: +${fmt(g.favorGained)} Favor · +${fmt(g.xpGained)} XP · Lv.${g.nextRank.level}!`
+                : `${def.name}: +${fmt(def.favor)} Favor · +${fmt(def.xp)} XP`;
               rebuild();
               if (onChanged) onChanged();
             } else {
               sfx.play('error');
             }
           },
-        }, `✅ Claim +${fmt(def.favor)} Favor`)
+        }, `✅ Claim +${fmt(def.favor)} ✨`)
         : h('button.mw-btn.mw-btn--small.mw-btn--ghost.mw-bounty-swap', {
           type: 'button',
-          title: 'Swap this contract for a different Mythic Bounty',
+          title: 'Swap for a new contract',
           onclick: () => {
             const res = rerollBounty(def.id);
             if (res.ok) {
@@ -94,17 +95,21 @@ export function renderBountiesAndMastery({ onChanged = null, onOpenChapter = nul
     const nextTrial = TRIAL_MILESTONES.find((m) => bestWave < m.wave && !(prog.claimedTrialMilestones && prog.claimedTrialMilestones[m.id]));
     const trialRow = h('div.mw-wc-milestones.is-trial', TRIAL_MILESTONES.map((m) => {
       const done = bestWave >= m.wave || !!(prog.claimedTrialMilestones && prog.claimedTrialMilestones[m.id]);
-      return h('div.mw-wc-ms', { class: done ? 'is-done' : '', title: `${m.name}: survive Wave ${m.wave} in Trial of the Titans for ${m.reward}` },
+      return h('div.mw-wc-ms', { class: done ? 'is-done' : '', title: `${m.name}: Wave ${m.wave} → ${m.reward}` },
         h('span.mw-wc-ms-ico', done ? '✅' : m.icon),
         h('b.mw-wc-ms-stars', `Wave ${m.wave}`),
         h('span.mw-wc-ms-rew', `+${fmt(m.favor)} ✨`));
     }));
 
-    // 3) 10 Pantheons Mastery Track
+    // 3) 10 Pantheons Mastery Track (shared perk legend + crisp per-pantheon cards)
     const totalPerksUnlocked = PANTHEON_LIST.reduce((sum, p) => {
       const m = pantheonMastery(p.id, (prog.pantheonXp && prog.pantheonXp[p.id]) || 0);
       return sum + PANTHEON_MASTERY_PERKS.filter((pk) => m.level >= pk.level).length;
     }, 0);
+
+    const perkLegend = h('div.mw-mp-legend',
+      PANTHEON_MASTERY_PERKS.map((pk) => h('span.mw-mp-leg-item', { title: `${pk.name}: ${pk.description}` },
+        h('i', pk.icon), h('b', `Lv.${pk.level}`), h('span', pk.short))));
 
     const cp = progress || getProgress();
     const masteryCards = PANTHEON_LIST.map((p) => {
@@ -117,11 +122,10 @@ export function renderBountiesAndMastery({ onChanged = null, onOpenChapter = nul
         const isNext = !open && nextPerk && nextPerk.level === pk.level;
         return h('span.mw-mp-chip', {
           class: open ? 'is-open' : isNext ? 'is-next' : 'is-locked',
-          title: `Mastery Lv. ${pk.level} — ${pk.name}: ${pk.description}${isNext ? ' (Next unlock!)' : ''}`,
+          title: `Lv.${pk.level} ${pk.name}: ${pk.description}${isNext ? ' (Next)' : ''}`,
         },
         h('i', pk.icon),
-        h('b', `Lv.${pk.level}`),
-        h('span', pk.short));
+        h('b', `Lv.${pk.level}`));
       });
       const ch = chapterForPantheon(p.id);
       let chBtn = null;
@@ -132,18 +136,18 @@ export function renderBountiesAndMastery({ onChanged = null, onOpenChapter = nul
         if (openCh && typeof onOpenChapter === 'function') {
           chBtn = h('button.mw-mastery-ch', {
             type: 'button',
-            title: `Jump to ${ch.chapter}: ${ch.title} on the Campaign Map`,
+            title: `Open ${ch.chapter}: ${ch.title}`,
             onclick: () => {
               sfx.play('click');
               onOpenChapter(ch);
             },
           },
           h('span', `⚔️ ${ch.chapter}: ${ch.title}`),
-          h('b', stars > 0 ? `${stars}/${maxStars} ★ · Play →` : 'Play →'));
+          h('b', stars > 0 ? `${stars}/${maxStars}★ ›` : 'Play ›'));
         } else {
           chBtn = h('span.mw-mastery-ch.is-locked',
             h('span', `${openCh ? '⚔️' : '🔒'} ${ch.chapter}: ${ch.title}`),
-            h('b', openCh ? `${stars}/${maxStars} ★` : 'Locked'));
+            h('b', openCh ? `${stars}/${maxStars}★` : 'Locked'));
         }
       }
       return h('article.mw-mastery-card', { class: m.level >= 2 ? 'is-active' : '' },
@@ -152,8 +156,8 @@ export function renderBountiesAndMastery({ onChanged = null, onOpenChapter = nul
           h('div.mw-mastery-titles',
             h('div.mw-mastery-row',
               h('b.mw-mastery-name', p.name),
-              h('span.mw-mastery-lv', `Lv. ${m.level} / 10`)),
-            h('small.mw-mastery-sub', `${m.title}${m.max ? ' · Max Mastery' : ` · ${fmt(m.into)} / ${fmt(m.need)} XP`}`))),
+              h('span.mw-mastery-lv', `Lv.${m.level}/10`)),
+            h('small.mw-mastery-sub', `${m.title}${m.max ? ' · Max' : ` · ${fmt(m.into)}/${fmt(m.need)} XP`}`))),
         h('div.mw-mastery-bar', h('i.mw-mastery-fill', { style: { width: `${pct}%` } })),
         h('div.mw-mp-list', ...perkChips),
         chBtn ? h('div.mw-mastery-foot', chBtn) : null);
@@ -189,33 +193,47 @@ export function renderBountiesAndMastery({ onChanged = null, onOpenChapter = nul
           if (claimed > 0) {
             sfx.play(totLv > 0 ? 'milestone' : 'forge');
             claimFlash = totLv > 0 && finalRank
-              ? `Claimed ${claimed} contracts: +${fmt(totFavor)} Favor & +${fmt(totXp)} XP — LEVEL UP to Lv. ${finalRank.level}!`
-              : `Claimed ${claimed} contracts: +${fmt(totFavor)} Divine Favor & +${fmt(totXp)} Commander XP!`;
+              ? `Claimed ${claimed}: +${fmt(totFavor)} Favor · +${fmt(totXp)} XP · Lv.${finalRank.level}!`
+              : `Claimed ${claimed}: +${fmt(totFavor)} Favor · +${fmt(totXp)} XP`;
             rebuild();
             if (onChanged) onChanged();
           }
         },
-      }, `✨ Claim All (+${fmt(readyFavorSum)} Favor)`)
+      }, `✨ Claim All (+${fmt(readyFavorSum)} ✨)`)
       : null;
 
+    const subBar = h('div.mw-subtabs', { role: 'tablist', 'aria-label': 'Bounties sections' },
+      h('button.mw-chip-btn', {
+        type: 'button',
+        role: 'tab',
+        class: subTab === 'contracts' ? 'is-active' : '',
+        'aria-selected': String(subTab === 'contracts'),
+        onclick: () => { subTab = 'contracts'; rebuild(); },
+      }, `🎯 Contracts & Trial${readyN > 0 ? ` (${readyN})` : ''}`),
+      h('button.mw-chip-btn', {
+        type: 'button',
+        role: 'tab',
+        class: subTab === 'mastery' ? 'is-active' : '',
+        'aria-selected': String(subTab === 'mastery'),
+        onclick: () => { subTab = 'mastery'; rebuild(); },
+      }, `👑 Pantheon Mastery (${totalPerksUnlocked}/${PANTHEON_LIST.length * PANTHEON_MASTERY_PERKS.length})`));
+
     setChildren(root,
-      h('div.mw-wc-section',
+      subBar,
+      h('div.mw-wc-section', { hidden: subTab !== 'contracts' },
         h('div.mw-wc-sec-head',
-          h('h3.mw-label', `Active Mythic Contracts${readyN > 0 ? ` (${readyN} Ready to Claim!)` : ''}`),
+          h('h3.mw-label', `Active Contracts${readyN > 0 ? ` (${readyN} Ready)` : ''}`),
           h('div.mw-wc-sec-actions',
-            h('span.mw-wc-sec-sub', `${fmt(state.completedTotal)} fulfilled · Progresses in Campaign, Skirmish, Daily & Trial`),
+            h('span.mw-wc-sec-sub', `${fmt(state.completedTotal)} completed`),
             claimAllBtn)),
         claimFlash ? h('div.mw-bounty-toast', { role: 'status' }, h('span', '✨'), h('b', claimFlash)) : null,
-        h('div.mw-bounty-grid', ...cards)),
-      h('div.mw-wc-section',
+        h('div.mw-bounty-grid', ...cards),
         h('div.mw-wc-sec-head',
-          h('h3.mw-label', `Trial of the Titans — Wave Chests (Best: Wave ${bestWave})`),
-          h('span.mw-wc-sec-sub', nextTrial ? `Reach Wave ${nextTrial.wave} for ${nextTrial.name} (${nextTrial.reward})` : 'All Endless Trial Chests Claimed!')),
+          h('h3.mw-label', `Trial Wave Chests · Best Wave ${bestWave}`),
+          h('span.mw-wc-sec-sub', nextTrial ? `Next: Wave ${nextTrial.wave} (${nextTrial.reward})` : 'All Claimed')),
         trialRow),
-      h('div.mw-wc-section',
-        h('div.mw-wc-sec-head',
-          h('h3.mw-label', `Pantheon Mastery Perks (${totalPerksUnlocked} / ${PANTHEON_LIST.length * PANTHEON_MASTERY_PERKS.length} Unlocked)`),
-          h('span.mw-wc-sec-sub', 'Earn Pantheon XP in any match to unlock permanent combat bonuses whenever you command that Pantheon.')),
+      h('div.mw-wc-section', { hidden: subTab !== 'mastery' },
+        perkLegend,
         h('div.mw-mastery-grid', ...masteryCards)));
   }
 

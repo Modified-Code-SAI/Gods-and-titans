@@ -194,21 +194,21 @@ test('the tooltips say what the button does and who will see it', () => {
   const tip = (kind) => pad.buttons.get(kind).title;
   assert.match(tip('attack'), /Attack here!/);
   assert.match(tip('ping'), /Alt\+click or middle-click/);
-  assert.match(tip('attack'), /no teammates in this match, so only you see it/);
+  assert.match(tip('attack'), /Only you \(no teammates\)/);
   pad.setTeammates(1);
-  assert.match(tip('help'), /Only your teammate sees it/);
+  assert.match(tip('help'), /Team only \(1\)/);
   pad.setTeammates(3);
-  assert.match(tip('help'), /Only your 3 teammates see it/);
+  assert.match(tip('help'), /Team only \(3\)/);
   assert.match(tip('defend'), /Esc cancels/);
-  assert.doesNotMatch(tip('attack'), /computer/);
+  assert.doesNotMatch(tip('attack'), /Computer/);
   // Computer allies answer Attack, Defend and Help (DESIGN 10), not a ping or Gather.
   pad.setTeammates(0, 1);
-  assert.match(tip('attack'), /No other person sees it\. Your computer ally sends its army there\./);
-  assert.match(tip('help'), /computer ally/);
-  assert.doesNotMatch(tip('ping'), /computer/);
-  assert.doesNotMatch(tip('gather'), /computer/);
+  assert.match(tip('attack'), /AI allies only · Computer ally responds/);
+  assert.match(tip('help'), /Computer ally/);
+  assert.doesNotMatch(tip('ping'), /Computer/);
+  assert.doesNotMatch(tip('gather'), /Computer/);
   pad.setTeammates(1, 2);
-  assert.match(tip('defend'), /Only your teammate sees it\. Your computer allies send their army there\./);
+  assert.match(tip('defend'), /Team only \(1\) · Computer allies respond/);
 });
 
 test('computer allies are the AIs on my team', () => {

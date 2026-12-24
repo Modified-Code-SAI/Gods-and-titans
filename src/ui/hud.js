@@ -193,7 +193,7 @@ export class Hud {
     this.marketBtn = el('button', 'hud-menu-btn hud-market-btn', el('span', 'hud-menu-ico', '⚖️'), el('span', null, 'Market'));
     this.marketBtn.type = 'button';
     this.marketBtn.tabIndex = -1;
-    this.marketBtn.title = 'Market — send gold, wood or faith to a teammate';
+    this.marketBtn.title = 'Market — send resources to allies';
     this.marketBtn.hidden = true;
     this.marketBtn.addEventListener('click', () => this.toggleMarket());
     // A phone or tablet has no Enter key to open the chat (DESIGN 9 "Touch"): a Chat button does, in online games.
@@ -210,13 +210,13 @@ export class Hud {
     // Decade of Peace: counts down to the first moment players may attack each other; gone once it is over.
     this.peaceClock = el('span', 'hud-clock');
     this.peaceChip = el('div', 'hud-time hud-peace', el('i', 'hud-res-i', PEACE_ICON), this.peaceClock);
-    this.peaceChip.title = `${PEACE_NAME}: no player can harm another, or build near an enemy Town Center, until this clock runs out. Neutral creatures still fight.`;
+    this.peaceChip.title = `${PEACE_NAME}: no PvP attacks until timer ends.`;
     this.peaceChip.hidden = true;
     this.peaceMarks = null; // how many PEACE_WARNINGS the clock had passed when last looked at
     // Trial of the Titans: the wave reached, the monsters still alive and the clock to the next wave.
     this.waveText = el('span', 'hud-clock');
     this.waveChip = el('div', 'hud-time hud-wave', el('i', 'hud-res-i', SURVIVAL_ICON), this.waveText);
-    this.waveChip.title = `${SURVIVAL_NAME}: monsters come out of the map's edges on this clock, more and stronger every wave, and a Titan leads every ${SURVIVAL_BOSS_EVERY}th one. Beating a wave pays gold. Hold out as long as you can.`;
+    this.waveChip.title = `${SURVIVAL_NAME}: hold off waves (Titan boss every ${SURVIVAL_BOSS_EVERY}th wave).`;
     this.waveChip.hidden = true;
     this.waveWarned = null; // the last wave whose "coming in 10 s" message is behind us
     // Sacred sites held by my side (and the Sacred Victory countdown when a side holds them all).
@@ -253,7 +253,7 @@ export class Hud {
     };
     this.rGold = res('is-gold', '💰', 'Gold');
     this.rWood = res('is-wood', '🌲', 'Wood');
-    this.rFaith = res('is-faith', '✨', 'Faith — earned by Worshippers praying at Shrines and Temples');
+    this.rFaith = res('is-faith', '✨', 'Faith · Pray at Shrines & Temples');
     this.rFaithRate = el('small', 'hud-res-rate');
     this.rFaith.n.appendChild(this.rFaithRate);
     // Gold and wood a minute, from what was gathered over the last minute (hud-income.js).
@@ -262,12 +262,12 @@ export class Hud {
     this.rWoodRate = el('small', 'hud-res-rate');
     this.rWood.n.appendChild(this.rWoodRate);
     this.income = { gold: new IncomeMeter(), wood: new IncomeMeter(), sig: '' };
-    this.rPop = res('is-pop', '👥', `Population — build Houses to raise the limit (up to ${POP_MAX})`);
+    this.rPop = res('is-pop', '👥', `Population · Build Houses (max ${POP_MAX})`);
     const tierVal = el('b', 'hud-res-v');
     const tierBtn = el('button', 'hud-res is-tier is-btn', el('i', 'hud-res-i', '🏛️'), tierVal);
     tierBtn.type = 'button';
     tierBtn.tabIndex = -1;
-    tierBtn.title = 'Settlement tier — click to select & focus your Town Center';
+    tierBtn.title = 'Settlement age · Click to focus Town Center';
     tierBtn.addEventListener('click', () => this.focusTownCenter());
     this.rTier = { n: tierBtn, v: tierVal };
     // Your pantheon: hover for its blessings and elite soldier (filled in by showPantheon).
@@ -278,7 +278,7 @@ export class Hud {
     const relicBtn = el('button', 'hud-res is-relic is-btn', el('i', 'hud-res-i', '💎'), relicVal);
     relicBtn.type = 'button';
     relicBtn.tabIndex = -1;
-    relicBtn.title = 'Relics — click to jump between discovered Relics';
+    relicBtn.title = 'Relics · Click to cycle discovered Relics';
     relicBtn.hidden = true;
     this.relicCycle = 0;
     relicBtn.addEventListener('click', () => this.cycleRelic());
@@ -289,7 +289,7 @@ export class Hud {
     const boonBtn = el('button', 'hud-res is-boon is-btn', el('i', 'hud-res-i', '🔮'), boonVal);
     boonBtn.type = 'button';
     boonBtn.tabIndex = -1;
-    boonBtn.title = 'Active Blessings — click to inspect War Council, Relics, Mastery Perks & Oracle Boons';
+    boonBtn.title = 'Active Blessings · Click to inspect';
     boonBtn.setAttribute('aria-expanded', 'false');
     boonBtn.hidden = true;
     this.rBoons = { n: boonBtn, v: boonVal };
@@ -315,7 +315,7 @@ export class Hud {
     this.idleBtn = el('button', 'hud-idle hud-panel', el('span', 'hud-idle-icon', '🙏'), el('b', 'hud-idle-n'), el('kbd', 'hud-idle-key', '.'));
     this.idleBtn.type = 'button';
     this.idleBtn.tabIndex = -1;
-    this.idleBtn.title = 'Idle Worshippers — click or press . to select the next one';
+    this.idleBtn.title = 'Idle Worshippers (.)';
     this.idleBtn.addEventListener('click', (e) => game.input && game.input.cycleIdleWorker(e.shiftKey || e.ctrlKey));
     this.idleN = this.idleBtn.querySelector('.hud-idle-n');
     this.idleBtn.hidden = true;
@@ -367,6 +367,8 @@ export class Hud {
     this.chatAllies = false;
     this.chatTo = el('button', 'hud-chat-to', 'To all:');
     this.chatTo.type = 'button';
+    // Keep focus inside the chat input so toggling All / Allies never triggers blur-close.
+    for (const t of ['pointerdown', 'mousedown']) this.chatTo.addEventListener(t, (e) => e.preventDefault());
     this.chatTo.addEventListener('click', () => this.setChatAllies(!this.chatAllies));
     // Quick chat (DESIGN 7): the nine set lines as buttons under the box; typing the number alone sends one too.
     this.chatQuick = el('div', 'hud-chat-quick');
@@ -822,8 +824,8 @@ export class Hud {
     setText(this.rPantheon.v, p.name);
     const idn = p.identity;
     const lines = [idn ? `${p.name}: ${idn.tagline}` : p.name];
-    if (idn) lines.push(idn.playstyle, '', ...idn.blessings.map((b) => `${b.icon} ${b.name}: ${b.description}`));
-    if (p.elite) lines.push('', `${p.elite.icon} ${p.elite.name}, a Barracks soldier from Town: ${p.elite.description.replace(/ Requires Town\.$/, '')}`);
+    if (idn) lines.push(...idn.blessings.map((b) => `${b.icon} ${b.name}: ${b.description}`));
+    if (p.elite) lines.push(`${p.elite.icon} ${p.elite.name} (Town Barracks)`);
     this.rPantheon.n.title = lines.join('\n');
   }
 
@@ -1629,6 +1631,7 @@ export class Hud {
     if (this.chatOpen) return;
     this.syncPanelChat();
     this.chatOpen = true;
+    this.root.classList.add('is-chat-open');
     this.chatBox.hidden = false;
     this.chatLog.hidden = false;
     this.renderChatLog();
@@ -1647,7 +1650,7 @@ export class Hud {
     const can = this.canChatAllies();
     this.chatAllies = !!on && can;
     this.chatTo.disabled = !can;
-    this.chatTo.title = can ? 'Who reads it: click or Tab to switch (Shift+Enter sends to allies, "/t " too)' : 'You have no allies in this game';
+    this.chatTo.title = can ? 'Switch recipient (Tab or Shift+Enter)' : 'No allies in this match';
     this.showChatTarget();
   }
 
@@ -1657,8 +1660,8 @@ export class Hud {
     this.chatTo.textContent = team ? 'To allies:' : 'To all:';
     this.chatBox.classList.toggle('is-team', team);
     this.chatInput.placeholder = team
-      ? 'Message your allies — Enter to send, Esc to cancel'
-      : 'Message all players — Enter to send, Esc to cancel';
+      ? 'Message allies… (Enter send · Esc close)'
+      : 'Message all… (Enter send · Esc close)';
   }
 
   /** Send what the box holds, to the allies or everyone (chatTarget: a "/t " or "/all " prefix wins). */
@@ -1685,6 +1688,7 @@ export class Hud {
   closeChat() {
     if (!this.chatOpen) return;
     this.chatOpen = false;
+    this.root.classList.remove('is-chat-open');
     this.chatBox.hidden = true;
     this.chatLog.hidden = true;
     this.msgs.classList.remove('is-chatting');
@@ -1726,6 +1730,7 @@ export class Hud {
     this.root.textContent = '';
     this.root.classList.remove('hud');
     this.root.classList.remove('is-panel-chat');
+    this.root.classList.remove('is-chat-open');
     this.root.classList.remove('is-replay');
   }
 }

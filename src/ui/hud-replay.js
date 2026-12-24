@@ -154,7 +154,7 @@ export class ReplayBar {
 
     // Whose eyes: everyone, or one player (their fog of war and their resources in the top bar).
     this.vision = el('select', 'hud-rp-vision');
-    this.vision.title = 'See the game as everyone, or through one player\'s eyes (V)';
+    this.vision.title = 'Switch player vision / fog (V)';
     this.vision.setAttribute('aria-label', 'Vision');
     this.vision.appendChild(optionEl('👁 Everyone', '-1'));
     this.playerOpts = s.record.players.map((p, i) => {
@@ -166,12 +166,12 @@ export class ReplayBar {
     this.vision.addEventListener('change', () => this.setViewer(Number(this.vision.value)));
 
     const cam = () => (game.renderer ? game.renderer.camera : null);
-    this.turnL = button('hud-rp-cam', '⟲', 'Turn the view left (Q)', () => cam() && cam().rotate(-TURN_STEP));
-    this.turnR = button('hud-rp-cam', '⟳', 'Turn the view right (E)', () => cam() && cam().rotate(TURN_STEP));
-    this.tiltUp = button('hud-rp-cam', '⤒', 'Tilt the view up, toward the horizon (R)', () => cam() && cam().tiltBy(-TILT_STEP));
-    this.tiltDown = button('hud-rp-cam', '⤓', 'Tilt the view down (F)', () => cam() && cam().tiltBy(TILT_STEP));
-    this.resetCam = button('hud-rp-cam hud-rp-reset', '⌖', 'The normal view: north up, the usual tilt', () => cam() && cam().resetAngle());
-    this.photoBtn = button('hud-rp-photo', 'Photo', 'Hide interface for screenshots (Alt+H; T time, W weather, P save)', () => game.photo && game.photo.toggle());
+    this.turnL = button('hud-rp-cam', '⟲', 'Rotate left (Q)', () => cam() && cam().rotate(-TURN_STEP));
+    this.turnR = button('hud-rp-cam', '⟳', 'Rotate right (E)', () => cam() && cam().rotate(TURN_STEP));
+    this.tiltUp = button('hud-rp-cam', '⤒', 'Tilt up (R)', () => cam() && cam().tiltBy(-TILT_STEP));
+    this.tiltDown = button('hud-rp-cam', '⤓', 'Tilt down (F)', () => cam() && cam().tiltBy(TILT_STEP));
+    this.resetCam = button('hud-rp-cam hud-rp-reset', '⌖', 'Reset camera', () => cam() && cam().resetAngle());
+    this.photoBtn = button('hud-rp-photo', 'Photo', 'Photo mode (Alt+H)', () => game.photo && game.photo.toggle());
 
     this.exitBtn = button('hud-rp-exit', 'Leave', 'Leave the replay', () => game.quitToMenu());
 
@@ -210,7 +210,7 @@ export class ReplayBar {
       try { ro.observe(game.hud.bottom); } catch { /* ignore */ }
       this.offs.push(() => ro.disconnect());
     }
-    if (fromOtherBuild(s.record)) this.showNote('This replay was recorded on an earlier version of the game. It may play out differently from how the match went.', false);
+    if (fromOtherBuild(s.record)) this.showNote('Recorded on an earlier version — playback may diverge.', false);
     this.offs.push(s.onChange(() => this.render()));
     this.render();
   }
@@ -352,9 +352,9 @@ export class ReplayBar {
     if (s.drift !== null) {
       setHidden(this.driftMark, false);
       setStyle(this.driftMark, 'left', `${Math.min(100, (s.drift / len) * 100).toFixed(2)}%`);
-      this.showNote(`From ${formatClock(s.drift / TICK_RATE)} on, this replay no longer matches the recorded match (it was made on ${fromOtherBuild(s.record) ? 'an earlier version of the game' : 'another build'}). What follows is how this version plays the same orders.`, true);
+      this.showNote(`Diverged at ${formatClock(s.drift / TICK_RATE)} (${fromOtherBuild(s.record) ? 'older version' : 'other build'}).`, true);
     } else if (s.ended && !this.note.classList.contains('is-danger')) {
-      this.showNote(s.record.truncated ? 'The end of the recording (it was cut short: the match was too long to keep in full).' : 'The end of the match. Press ↻ to watch it again, or Leave.', false);
+      this.showNote(s.record.truncated ? 'End of recording (truncated).' : 'Replay ended. Press ↻ to watch again or Leave.', false);
     } else if (!s.ended && !fromOtherBuild(s.record) && !this.note.classList.contains('is-danger')) setHidden(this.note, true);
   }
 

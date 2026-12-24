@@ -5,14 +5,15 @@
 //
 //   hoverTagInfo(e, vs)   → { name, who, color, rel, frac, note } | null   (pure)
 //   HoverTag              the DOM tag the input controller drives (show / hide / dispose)
-import { nameOf } from './hud-data.js';
+import { nameOf, modsOf } from './hud-data.js';
 import { safeColor, fmt } from './hud-dom.js';
 import { sanitizeName } from '../net/protocol.js';
 import { displayColor } from '../team-colors.js';
 import { UNITS, BUILDINGS } from '../data/index.js';
-import { rankName } from '../data/ranks.js';
+import { unitMods, buildingMods } from '../data/upgrades.js';
+import { rankName, rankBonus } from '../data/ranks.js';
 import { RELICS } from '../data/relics.js';
-import { SITE_FAITH } from '../config.js';
+import { SITE_FAITH, GOD_LEVEL_DAMAGE, GOD_LEVEL_ARMOR } from '../config.js';
 
 /** How long the pointer rests on a thing before its tag shows, in ms. */
 export const HOVER_TAG_DELAY = 350;
@@ -53,8 +54,30 @@ export function hoverTagInfo(e, vs) {
     const def = udef || bdef;
     const parts = [];
     if (e.sh > 0) parts.push(`✨ +${fmt(Math.ceil(e.sh))} shield`);
-    const dmg = Number.isFinite(e.atk) ? e.atk : (def && def.attack && def.attack.damage > 0 ? def.attack.damage : 0);
-    const arm = Number.isFinite(e.arm) ? e.arm : (def && def.armor > 0 ? def.armor : 0);
+    let dmg = Number.isFinite(e.atk) ? e.atk : 0;
+    let arm = Number.isFinite(e.arm) ? e.arm : 0;
+    if (udef && (!Number.isFinite(e.atk) || !Number.isFinite(e.arm))) {
+      const pMods = modsOf(vs, e.o);
+      const um = unitMods(pMods, udef);
+      const rb = rankBonus(e.rk || 0);
+      const lv = e.lv || 1;
+      const isGod = udef.class === 'god';
+      if (!Number.isFinite(e.atk) && udef.attack && udef.attack.damage > 0) {
+        const base = udef.attack.damage * (isGod ? 1 + GOD_LEVEL_DAMAGE * (lv - 1) : 1);
+        dmg = base * (1 + um.damage) * (1 + rb.damage) * (e.wd > 0 ? e.wd : 1);
+      }
+      if (!Number.isFinite(e.arm)) {
+        const baseArm = (udef.armor || 0) + (isGod ? GOD_LEVEL_ARMOR * (lv - 1) : 0);
+        arm = baseArm + um.armor + rb.armor;
+      }
+    } else if (bdef && (!Number.isFinite(e.atk) || !Number.isFinite(e.arm))) {
+      const bm = buildingMods(modsOf(vs, e.o), e.t);
+      if (!Number.isFinite(e.atk) && bdef.attack && bdef.attack.damage > 0) dmg = bdef.attack.damage * (1 + bm.damage);
+      if (!Number.isFinite(e.arm)) arm = (bdef.armor || 0) + bm.armor;
+    } else if (def) {
+      if (!Number.isFinite(e.atk) && def.attack && def.attack.damage > 0) dmg = def.attack.damage;
+      if (!Number.isFinite(e.arm) && def.armor > 0) arm = def.armor;
+    }
     if (dmg > 0) parts.push(`⚔️ ${Math.round(dmg)}`);
     if (arm > 0) parts.push(`🛡️ ${Math.round(arm * 10) / 10}`);
     if (parts.length) stats = parts.join(' · ');
@@ -83,7 +106,7 @@ export function siteTagInfo(site, vs) {
   }
   const note = site.p > 0
     ? `Capturing ${Math.round(Math.min(1, site.p) * 100)}%${site.cn ? ' (Contested)' : ''} · +${SITE_FAITH} faith/s`
-    : `+${SITE_FAITH} faith a second to its holder`;
+    : `+${SITE_FAITH} faith/s to holder`;
   return { name: 'Sacred site', who, color, rel, frac: null, note };
 }
 

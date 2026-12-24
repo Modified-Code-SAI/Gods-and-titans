@@ -74,7 +74,7 @@ test('the Gold Mine quotes the viewer\'s own mining trip', () => {
   const { sel, read } = panel(world);
   sel.set([world.mineList[0].id]);
   const rule = () => read().notes.find((t) => t.startsWith('Up to'));
-  assert.equal(rule(), 'Up to 2 Worshippers mine at once, 1.5 s per 10 gold; the others wait their turn.');
+  assert.equal(rule(), 'Up to 2 miners at once · 1.5 s per 10 gold.');
   for (const id of ['tc_work_songs', 'tc_master_craftsmen', 'tc_tireless_devotion', 'tc_iron_picks']) world.completeResearch(0, id);
-  assert.equal(rule(), 'Up to 2 Worshippers mine at once, 1 s per 12 gold; the others wait their turn.');
+  assert.equal(rule(), 'Up to 2 miners at once · 1 s per 12 gold.');
 });

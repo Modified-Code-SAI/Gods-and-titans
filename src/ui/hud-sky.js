@@ -126,7 +126,7 @@ export class SkyDial {
     this.el.classList.toggle('is-oracle-storm', mut === 'oracle_storm');
     const extra = [WEATHER_LABEL[wk], landName, MUTATOR_LABEL[mut]].filter(Boolean);
     const summary = extra.length ? `${f.label} · ${extra.join(' · ')}` : f.label;
-    this.el.title = `${summary}. The day turns every 15 minutes of battle; the time of day can be held in Settings.`;
+    this.el.title = summary;
     this.el.setAttribute('aria-label', `Time of day: ${summary}`);
   }
 }

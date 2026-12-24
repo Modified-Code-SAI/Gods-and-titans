@@ -116,6 +116,7 @@ export function activeEmpireBonuses(state) {
 export function renderWarCouncil({ onChanged = null } = {}) {
   const root = h('div.mw-wc');
   let lastForgedId = null;
+  let subTab = 'forge';
 
   function rebuild() {
     const state = getProgression();
@@ -128,7 +129,7 @@ export function renderWarCouncil({ onChanged = null } = {}) {
     const nextMs = STAR_MILESTONES.find((m) => stars < m.stars);
     const msRow = h('div.mw-wc-milestones', STAR_MILESTONES.map((m) => {
       const done = stars >= m.stars || !!(state.claimedMilestones && state.claimedMilestones[m.id]);
-      return h('div.mw-wc-ms', { class: done ? 'is-done' : '', title: `${m.name}: reach ${m.stars} Campaign Stars for ${m.reward}` },
+      return h('div.mw-wc-ms', { class: done ? 'is-done' : '', title: `${m.name}: ${m.stars} ★ → ${m.reward}` },
         h('span.mw-wc-ms-ico', done ? '✅' : m.icon),
         h('b.mw-wc-ms-stars', `${m.stars}★`),
         h('span.mw-wc-ms-rew', `+${fmt(m.favor)}`));
@@ -163,7 +164,7 @@ export function renderWarCouncil({ onChanged = null } = {}) {
         h('span.mw-wc-slot-ico', '💎'),
         h('span.mw-wc-slot-text',
           h('small', `Slot ${idx + 1} · Empty`),
-          h('span', availableToAuto.length ? 'Pick a relic below' : 'Unlock relics via Campaign')));
+          h('span', availableToAuto.length ? 'Select below' : 'Unlock in Campaign')));
     }));
 
     const autoEquipBtn = equippedIds.length < MAX_EQUIPPED_RELICS && availableToAuto.length > 0
@@ -189,13 +190,13 @@ export function renderWarCouncil({ onChanged = null } = {}) {
       const isEq = equipped.has(r.id);
       const ch = r.unlockChapter ? CHAPTER_BY_ID[r.unlockChapter] : null;
       const lockText = r.unlockMissions
-        ? `Win ${r.unlockMissions} Campaign mission to unlock`
-        : ch ? `Complete ${ch.chapter}: ${ch.title} to unlock` : 'Locked';
+        ? `Win ${r.unlockMissions} Campaign mission`
+        : ch ? `Finish ${ch.chapter}` : 'Locked';
       const btn = h('button.mw-wc-relic', {
         type: 'button',
         class: [open ? 'is-open' : 'is-locked', isEq ? 'is-equipped' : ''].join(' '),
         disabled: !open,
-        title: open ? (isEq ? 'Click to unequip this relic' : `Click to equip (up to ${MAX_EQUIPPED_RELICS} active)`) : lockText,
+        title: open ? (isEq ? 'Click to unequip' : `Click to equip (max ${MAX_EQUIPPED_RELICS})`) : lockText,
         onclick: () => {
           const res = toggleEquipRelic(r.id);
           if (res.ok) {
@@ -211,7 +212,7 @@ export function renderWarCouncil({ onChanged = null } = {}) {
       h('span.mw-wc-relic-body',
         h('span.mw-wc-relic-head',
           h('b', r.name),
-          isEq ? h('span.mw-wc-badge.is-eq', 'Equipped') : open ? h('span.mw-wc-badge', 'Click to equip') : null),
+          isEq ? h('span.mw-wc-badge.is-eq', 'Equipped') : open ? h('span.mw-wc-badge', 'Equip') : null),
         h('small.mw-wc-relic-desc', open ? r.description : lockText)));
       return btn;
     });
@@ -238,13 +239,15 @@ export function renderWarCouncil({ onChanged = null } = {}) {
           const footText = owned
             ? '✅ Forged'
             : !reqMet
-              ? `🔒 Requires ${req.name}`
-              : `✨ ${fmt(u.cost)} Favor`;
+              ? `🔒 ${req.name}`
+              : canBuy
+                ? `Forge · ${fmt(u.cost)} ✨`
+                : `✨ ${fmt(u.cost)}`;
           return h('button.mw-wc-node', {
             type: 'button',
             class: stateCls,
             disabled: !canBuy,
-            title: owned ? `${u.name} (Active in Campaign & Trial)` : u.description,
+            title: owned ? `${u.name} (Active)` : u.description,
             onclick: () => {
               const res = purchaseUpgrade(u.id);
               if (res.ok) {
@@ -261,20 +264,19 @@ export function renderWarCouncil({ onChanged = null } = {}) {
           },
           h('div.mw-wc-node-top',
             h('span.mw-wc-node-ico', u.icon),
-            h('span.mw-wc-node-tier', `Tier ${u.tier}`),
+            h('span.mw-wc-node-tier', `T${u.tier}`),
             h('span.mw-wc-node-cost', footText)),
           h('div.mw-wc-node-name', u.name),
           h('div.mw-wc-node-desc', u.description));
         })));
     });
 
-    // Next recommended affordable upgrade quick-action callout
     const readyList = WAR_COUNCIL_UPGRADES.filter((u) => canPurchaseUpgrade(u.id, state).ok);
     const rec = readyList[0] || null;
     const recCard = rec ? h('div.mw-wc-rec',
       h('span.mw-wc-rec-ico', rec.icon),
       h('div.mw-wc-rec-body',
-        h('span.mw-wc-rec-kicker', `Ready to Forge (${readyList.length} upgrade${readyList.length === 1 ? '' : 's'} affordable)`),
+        h('span.mw-wc-rec-kicker', `Next Forge (${readyList.length} affordable)`),
         h('b.mw-wc-rec-name', `${rec.name} — ${rec.description}`)),
       h('button.mw-btn.mw-btn--small.mw-btn--primary.mw-wc-rec-btn', {
         type: 'button',
@@ -295,37 +297,46 @@ export function renderWarCouncil({ onChanged = null } = {}) {
 
     const empireChips = activeEmpireBonuses(state);
     const empireStrip = empireChips.length ? h('div.mw-wc-bonuses',
-      h('span.mw-wc-bonuses-lbl', 'Active Empire Bonuses:'),
+      h('span.mw-wc-bonuses-lbl', 'Active Bonuses'),
       ...empireChips.map(([ico, text]) => h('span.mw-wc-bonus-chip', h('i', ico), h('span', text)))) : null;
 
+    const subBar = h('div.mw-subtabs', { role: 'tablist', 'aria-label': 'War Council sections' },
+      h('button.mw-chip-btn', {
+        type: 'button',
+        role: 'tab',
+        class: subTab === 'forge' ? 'is-active' : '',
+        'aria-selected': String(subTab === 'forge'),
+        onclick: () => { subTab = 'forge'; rebuild(); },
+      }, `⚒️ Divine Forge (${ownedCount}/${WAR_COUNCIL_UPGRADES.length})`),
+      h('button.mw-chip-btn', {
+        type: 'button',
+        role: 'tab',
+        class: subTab === 'relics' ? 'is-active' : '',
+        'aria-selected': String(subTab === 'relics'),
+        onclick: () => { subTab = 'relics'; rebuild(); },
+      }, `💎 Relics & Stars (${equipped.size}/${MAX_EQUIPPED_RELICS})`));
+
+    const forgeSec = h('div.mw-wc-section', { hidden: subTab !== 'forge' },
+      h('div.mw-wc-branches', ...branches));
+
+    const relicsSec = h('div.mw-wc-section', { hidden: subTab !== 'relics' },
+      h('div.mw-wc-sec-head',
+        h('h3.mw-label', `Chapter Relics (${equipped.size}/${MAX_EQUIPPED_RELICS} active)`),
+        h('div.mw-wc-sec-actions', autoEquipBtn)),
+      slotsRow,
+      h('div.mw-wc-relics', ...relicCards),
+      h('div.mw-wc-sec-head',
+        h('h3.mw-label', 'Star Milestone Chests'),
+        h('span.mw-wc-sec-sub', nextMs ? `${nextMs.stars - stars} ★ to ${nextMs.name}` : 'All Claimed')),
+      msRow);
+
     setChildren(root,
-      h('div.mw-wc-intro',
-        h('div.mw-wc-summary',
-          h('span.mw-wc-pill.is-favor', h('i', '✨'), h('b', `${fmt(state.favor)} Divine Favor`)),
-          h('span.mw-wc-pill', h('i', '⚒️'), h('b', `${ownedCount} / ${WAR_COUNCIL_UPGRADES.length} Forged`)),
-          h('span.mw-wc-pill', h('i', '💎'), h('b', `${equipped.size} / ${MAX_EQUIPPED_RELICS} Relics Equipped`)),
-          h('span.mw-wc-pill', h('i', '⭐'), h('b', `${stars} / 150 Stars`))),
-        h('p.mw-hint', 'Spend Divine Favor earned from battles, mission stars, and level-ups to permanently empower your forces in Campaign, Trial & Ascension Skirmishes.'),
+      h('div.mw-wc-top',
+        subBar,
         empireStrip,
         recCard),
-      h('div.mw-wc-section',
-        h('div.mw-wc-sec-head',
-          h('h3.mw-label', 'Star Milestone Chests'),
-          h('span.mw-wc-sec-sub', nextMs ? `${nextMs.stars - stars} more star${nextMs.stars - stars === 1 ? '' : 's'} to ${nextMs.name} (${nextMs.reward})` : 'All Star Milestones Claimed!')),
-        msRow),
-      h('div.mw-wc-section',
-        h('div.mw-wc-sec-head',
-          h('h3.mw-label', 'Divine Forge — War Council Upgrades'),
-          h('span.mw-wc-sec-sub', 'Permanent blessings across four pillars of war.')),
-        h('div.mw-wc-branches', ...branches)),
-      h('div.mw-wc-section',
-        h('div.mw-wc-sec-head',
-          h('h3.mw-label', `Legendary Chapter Relics (${equipped.size}/${MAX_EQUIPPED_RELICS} active)`),
-          h('div.mw-wc-sec-actions',
-            h('span.mw-wc-sec-sub', 'Equip up to three ancient relics to shape your battle loadout.'),
-            autoEquipBtn)),
-        slotsRow,
-        h('div.mw-wc-relics', ...relicCards)));
+      forgeSec,
+      relicsSec);
   }
 
   rebuild();
@@ -382,6 +393,8 @@ export function renderCodex({ progress }) {
     list.textContent = '';
     for (const entry of visible) {
       const unlocked = isCodexUnlocked(entry, progress);
+      const ch = CHAPTER_BY_ID[entry.chapter];
+      const chShort = ch ? ch.chapter.replace(/^Chapter\s+/i, 'Ch. ') : 'Chronicle';
       const b = h('button.mw-codex-item', {
         type: 'button',
         class: unlocked ? 'is-open' : 'is-locked',
@@ -389,8 +402,8 @@ export function renderCodex({ progress }) {
       },
       h('span.mw-codex-item-ico', unlocked ? entry.icon : '🔒'),
       h('span.mw-codex-item-text',
-        h('b', unlocked ? entry.title : 'Sealed Chronicle'),
-        h('small', unlocked ? entry.subtitle : (entry.kind === 'prologue' ? 'Unlocks with chapter' : 'Conquer chapter to unseal'))));
+        h('b', unlocked ? entry.title : `${chShort} · Sealed`),
+        h('small', unlocked ? entry.subtitle : (entry.kind === 'prologue' ? `Unlock ${ch ? ch.chapter : 'chapter'}` : `Finish ${ch ? ch.chapter : 'chapter'}`))));
       buttons.set(entry.id, b);
       list.appendChild(b);
     }

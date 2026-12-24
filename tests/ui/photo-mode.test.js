@@ -33,7 +33,7 @@ test('the mode marks the HUD root, shows a tip, tells its owner, and lets go cle
   const pm = new PhotoMode({ root, onChange: (on) => seen.push(on) });
   assert.equal(pm.set(true), true);
   assert.equal(root.classList.contains('is-photo'), true);
-  assert.match(root.find('hud-photo-tip').textContent, /P saves a picture/);
+  assert.match(root.find('hud-photo-tip').textContent, /P Snap/);
   assert.equal(pm.set(true), false, 'already on');
   pm.toggle();
   assert.equal(root.classList.contains('is-photo'), false);

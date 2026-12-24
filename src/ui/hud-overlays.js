@@ -299,11 +299,11 @@ export class Overlays {
     const over = !!vs.gameOver;
     const defeated = !!(vs.me && vs.me.defeated);
 
-    const bars = toggleRow('Always show health bars', 'Otherwise hold Alt to see them all.', s.showAllBars, (v) => saveSettings({ showAllBars: v }));
-    const edge = toggleRow('Edge scrolling', 'Move the camera when the mouse touches the screen edge.', s.edgeScroll, (v) => saveSettings({ edgeScroll: v }));
-    const tips = toggleRow('Getting-started tips', 'The checklist in the top-right corner.', !s.tipsDismissed, (v) => saveSettings({ tipsDismissed: !v }));
+    const bars = toggleRow('Always show health bars', 'Off: hold Alt to show all.', s.showAllBars, (v) => saveSettings({ showAllBars: v }));
+    const edge = toggleRow('Edge scrolling', 'Pan camera at screen edge.', s.edgeScroll, (v) => saveSettings({ edgeScroll: v }));
+    const tips = toggleRow('Getting-started tips', 'Top-right checklist.', !s.tipsDismissed, (v) => saveSettings({ tipsDismissed: !v }));
     const sky = choiceRow('Time of day', TIME_OF_DAY_OPTIONS, s.timeOfDay, (v) => saveSettings({ timeOfDay: v }));
-    const weather = toggleRow('Weather', 'Passing rain, snow and mist.', s.weather, (v) => saveSettings({ weather: v }));
+    const weather = toggleRow('Weather', 'Rain, snow & mist.', s.weather, (v) => saveSettings({ weather: v }));
     // Graphics quality changes live (game.js onSettings → renderer.setQuality), so a laggy match need not be left to lower it.
     const quality = choiceRow('Graphics quality', QUALITY_OPTIONS, s.quality, (v) => saveSettings({ quality: v }));
     // Game speed only in a match against the computer: an online game runs at one pace for everyone.
@@ -311,14 +311,14 @@ export class Overlays {
     const scroll = choiceRow('Camera speed', SCROLL_SPEED_OPTIONS, s.scrollSpeed, (v) => saveSettings({ scrollSpeed: v }));
     const shake = choiceRow('Screen shake', SCREEN_SHAKE_OPTIONS, s.screenShake, (v) => saveSettings({ screenShake: v }));
     const frameCap = choiceRow('Frame rate limit', FRAME_CAP_OPTIONS, s.frameCap, (v) => saveSettings({ frameCap: v }));
-    const showFps = toggleRow('Show frame rate', 'A counter in the top right corner.', s.showFps, (v) => saveSettings({ showFps: v }));
+    const showFps = toggleRow('Show frame rate', 'FPS counter.', s.showFps, (v) => saveSettings({ showFps: v }));
     const uiScale = choiceRow('Interface size', UI_SCALE_OPTIONS, s.uiScale, (v) => saveSettings({ uiScale: v }));
     const teamColors = choiceRow('Team colours', TEAM_COLOR_OPTIONS, s.teamColors, (v) => saveSettings({ teamColors: v }));
     const cardKeys = choiceRow('Command keys', CARD_KEY_OPTIONS, s.cardKeys, (v) => saveSettings({ cardKeys: v }));
     const keysBtn = btn('Change keys…', 'mw-btn--small mw-btn--ghost hud-keys-btn', () => this.openKeys());
     const controlsBtn = btn('Controls', 'mw-btn--small mw-btn--ghost hud-keys-btn', () => this.openControls());
-    const hints = toggleRow('Gameplay tips', 'A short tip now and then.', s.hints, (v) => saveSettings({ hints: v }));
-    const aiChat = toggleRow('AI chatter', 'Computer players speak up in chat now and then.', s.aiChat, (v) => saveSettings({ aiChat: v }));
+    const hints = toggleRow('Gameplay tips', 'Occasional tactical hints.', s.hints, (v) => saveSettings({ hints: v }));
+    const aiChat = toggleRow('AI chatter', 'AI messages in chat.', s.aiChat, (v) => saveSettings({ aiChat: v }));
     const alerts = choiceRow('Alerts', ALERT_OPTIONS, s.alerts, (v) => saveSettings({ alerts: v }));
     const tabAlerts = choiceRow('When this tab is in the background', TAB_ALERT_OPTIONS, s.tabAlerts, async (v) => {
       const got = await chooseTabAlerts(v); // 'notify' asks the browser for permission first
@@ -351,7 +351,7 @@ export class Overlays {
       saveSettings({ voiceVolume: Number(voiceVol.value) / 100 });
     });
     // The music: its own mute and volume (the sound effects keep theirs). Moving the slider lifts a mute.
-    const musicOn = toggleRow('Music', 'The score for your pantheon: calm while you build, louder in a fight.', !s.musicMuted, (v) => saveSettings({ musicMuted: !v }));
+    const musicOn = toggleRow('Music', 'Adaptive pantheon score.', !s.musicMuted, (v) => saveSettings({ musicMuted: !v }));
     const musicVol = el('input', 'hud-range');
     musicVol.type = 'range';
     musicVol.min = '0';
@@ -369,20 +369,23 @@ export class Overlays {
     });
 
     const resume = btn('Resume', 'mw-btn--primary', () => this.closeMenu());
-    const buttons = [resume];
+    const primaryBtns = [resume];
     // An online game pauses for everyone instead (DESIGN 7): each player has a few pauses, and anyone may resume.
     if (game.online && !over && !defeated && !game.replay) {
       const pausedNow = !!(game.session && game.session.pause);
-      buttons.push(btn(pausedNow ? 'Resume Game for Everyone' : 'Pause Game for Everyone', '', () => {
+      primaryBtns.push(btn(pausedNow ? 'Resume Game for Everyone' : 'Pause Game for Everyone', '', () => {
         this.closeMenu();
         game.togglePause();
       }));
     }
+    const utilBtns = [];
     // A solo match against the computer can be saved and carried on later (DESIGN 9.4).
     const savable = typeof game.canSave === 'function' && game.canSave();
-    if (savable) buttons.push(btn('Save Game', '', () => this.openSaves()));
+    if (savable) utilBtns.push(btn('Save Game', '', () => this.openSaves()));
+    // ... and a saved game loaded in its place, directly after Save Game.
+    if (savable && typeof game.canLoad === 'function' && game.canLoad()) utilBtns.push(btn('Load Game', '', () => this.openLoads()));
     // Photo mode (src/ui/photo-mode.js): the interface out of the way for a picture; Alt+H does the same in a match.
-    if (game.photo && !over) buttons.push(btn('Photo Mode', '', () => {
+    if (game.photo && !over) utilBtns.push(btn('Photo Mode', 'mw-btn--ghost', () => {
       this.closeMenu();
       game.photo.set(true);
     }));
@@ -398,26 +401,25 @@ export class Overlays {
         document.addEventListener('fullscreenchange', syncFs);
         fsOff = () => document.removeEventListener('fullscreenchange', syncFs);
       }
-      buttons.push(fsBtn);
+      utilBtns.push(fsBtn);
     }
-    // ... and a saved game loaded in its place, like the title screen's Load Game.
-    if (savable && typeof game.canLoad === 'function' && game.canLoad()) buttons.push(btn('Load Game', '', () => this.openLoads()));
+    const exitBtns = [];
     const replay = !!game.replay;
     // A campaign mission starts again from its beginning (the objective panel's foot points here), and a match against
     // the computer with the same lobby (the same players and settings, a fresh seed: game/rematch.js) (online games rematch only once over).
     if (!game.online && !over && !replay && this.canRematch()) {
       const counts = !game.mission && game.viewState && (game.viewState.time || 0) >= 60 && !defeated;
-      buttons.push(btn(game.mission ? 'Restart Mission' : 'Restart Match', '', () => this.confirm(
+      exitBtns.push(btn(game.mission ? 'Restart Mission' : 'Restart Match', 'mw-btn--ghost', () => this.confirm(
         game.mission ? 'Restart the mission?' : 'Restart the match?',
-        game.mission ? 'The mission starts again from the beginning.'
-          : `The match starts again with the same players and settings, on a fresh map of the same kind.${counts ? ' This one counts as a loss in your career.' : ''}`,
+        game.mission ? 'Starts the mission over from the beginning.'
+          : `Fresh map with the same players and rules.${counts ? ' Counts as a loss in your career.' : ''}`,
         'Restart',
         () => game.rematch(),
         () => this.openMenu(),
       )));
     }
     if (!over && !defeated && !replay) {
-      buttons.push(btn('Surrender', 'mw-btn--ghost is-danger', () => this.confirm(
+      exitBtns.push(btn('Surrender', 'mw-btn--ghost is-danger', () => this.confirm(
         'Surrender?', 'Your buildings will crumble and you will be defeated.', 'Surrender',
         () => {
           this.hide();
@@ -432,13 +434,13 @@ export class Overlays {
     else if (!over) {
       if (this.hostingOthers()) {
         const sh = game.session;
-        quitHint = sh.canHandOff ? `The game goes on without you: ${sh.playerName(sh.heir)} hosts it from here.` : 'The game ends for every player.';
+        quitHint = sh.canHandOff ? `${sh.playerName(sh.heir)} takes over as host.` : 'Ends the game for every player.';
       }
-      else if (game.session && !game.session.isHost) quitHint = 'An AI will take over your army.';
-      else quitHint = savable ? 'The battle will be lost. Save & Quit keeps it for Continue on the title screen.' : 'The battle will be lost.';
+      else if (game.session && !game.session.isHost) quitHint = 'An AI takes over your army.';
+      else quitHint = savable ? 'Progress will be lost. Use Save & Quit to keep it for Continue.' : 'Progress will be lost.';
     }
     if (savable) {
-      buttons.push(btn('Save & Quit', 'mw-btn--ghost', (e) => {
+      exitBtns.push(btn('Save & Quit', 'mw-btn--ghost', (e) => {
         const b = e.currentTarget;
         b.disabled = true;
         b.textContent = 'Saving…';
@@ -449,10 +451,15 @@ export class Overlays {
         });
       }));
     }
-    buttons.push(btn(replay ? 'Leave Replay' : 'Quit to Menu', 'mw-btn--ghost', () => {
+    exitBtns.push(btn(replay ? 'Leave Replay' : 'Quit to Menu', 'mw-btn--ghost', () => {
       if (over || replay) return game.quitToMenu();
       this.confirm('Quit to Menu?', quitHint, 'Quit', () => game.quitToMenu(), () => this.openMenu());
     }));
+    const buttons = [
+      ...primaryBtns,
+      ...(utilBtns.length ? [el('div', 'hud-menu-sep'), ...utilBtns] : []),
+      ...(exitBtns.length ? [el('div', 'hud-menu-sep'), ...exitBtns] : []),
+    ];
 
     // The options sit on four pages behind tabs beside the buttons; every row stays in the page (hidden on the
     // other tabs), and the last tab looked at comes back next time.
@@ -465,28 +472,28 @@ export class Overlays {
     const bState = !replay && !game.tutorial ? getBounties() : null;
     const bountyStrip = bState && Array.isArray(bState.slots) && bState.slots.length
       ? el('div', 'hud-pause-bounties',
-        el('div', 'mw-label hud-pb-head', 'Active Mythic Contracts'),
+        el('div', 'mw-label hud-pb-head', 'Contracts'),
         el('div', 'hud-pb-list', ...bState.slots.map((slot) => {
           const d = MYTHIC_BOUNTY_BY_ID[slot.id];
           if (!d) return null;
           const cur = Math.min(d.target, slot.progress || 0);
           const done = cur >= d.target;
-          return el('div', `hud-pb-item${done ? ' is-done' : ''}`,
+          const row = el('div', `hud-pb-item${done ? ' is-done' : ''}`,
             el('span', 'hud-pb-ico', done ? '✅' : d.icon),
-            el('div', 'hud-pb-txt',
-              el('b', null, d.name),
-              el('small', null, d.desc)),
+            el('b', 'hud-pb-name', d.name),
             el('span', 'hud-pb-prog', done ? 'Ready!' : `${cur}/${d.target}`));
+          row.title = d.desc;
+          return row;
         }).filter(Boolean)))
       : null;
 
-    const node = this.panel(replay ? 'Replay Menu' : 'Game Menu', paused ? (replay ? 'The replay is paused.' : 'The game is paused.') : `Game time ${formatClock(vs.time)}`,
+    const node = this.panel(replay ? 'Replay Menu' : 'Game Menu', paused ? 'Paused' : formatClock(vs.time),
       el('div', 'hud-menu-body',
         el('div', 'hud-menu-left',
           el('div', 'hud-obtns is-col', ...buttons),
           bountyStrip),
         el('div', 'hud-options', el('div', 'mw-label', 'Options'), pages.tabs, ...pages.pages)),
-      el('div', 'hud-ohint', 'Press F10 or Esc to resume.'));
+      el('div', 'hud-ohint', 'F10 or Esc to resume'));
     node.classList.add('is-menu');
     const wrap = this.show('menu', node, () => this.closeMenu());
     this.current.onHide = () => {
@@ -504,29 +511,59 @@ export class Overlays {
    */
   openSaves() {
     const game = this.game;
-    const status = el('div', 'hud-ohint hud-save-status', 'Pick a slot. Saved games stay in this browser on this device.');
+    const status = el('div', 'hud-ohint hud-save-status', 'Saved locally in this browser.');
     status.setAttribute('role', 'status');
     const slotText = (slot) => {
       const info = saveInfo(slot);
       if (!info) return [el('b', null, `Slot ${slot}`), el('small', null, 'Empty')];
       return [el('b', null, `Slot ${slot} · ${formatClock(info.time || 0)}`), el('small', null, `${info.label || 'Saved game'} · ${savedAgo(info.savedAt)}`)];
     };
-    const rows = SLOTS.map((slot) => {
+    let rows = [];
+    const doSave = (slot, b) => {
+      rows.forEach((r) => (r.disabled = true));
+      status.textContent = 'Saving…';
+      game.saveGame(slot).then(() => {
+        b.replaceChildren(...slotText(slot));
+        status.textContent = `Saved to slot ${slot}.`;
+        sfx.play('select');
+      }, (err) => {
+        status.textContent = `Could not save: ${err && err.message ? err.message : err}`;
+        sfx.play('error');
+      }).finally(() => rows.forEach((r) => (r.disabled = false)));
+    };
+    rows = SLOTS.map((slot) => {
       const b = el('button', 'mw-btn hud-obtn hud-save-slot', ...slotText(slot));
       b.type = 'button';
       b.addEventListener('click', (e) => {
         e.stopPropagation();
         sfx.play('click');
-        rows.forEach((r) => (r.disabled = true));
-        status.textContent = 'Saving…';
-        game.saveGame(slot).then(() => {
-          b.replaceChildren(...slotText(slot));
-          status.textContent = `Saved to slot ${slot}.`;
-          sfx.play('select');
-        }, (err) => {
-          status.textContent = `Could not save: ${err && err.message ? err.message : err}`;
-          sfx.play('error');
-        }).finally(() => rows.forEach((r) => (r.disabled = false)));
+        const existing = saveInfo(slot);
+        if (existing) {
+          this.confirm(
+            `Overwrite Slot ${slot}?`,
+            `Replaces "${existing.label || 'Saved game'}" (${formatClock(existing.time || 0)}).`,
+            'Overwrite',
+            () => {
+              this.openSaves();
+              const target = this.current && this.current.el.querySelectorAll('.hud-save-slot')[SLOTS.indexOf(slot)];
+              const st = this.current && this.current.el.querySelector('.hud-save-status');
+              const all = this.current ? [...this.current.el.querySelectorAll('.hud-save-slot')] : [];
+              all.forEach((r) => (r.disabled = true));
+              if (st) st.textContent = 'Saving…';
+              game.saveGame(slot).then(() => {
+                if (target) target.replaceChildren(...slotText(slot));
+                if (st) st.textContent = `Saved to slot ${slot}.`;
+                sfx.play('select');
+              }, (err) => {
+                if (st) st.textContent = `Could not save: ${err && err.message ? err.message : err}`;
+                sfx.play('error');
+              }).finally(() => all.forEach((r) => (r.disabled = false)));
+            },
+            () => this.openSaves(),
+          );
+          return;
+        }
+        doSave(slot, b);
       });
       return b;
     });
@@ -539,8 +576,9 @@ export class Overlays {
   /** The key rebinding panel (src/ui/key-panel.js); Back or Esc returns to the game menu, still paused. */
   openKeys() {
     const keys = buildKeyPanel();
+    const controls = btn('Controls', 'mw-btn--ghost', () => this.openControls());
     const back = btn('Back', 'mw-btn--ghost', () => this.openMenu());
-    const node = this.panel('Keys', 'Click a key, then press the new one.', keys.el, el('div', 'hud-obtns', back));
+    const node = this.panel('Keys', 'Click a key, then press its replacement.', keys.el, el('div', 'hud-obtns', controls, back));
     this.swap('keys', node, () => this.openMenu());
     this.current.onHide = () => keys.dispose();
     this.current.onSwap = () => keys.dispose();
@@ -560,10 +598,11 @@ export class Overlays {
     };
     const keys = gridKeys(binds).map(keyLabel);
     const grid = s.cardKeys === 'grid'
-      ? el('p', 'hud-otext', `Command keys: Grid. The card's buttons take ${keys.slice(0, 4).join(' ')} · ${keys.slice(4, 8).join(' ')} · ${keys.slice(8).join(' ')} by place, not the letters below.`)
+      ? el('p', 'hud-otext', `Grid keys: ${keys.slice(0, 4).join(' ')} · ${keys.slice(4, 8).join(' ')} · ${keys.slice(8).join(' ')}`)
       : null;
+    const rebind = btn('Change keys…', 'mw-btn--ghost', () => this.openKeys());
     const back = btn('Back', 'mw-btn--ghost', () => this.openMenu());
-    const node = this.panel('Controls', 'Change keys… in the game menu sets the camera keys.', grid, el('div', 'mw-howto-controls hud-controls', renderControls(make, binds)), el('div', 'hud-obtns', back));
+    const node = this.panel('Controls', 'Rebind camera & Grid keys in Change keys…', grid, el('div', 'mw-howto-controls hud-controls', renderControls(make, binds)), el('div', 'hud-obtns', rebind, back));
     this.swap('controls', node, () => this.openMenu());
     if (typeof back.focus === 'function') back.focus({ preventScroll: true });
   }
@@ -719,7 +758,7 @@ export class Overlays {
       dailyLine(daily),
       el('div', 'hud-go-time', `Game time ${formatClock(vs.time)}`),
       this.medalCard(medal),
-      this.missionLine(mission),
+      this.missionLine(mission, rewards),
       ceremony ? ceremony.node : null,
       chronicleView(vs, winningTeam, this.game.chronicle || null),
       this.unlockCards(unlocked),
@@ -777,11 +816,14 @@ export class Overlays {
   }
 
   /** A won mission: a first win opens the next one, a replay may beat the best time; the last one ends the chapter. */
-  missionLine(mission) {
+  missionLine(mission, rewards = null) {
     if (!mission || !mission.record) return null;
     const r = mission.record;
     const c = chapterOf(mission.m);
     const opened = nextChapter(mission);
+    if (r.chapterDone && rewards && rewards.chapterCleared && rewards.chapterCleared.chapter) {
+      return opened ? el('div', 'hud-go-best is-new', `${opened.chapter} unlocked: ${opened.title}.`) : null;
+    }
     const text = r.chapterDone ? `${c.chapter} complete! ${c.title} is told.${opened ? ` ${opened.chapter} is open: ${opened.title}.` : ''}`
       : r.first ? (mission.next ? `The next mission is open: ${mission.next.title}.` : `Mission won in ${formatClock(r.best)}.`)
         : r.best < r.previous ? `A new best time! ${formatClock(r.best)} (was ${formatClock(r.previous)}).` : `Your best time: ${formatClock(r.best)}.`;
@@ -853,11 +895,13 @@ export class Overlays {
     // A lost link (DESIGN 7): the host's AI holds my seat, and this browser can take it back.
     const g = this.game;
     const canRejoin = reason === 'host-left' && !(vs && vs.gameOver) && typeof g.onRejoin === 'function' && typeof g.rejoinTicket === 'function' && !!g.rejoinTicket();
-    const node = this.panel('Game Ended', canRejoin ? `${text} An AI plays for you meanwhile: rejoin to take your seat back.` : text,
-      vs && vs.players && vs.players.length ? chronicleView(vs, vs.gameOver ? vs.gameOver.winningTeam : null, g.chronicle || null) : null,
-      el('div', 'hud-obtns',
+    const hasChronicle = !!(vs && vs.players && vs.players.length);
+    const node = this.panel('Game Ended', canRejoin ? `${text} AI holds your seat — rejoin anytime.` : text,
+      hasChronicle ? chronicleView(vs, vs.gameOver ? vs.gameOver.winningTeam : null, g.chronicle || null) : null,
+      el('div', `hud-obtns${hasChronicle ? ' hud-go-btns' : ''}`,
         canRejoin ? btn('Rejoin Game', 'mw-btn--primary', () => g.rejoin()) : null,
         btn('Return to Menu', canRejoin ? '' : 'mw-btn--primary', () => g.quitToMenu())));
+    if (hasChronicle) node.classList.add('hud-gameover');
     this.show('ended', node, null);
   }
 }

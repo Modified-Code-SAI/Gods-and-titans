@@ -5,12 +5,12 @@
 
 /** [id, label, one line of explanation] */
 export const TIME_OF_DAY_OPTIONS = [
-  ['cycle', 'Day & night', 'The sky follows the match clock: it opens on the golden morning, runs through the day, a magenta dusk and a moonlit night, and rises again. Everyone in the match sees the same sky.'],
-  ['golden', 'Golden', 'The golden morning, held for the whole match.'],
-  ['day', 'Day', 'Bright midday, held for the whole match.'],
-  ['dusk', 'Dusk', 'Magenta dusk, held for the whole match.'],
-  ['night', 'Night', 'Moonlit blue night with glowing lamps, held for the whole match.'],
-  ['dawn', 'Dawn', 'Rose and gold dawn, held for the whole match.'],
+  ['cycle', 'Day & night', 'Cycles morning, day, dusk, and moonlit night every 15 min.'],
+  ['golden', 'Golden', 'Locked to golden morning light.'],
+  ['day', 'Day', 'Locked to bright midday light.'],
+  ['dusk', 'Dusk', 'Locked to magenta dusk.'],
+  ['night', 'Night', 'Locked to moonlit night with glowing lamps.'],
+  ['dawn', 'Dawn', 'Locked to rose-gold dawn.'],
 ];
 
 /** The explanation of one option id ('' for an unknown one). */
