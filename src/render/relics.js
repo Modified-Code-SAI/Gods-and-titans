@@ -43,17 +43,48 @@ void main() {
   #include <colorspace_fragment>
 }`;
 
+const RELIC_HALO_VS = /* glsl */ `
+varying vec2 vUv;
+void main() {
+  vUv = uv * 2.0 - 1.0;
+  gl_Position = projectionMatrix * modelViewMatrix * vec4( position, 1.0 );
+}`;
+
+const RELIC_HALO_FS = /* glsl */ `
+uniform vec3 uColor;
+uniform float uTime;
+uniform float uOpacity;
+varying vec2 vUv;
+void main() {
+  float r = length( vUv );
+  if ( r > 1.0 ) discard;
+  float outerRing = ( 1.0 - smoothstep( 0.72, 0.86, r ) ) * smoothstep( 0.62, 0.72, r );
+  float innerRing = ( 1.0 - smoothstep( 0.44, 0.52, r ) ) * smoothstep( 0.38, 0.44, r ) * 0.7;
+  float ang = atan( vUv.y, vUv.x ) - uTime * 0.55;
+  float ticks = smoothstep( 0.45, 0.85, cos( ang * 8.0 ) ) * ( 1.0 - smoothstep( 0.70, 0.92, r ) ) * smoothstep( 0.50, 0.64, r );
+  float pool = ( 1.0 - smoothstep( 0.0, 0.95, r ) ) * 0.42;
+  float breath = 0.88 + 0.12 * sin( uTime * 2.6 );
+  float alpha = clamp( ( outerRing * 0.95 + innerRing + ticks * 0.8 + pool ) * breath * ( uOpacity * 1.65 ), 0.0, 0.92 );
+  if ( alpha < 0.005 ) discard;
+  vec3 col = mix( uColor, vec3( 1.0, 0.96, 0.80 ), clamp( outerRing * 0.45 + ticks * 0.6, 0.0, 1.0 ) );
+  gl_FragColor = vec4( col, alpha );
+  #include <colorspace_fragment>
+}`;
+
 let shared = null;
 function sharedParts() {
   if (shared) return shared;
   const beam = new THREE.CylinderGeometry(0.16, 0.48, BEAM_HEIGHT, 16, 1, true);
   beam.translate(0, BEAM_HEIGHT / 2, 0);
+  const halo = new THREE.PlaneGeometry(1.9, 1.9);
+  halo.rotateX(-Math.PI / 2);
   const gold = new THREE.MeshStandardMaterial({ color: 0xd9a63a, metalness: 0.85, roughness: 0.3, emissive: 0x3a2400, emissiveIntensity: 0.6 });
   patchWorldMaterial(gold, { cloud: true, rim: 0.2, snow: false });
   shared = {
     gem: new THREE.OctahedronGeometry(0.2, 0),
     ring: new THREE.TorusGeometry(0.3, 0.035, 6, 24),
     beam,
+    halo,
     gold,
   };
   return shared;
@@ -65,6 +96,7 @@ export function clearRelicCache() {
   shared.gem.dispose();
   shared.ring.dispose();
   shared.beam.dispose();
+  shared.halo.dispose();
   shared.gold.dispose();
   shared = null;
 }
@@ -108,7 +140,23 @@ class RelicView {
     this.beamMat.forceSinglePass = true; // additive, no depth writes: one pass draws what two would
     this.beam = new THREE.Mesh(parts.beam, this.beamMat);
     this.beam.renderOrder = 2;
-    this.root.add(this.jewel, this.beam);
+    this.haloMat = new THREE.ShaderMaterial({
+      uniforms: this.beamUniforms,
+      vertexShader: RELIC_HALO_VS,
+      fragmentShader: RELIC_HALO_FS,
+      transparent: true,
+      depthWrite: false,
+      blending: THREE.AdditiveBlending,
+      polygonOffset: true,
+      polygonOffsetFactor: -2,
+      polygonOffsetUnits: -2,
+      fog: false,
+    });
+    this.halo = new THREE.Mesh(parts.halo, this.haloMat);
+    this.halo.name = 'relic-halo';
+    this.halo.position.y = 0.06;
+    this.halo.renderOrder = 2;
+    this.root.add(this.jewel, this.beam, this.halo);
     parent.add(this.root);
   }
 
@@ -116,6 +164,7 @@ class RelicView {
     this.root.removeFromParent();
     this.gemMat.dispose();
     this.beamMat.dispose();
+    this.haloMat.dispose();
   }
 }
 
@@ -173,6 +222,7 @@ export class RelicLayer {
       v.jewel.scale.setScalar(0.7);
       v.jewel.position.y = 0;
       v.beam.visible = false;
+      v.halo.visible = false;
       return true;
     }
     if (r.s === 'h') {
@@ -187,6 +237,7 @@ export class RelicLayer {
       v.jewel.scale.setScalar(0.85);
       v.jewel.position.y = 0;
       v.beam.visible = false;
+      v.halo.visible = false;
       return true;
     }
     if (!vs.relicKnown(r)) return false;
@@ -194,6 +245,7 @@ export class RelicLayer {
     v.jewel.position.y = GROUND_LIFT + bob;
     v.jewel.scale.setScalar(1);
     v.beam.visible = true;
+    v.halo.visible = true;
     // a free relic pulses brighter than a guarded one; dim in explored fog
     const visMul = typeof vs.isVisibleAt === 'function' && !vs.isVisibleAt(r.x, r.y) ? 0.4 : 1;
     v.beamUniforms.uTime.value = time + r.i * 1.1;

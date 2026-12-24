@@ -74,22 +74,26 @@ void main() {
   vec2 p = vUv;
   float t = uTime * 2.4 + vSeed * 9.0;
   float n = noise( vec2( p.x * 4.0 + vSeed * 3.0, p.y * 3.0 - t ) ) * 0.6 + noise( vec2( p.x * 9.0, p.y * 7.0 - t * 1.7 ) ) * 0.4;
-  // teardrop: wide at the base, narrowing and wavering toward the tip
+  // teardrop: wide at the base, narrowing and wavering toward the tip (strictly ascending smoothstep)
   float h = p.y;
   float hw = 0.42 * ( 1.0 - h ) * ( 0.75 + 0.5 * n ) + 0.02;
   float dx = abs( p.x - 0.5 + ( n - 0.5 ) * 0.18 * h );
-  float body = smoothstep( hw, hw * 0.45, dx ) * smoothstep( 1.0, 0.55, h + n * 0.25 ) * smoothstep( 0.0, 0.08, h );
-  if ( body < 0.01 ) discard;
+  float body = ( 1.0 - smoothstep( hw * 0.45, hw, dx ) ) * ( 1.0 - smoothstep( 0.55, 1.0, h + n * 0.25 ) ) * smoothstep( 0.0, 0.08, h );
+  // soft warm ember corona glowing around the base of each flame tongue
+  float corona = ( 1.0 - smoothstep( 0.0, 0.48, length( vec2( ( p.x - 0.5 ) * 1.1, ( h - 0.16 ) * 1.6 ) ) ) ) * 0.24 * vFlick;
+  float cov = clamp( body + corona, 0.0, 1.0 );
+  if ( cov < 0.01 ) discard;
   // the heart of the tongue burns past 1 (bloom), breathing with the flicker
-  float core = smoothstep( hw * 0.55, hw * 0.05, dx ) * smoothstep( 0.5, 0.1, h + n * 0.2 ) * smoothstep( 0.0, 0.1, h );
+  float core = ( 1.0 - smoothstep( hw * 0.05, hw * 0.55, dx ) ) * ( 1.0 - smoothstep( 0.1, 0.5, h + n * 0.2 ) ) * smoothstep( 0.0, 0.1, h );
   // (additive light at partial coverage reads dimmer in linear than it did in
   // sRGB, hence the gain on the whole tongue)
   float up = h + dx * 0.8 + ( n - 0.5 ) * 0.3;
   vec3 col = mix( mix( BASE, BODY, smoothstep( 0.05, 0.45, up ) ), TIP, smoothstep( 0.4, 0.95, up ) ) * 1.9;
   col = mix( col, HOT * ( 2.0 + 2.2 * vFlick * vFlick ), core );
+  col += BASE * corona * 1.4;
   gl_FragColor = vec4( col, 1.0 );
   ${OUT}
-  gl_FragColor = vfxPremul( gl_FragColor.rgb, body * vAlpha );
+  gl_FragColor = vfxPremul( gl_FragColor.rgb, cov * vAlpha );
 }`;
 
 const EMBER_VS = /* glsl */ `

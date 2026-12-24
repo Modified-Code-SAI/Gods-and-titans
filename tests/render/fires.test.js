@@ -29,6 +29,8 @@ test('FireLayer couples flames, embers, and smoke shaders to shared WIND_UNIFORM
     assert.strictEqual(fires.embers.material.uniforms.uWind, WIND_UNIFORMS.uWind, 'embers share wind uniform');
     assert.strictEqual(fires.smoke.material.uniforms.uWind, WIND_UNIFORMS.uWind, 'smoke shares wind uniform');
     assert.match(fires.flames.material.vertexShader, /\buWind\b/, 'FLAME_VS bends tips with uWind');
+    assert.match(fires.flames.material.fragmentShader, /float corona =/, 'FLAME_FS renders warm ember base corona');
+    assert.doesNotMatch(fires.flames.material.fragmentShader, /smoothstep\(\s*1\.0\s*,\s*0\.55/, 'no inverted smoothstep edge0 > edge1');
     fires.begin(12.5);
     fires.addBuilding(42, 10, 0.5, 12, 3, 2.5, 0.15);
     fires.end();
