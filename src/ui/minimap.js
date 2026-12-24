@@ -382,6 +382,13 @@ export class Minimap {
       if (titan) this.titanBeacons.push({ x: e.ix ?? e.x, y: e.iy ?? e.y, o: e.o });
       const outer = Math.max(titan ? 5.6 : 4.2, dot * (titan ? 1.95 : 1.5));
       const inner = outer * 0.48;
+      // Soft golden presence halo behind God & Titan stars so hero locations read instantly amid dense armies
+      ctx.save();
+      ctx.beginPath();
+      ctx.arc(x, y, outer * 1.48, 0, Math.PI * 2);
+      ctx.fillStyle = titan ? 'rgba(255, 236, 150, 0.24)' : 'rgba(240, 200, 96, 0.18)';
+      ctx.fill();
+      ctx.restore();
       // dark outline star under the gilded insignia so it reads over snow, sand, and grass
       drawStar(ctx, x, y, outer + 1.1, inner + 0.6, 5);
       ctx.fillStyle = 'rgba(0,0,0,0.92)';
@@ -524,23 +531,28 @@ export class Minimap {
       ctx.restore();
     }
 
-    // Camera view quad.
+    // Camera view quad: subtle interior tint, high-contrast shadow + gilded ivory rim, and crisp golden corner pins.
     if (quad && quad.length === 4) {
+      const pts = quad.map((p) => [Math.max(-1, Math.min(w + 1, p.x * k)), Math.max(-1, Math.min(h + 1, p.y * k))]);
       ctx.save();
       ctx.beginPath();
-      quad.forEach((p, i) => {
-        const x = Math.max(-1, Math.min(w + 1, p.x * k));
-        const y = Math.max(-1, Math.min(h + 1, p.y * k));
+      pts.forEach(([x, y], i) => {
         if (i === 0) ctx.moveTo(x, y);
         else ctx.lineTo(x, y);
       });
       ctx.closePath();
-      ctx.lineWidth = Math.max(1.2, w / 160);
-      ctx.strokeStyle = 'rgba(0,0,0,0.55)';
+      ctx.fillStyle = 'rgba(255, 236, 170, 0.06)';
+      ctx.fill();
+      ctx.lineWidth = Math.max(1.8, w / 120);
+      ctx.strokeStyle = 'rgba(0,0,0,0.68)';
       ctx.stroke();
-      ctx.lineWidth = Math.max(0.8, w / 260);
-      ctx.strokeStyle = 'rgba(255,255,255,0.92)';
+      ctx.lineWidth = Math.max(0.95, w / 230);
+      ctx.strokeStyle = 'rgba(255,248,224,0.95)';
       ctx.stroke();
+      // Subtle golden corner pins so the frustum stays razor-sharp across bright snow, desert, and dark lava
+      const pin = Math.max(1.4, w / 145);
+      ctx.fillStyle = '#ffe39a';
+      for (const [x, y] of pts) ctx.fillRect(x - pin * 0.5, y - pin * 0.5, pin, pin);
       ctx.restore();
     }
 

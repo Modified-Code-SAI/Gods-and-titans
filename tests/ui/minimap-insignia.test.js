@@ -140,3 +140,44 @@ test('Minimap draws a live pulsing gilded target beacon for the active campaign 
   assert.ok(mm.objectiveBeacon && Number.isFinite(mm.objectiveBeacon.x), 'registers active campaign objective beacon');
   assert.ok(strokes.includes('#ffd966'), 'draws pulsing golden objective beacon ring on minimap');
 });
+
+test('Minimap renders hero presence halos and gilded frustum corner pins on camera view quad', () => {
+  const world = makeWorld();
+  world.spawnUnit(0, 'greek_zeus', 16, 16, { silent: true });
+  world.tick();
+
+  const vs = new ViewState({ setup: world.setup, mapData: world.mapData, myIndex: 0 });
+  vs.pushSnapshot(world.getSnapshot(), 50);
+  vs.update(50);
+
+  const canvas = document.createElement('canvas');
+  canvas.width = 160;
+  canvas.height = 160;
+  canvas.isConnected = true;
+  canvas.getBoundingClientRect = () => ({ left: 0, top: 0, width: 160, height: 160 });
+  globalThis.window.addEventListener = () => {};
+
+  const cam = {
+    getViewQuad: (out) => {
+      out[0].x = 10; out[0].y = 10;
+      out[1].x = 30; out[1].y = 10;
+      out[2].x = 28; out[2].y = 28;
+      out[3].x = 12; out[3].y = 28;
+      return out;
+    },
+  };
+  const mm = new Minimap({ canvas, viewState: vs, getCamera: () => cam, onPointer: () => {} });
+  const lctx = mm.layer.getContext('2d');
+  const layerFills = [];
+  const origLayerFill = lctx.fill.bind(lctx);
+  lctx.fill = (...a) => { layerFills.push(lctx.fillStyle); return origLayerFill(...a); };
+
+  const ctx = canvas.getContext('2d');
+  const mainFillRects = [];
+  const origMainFillRect = ctx.fillRect.bind(ctx);
+  ctx.fillRect = (...a) => { mainFillRects.push(ctx.fillStyle); return origMainFillRect(...a); };
+
+  mm.update(1000);
+  assert.ok(layerFills.includes('rgba(240, 200, 96, 0.18)'), 'God hero draws soft golden presence halo');
+  assert.equal(mainFillRects.filter((f) => f === '#ffe39a').length, 4, 'camera frustum draws 4 gilded corner pins');
+});

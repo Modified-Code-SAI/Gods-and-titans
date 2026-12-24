@@ -483,3 +483,19 @@ test('spawnCrater, weather-aware footsteps, and wind-coupled hearth wisps run cl
   assertIdle(vfx, 'crater and weather micro-details');
   vfx.dispose();
 });
+
+test('ground runic decal shader has counter-rotating celestial sigil & anti-aliased glyphs, and dome shader uses seamless hex lattice', () => {
+  const { vfx } = make({ quality: 'high' });
+  const decalFs = vfx.decals.items[0].mesh.material.fragmentShader;
+  const domeFs = vfx.domes.items[0].mesh.material.fragmentShader;
+  const pillarFs = vfx.pillars.items[0].mesh.material.fragmentShader;
+
+  assert.match(decalFs, /sin\(-uSpin\s*\*\s*1\.45\)/, 'DECAL_FS includes counter-rotating inner celestial sigil ring');
+  assert.match(decalFs, /smoothstep\(0\.32,\s*0\.44/, 'DECAL_FS uses smooth anti-aliased carved rune glyphs');
+  assert.doesNotMatch(decalFs, /step\(0\.42,/, 'DECAL_FS removed hard aliased rune step');
+
+  assert.match(domeFs, /vUv\.x\s*\*\s*18\.0/, 'DOME_FS uses seamless integer-wrapped 18-column geodesic hex lattice');
+  assert.match(domeFs, /pow\(max\(0\.0,\s*1\.0\s*-\s*vF\)/, 'DOME_FS guards Fresnel pow base against negative values');
+  assert.match(pillarFs, /pow\(max\(0\.0,\s*1\.0\s*-\s*vF\)/, 'PILLAR_FS guards Fresnel pow base against negative values');
+  vfx.dispose();
+});

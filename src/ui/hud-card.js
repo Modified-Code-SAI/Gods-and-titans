@@ -76,7 +76,7 @@ export class CardView {
       const lock = el('span', 'hc-lock', '🔒');
       btn.append(icon, cd, cdText, auto, lock, queue, key);
       wrap.append(btn, toggle);
-      const slot = { wrap, btn, icon, key, queue, cd, cdText, auto, toggle, lock, sig: null, flashTimer: 0 };
+      const slot = { wrap, btn, icon, key, queue, cd, cdText, auto, toggle, lock, sig: null, flashTimer: 0, readyTimer: 0, lastId: null, wasCooling: false };
       btn.addEventListener('mousedown', (e) => e.preventDefault());
       // Touch (DESIGN 9 "Touch"): a finger held on a button shows its tooltip and does not press it; a tap presses it.
       btn.addEventListener('pointerdown', (e) => {
@@ -176,7 +176,21 @@ export class CardView {
         }
       }
       // Cooldown sweep (every render; cheap property writes only when changed).
+      const id = b ? b.id : null;
       const cd = b && b.cooldown > 0 ? b.cooldown : 0;
+      if (id !== s.lastId) {
+        clearTimeout(s.readyTimer);
+        s.btn.classList.remove('is-ready-pop');
+      } else if (id && s.wasCooling && cd === 0 && (b.state === 'ready' || b.state === 'active')) {
+        // Cooldown just completed on the same ability: golden peripheral shimmer burst.
+        s.btn.classList.remove('is-ready-pop');
+        void s.btn.offsetWidth;
+        s.btn.classList.add('is-ready-pop');
+        clearTimeout(s.readyTimer);
+        s.readyTimer = setTimeout(() => s.btn.classList.remove('is-ready-pop'), 520);
+      }
+      s.lastId = id;
+      s.wasCooling = cd > 0;
       setStyle(s.cd, '--cd', `${(cd * 360).toFixed(1)}deg`);
       setHidden(s.cd, !(cd > 0));
       setText(s.cdText, cd > 0 ? String(Math.ceil(b.cooldownLeft)) : '');

@@ -1401,7 +1401,12 @@
   position: absolute;
   inset: 0;
   z-index: 1;
-  background: conic-gradient(rgba(0, 0, 0, 0.72) var(--cd, 0deg), rgba(0, 0, 0, 0.12) 0);
+  background: conic-gradient(
+    rgba(6, 9, 16, 0.74) 0deg,
+    rgba(6, 9, 16, 0.74) max(0deg, calc(var(--cd, 0deg) - 2.4deg)),
+    rgba(255, 226, 138, 0.94) var(--cd, 0deg),
+    rgba(6, 9, 16, 0.12) calc(var(--cd, 0deg) + 1deg)
+  );
   pointer-events: none;
 }
 .hc-cd-text {
@@ -1411,8 +1416,9 @@
   display: grid;
   place-items: center;
   font: 800 1.05em/1 var(--mw-font-ui);
-  color: #fff;
-  text-shadow: 0 1px 0 #000, 0 0 4px #000;
+  font-variant-numeric: tabular-nums;
+  color: #fff6dc;
+  text-shadow: 0 1px 0 #000, 0 0 5px rgba(0, 0, 0, 0.95), 0 0 10px rgba(0, 0, 0, 0.7);
   pointer-events: none;
 }
 .hc-auto {
@@ -2500,8 +2506,32 @@
   0%, 100% { box-shadow: inset 0 1px 0 rgba(255, 246, 204, 0.48), 0 0 0 1px rgba(0, 0, 0, 0.82), 0 0 0.72em rgba(255, 208, 92, 0.58); }
   50% { box-shadow: inset 0 1px 0 rgba(255, 250, 224, 0.65), 0 0 0 1px rgba(0, 0, 0, 0.82), 0 0 1.35em rgba(255, 224, 118, 0.92); }
 }
+/* Ability off-cooldown golden peripheral shimmer burst */
+.hc-btn.is-ready-pop {
+  animation: hc-ready-pop 0.5s cubic-bezier(0.22, 1, 0.36, 1);
+}
+.hc-btn.is-ready-pop:not(.is-unaffordable):not(.is-guide)::after {
+  content: '';
+  position: absolute;
+  inset: -20%;
+  z-index: 4;
+  pointer-events: none;
+  background: linear-gradient(115deg, transparent 28%, rgba(255, 244, 198, 0.72) 50%, transparent 72%);
+  animation: hc-ready-sheen 0.48s ease-out forwards;
+}
+@keyframes hc-ready-pop {
+  0% { transform: scale(1.06); filter: brightness(1.42); box-shadow: 0 0 0 1px #000, inset 0 0 0 2px #fff2be, 0 0 1.25em rgba(255, 218, 112, 0.95); }
+  55% { transform: scale(1.01); filter: brightness(1.16); box-shadow: 0 0 0 1px #000, inset 0 0 0 1px rgba(255, 236, 170, 0.7), 0 0 0.75em rgba(255, 208, 98, 0.55); }
+  100% { transform: scale(1); filter: brightness(1); }
+}
+@keyframes hc-ready-sheen {
+  0% { transform: translateX(-110%); opacity: 0.95; }
+  100% { transform: translateX(115%); opacity: 0; }
+}
 @media (prefers-reduced-motion: reduce) {
-  .hc-btn.is-ultimate.is-ready { animation: none; }
+  .hc-btn.is-ultimate.is-ready,
+  .hc-btn.is-ready-pop,
+  .hc-btn.is-ready-pop::after { animation: none; }
 }
 
 /* ------------------------------------------------------------ worshipper tasks + repair / research buttons */
