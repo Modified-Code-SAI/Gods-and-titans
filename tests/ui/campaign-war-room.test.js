@@ -3,8 +3,10 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { CHAPTERS, MISSION_BY_ID } from '../../src/data/campaign.js';
+import { WAR_COUNCIL_UPGRADES, CHAPTER_RELICS } from '../../src/data/progression.js';
 import { CHAPTER_SPEAKERS, CHAPTER_DISPATCHES, CODEX_ENTRIES, dialogueSpeaker, missionDispatch, isCodexUnlocked, codexStats } from '../../src/data/saga-lore.js';
 import { claimMatchRewards, resetProgression } from '../../src/game/progression.js';
+import { activeEmpireBonuses } from '../../src/ui/menu-war-council.js';
 
 test('CHAPTER_SPEAKERS & CODEX_ENTRIES cover all 10 campaign chapters cleanly', () => {
   assert.equal(CHAPTERS.length, 10);
@@ -69,4 +71,29 @@ test('claimMatchRewards produces complete staged reward ceremony payload', () =>
     assert.equal(defD.tone, 'defeat');
   }
   resetProgression();
+});
+
+test('activeEmpireBonuses accurately represents every War Council upgrade and Chapter Relic', () => {
+  const allStars = Object.fromEntries(CHAPTERS.flatMap((ch) => ch.missions.map((m) => [m.id, { stars: 3 }])));
+  const base = { missionStars: allStars, pantheonXp: {}, upgrades: {}, equippedRelics: [] };
+  for (const up of WAR_COUNCIL_UPGRADES) {
+    const chips = activeEmpireBonuses({ ...base, upgrades: { [up.id]: true } });
+    assert.ok(chips.length >= 1, `upgrade ${up.id} should produce at least one bonus chip`);
+    for (const [, text] of chips) {
+      assert.doesNotMatch(text, /NaN|undefined|\+\d{3,}%/, `invalid bonus chip for ${up.id}: ${text}`);
+    }
+  }
+  for (const rel of CHAPTER_RELICS) {
+    const chips = activeEmpireBonuses({ ...base, equippedRelics: [rel.id] });
+    assert.ok(chips.length >= 1, `relic ${rel.id} should produce at least one bonus chip`);
+    for (const [, text] of chips) {
+      assert.doesNotMatch(text, /NaN|undefined|\+\d{3,}%/, `invalid bonus chip for ${rel.id}: ${text}`);
+    }
+  }
+  const deep = activeEmpireBonuses({ ...base, upgrades: { wc_deep_carts: true, wc_devout_choir: true, wc_quarried_stone: true, wc_citadel_foundations: true } });
+  const labels = deep.map(([, t]) => t);
+  assert.ok(labels.includes('+2 Carry'), `expected +2 Carry in ${labels.join(', ')}`);
+  assert.ok(labels.includes('+15% Faith Rate'), `expected +15% Faith Rate (not doubled) in ${labels.join(', ')}`);
+  assert.ok(labels.includes('+1 Bldg Armor'), `expected +1 Bldg Armor in ${labels.join(', ')}`);
+  assert.ok(labels.includes('+450 TC HP'), `expected +450 TC HP in ${labels.join(', ')}`);
 });

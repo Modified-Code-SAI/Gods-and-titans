@@ -2770,6 +2770,31 @@
   border-radius: 40% 40% 0 0 / 60% 60% 0 0;
 }
 .is-night .hud-sky-hills { filter: brightness(0.5) saturate(0.7); }
+/* Weather-reactive miniature sky dial states */
+.hud-sky.is-rain { filter: saturate(0.68) brightness(0.86); }
+.hud-sky.is-rain::after {
+  background:
+    repeating-linear-gradient(112deg, transparent 0 4px, rgba(196, 224, 255, 0.34) 4px 5px),
+    radial-gradient(circle at 34% 24%, rgba(255, 255, 255, 0.22), transparent 45%);
+}
+.hud-sky.is-snow { filter: saturate(0.78); }
+.hud-sky.is-snow .hud-sky-hills {
+  background:
+    radial-gradient(ellipse 55% 90% at 25% 100%, #d4e2f2 98%, transparent 100%),
+    radial-gradient(ellipse 60% 80% at 78% 100%, #b8cce2 98%, transparent 100%);
+}
+.hud-sky.is-snow::after {
+  background:
+    radial-gradient(circle at 26% 36%, rgba(255, 255, 255, 0.9) 0.9px, transparent 1.6px),
+    radial-gradient(circle at 68% 28%, rgba(255, 255, 255, 0.85) 0.8px, transparent 1.5px),
+    radial-gradient(circle at 48% 58%, rgba(255, 255, 255, 0.8) 0.8px, transparent 1.5px),
+    radial-gradient(circle at 34% 24%, rgba(255, 255, 255, 0.3), transparent 44%);
+}
+.hud-sky.is-mist::after {
+  background:
+    linear-gradient(180deg, transparent 35%, rgba(210, 222, 232, 0.44) 85%),
+    radial-gradient(circle at 34% 24%, rgba(255, 255, 255, 0.25), transparent 44%);
+}
 @media (prefers-reduced-motion: reduce) {
   .hud-sky, .hud-sky-arm { transition: none; }
 }

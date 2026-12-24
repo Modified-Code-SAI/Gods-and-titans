@@ -4,18 +4,109 @@
 import { h, setChildren } from './menu-dom.js';
 import {
   STAR_MILESTONES, WAR_COUNCIL_BRANCHES, WAR_COUNCIL_UPGRADES, WAR_COUNCIL_BY_ID,
-  CHAPTER_RELICS, CHAPTER_RELIC_BY_ID, MAX_EQUIPPED_RELICS,
+  CHAPTER_RELICS, CHAPTER_RELIC_BY_ID, MAX_EQUIPPED_RELICS, getBoon, boonStartBonus,
 } from '../data/progression.js';
 import { CHAPTER_BY_ID } from '../data/campaign.js';
 import { CODEX_ENTRIES, isCodexUnlocked, codexStats } from '../data/saga-lore.js';
 import {
   getProgression, totalStars, canPurchaseUpgrade, purchaseUpgrade,
-  unlockedRelicIds, toggleEquipRelic,
+  unlockedRelicIds, toggleEquipRelic, activeCampaignBoons,
 } from '../game/progression.js';
 import { recordProgression } from '../game/career.js';
 import { sfx } from '../audio/sfx.js';
 
 const fmt = (n) => Math.round(n || 0).toLocaleString('en-US');
+
+/** Aggregate active War Council & Chapter Relic bonuses into concise empire-wide chips. */
+export function activeEmpireBonuses(state) {
+  const ids = activeCampaignBoons(state);
+  if (!ids.length) return [];
+  const start = boonStartBonus(ids);
+  const pcts = new Map();
+  const flats = new Map();
+  const addPct = (k, v) => pcts.set(k, (pcts.get(k) || 0) + v);
+  const addFlat = (k, v) => flats.set(k, (flats.get(k) || 0) + v);
+  let carryG = 0;
+  let carryW = 0;
+  for (const id of ids) {
+    const b = getBoon(id);
+    if (!b || !Array.isArray(b.effects)) continue;
+    for (const ef of b.effects) {
+      const amt = ef.amount || 0;
+      if (ef.type === 'unit') {
+        if (ef.stat === 'armor' || ef.stat === 'regen') addFlat(`u:${ef.stat}`, amt);
+        else addPct(`u:${ef.stat}`, amt);
+      } else if (ef.type === 'carry') {
+        if (ef.resource === 'g') carryG += amt;
+        else if (ef.resource === 'w') carryW += amt;
+        else { carryG += amt; carryW += amt; }
+      } else if (ef.type === 'building') {
+        if (ef.stat === 'faith') {
+          if (ef.building === 'shrine' || ef.building === '*') addPct('b:faith', amt);
+        } else if (ef.stat === 'armor') {
+          addFlat('b:armor', amt);
+        } else if (ef.stat === 'range') {
+          addFlat('b:towerRange', amt);
+        } else if (ef.stat === 'hp') {
+          if (ef.building === 'town_center' || ef.building === '*') addFlat('b:tcHp', amt);
+        } else if (ef.stat === 'pop') {
+          if (ef.building === 'house' || ef.building === '*') addFlat('b:housePop', amt);
+        } else if (ef.stat === 'damage' || ef.stat === 'train') {
+          addPct(`b:${ef.stat}`, amt);
+        }
+      } else if (ef.type === 'perk') {
+        if (ef.stat === 'sacrifice') addFlat('p:sacrifice', amt);
+        else addPct(`p:${ef.stat}`, amt);
+      } else if (ef.type === 'godLevel') {
+        addFlat('godLevel', amt);
+      } else {
+        addPct(ef.type, amt);
+      }
+    }
+  }
+  const chips = [];
+  if (start.gold > 0) chips.push(['💰', `+${fmt(start.gold)} Start Gold`]);
+  if (start.wood > 0) chips.push(['🌲', `+${fmt(start.wood)} Start Wood`]);
+  if (start.faith > 0) chips.push(['✨', `+${fmt(start.faith)} Start Faith`]);
+  const PCT_LABELS = [
+    ['u:damage', '⚔️', '+', 'Unit Damage'],
+    ['u:hp', '🔰', '+', 'Unit Health'],
+    ['u:speed', '👣', '+', 'Move Speed'],
+    ['work', '⛏️', '+', 'Work Speed'],
+    ['chop', '🌲', '+', 'Chop Speed'],
+    ['b:faith', '🙏', '+', 'Faith Rate'],
+    ['b:train', '🥁', '+', 'Train Speed'],
+    ['p:buildSpeed', '🔨', '+', 'Build Speed'],
+    ['p:techSpeed', '📜', '+', 'Tech Speed'],
+    ['b:damage', '🗼', '+', 'Tower Damage'],
+    ['p:cooldown', '⚡', '-', 'Ability CD'],
+    ['p:revive', '🌠', '-', 'Revive Cost'],
+    ['p:plunder', '💰', '+', 'Plunder'],
+  ];
+  for (const [k, ico, sign, label] of PCT_LABELS) {
+    const v = Math.round((pcts.get(k) || 0) * 100);
+    if (v > 0) chips.push([ico, `${sign}${v}% ${label}`]);
+  }
+  const uArmor = flats.get('u:armor') || 0;
+  if (uArmor > 0) chips.push(['🛡️', `+${Math.round(uArmor * 10) / 10} Unit Armor`]);
+  const uRegen = flats.get('u:regen') || 0;
+  if (uRegen > 0) chips.push(['💖', `+${Math.round(uRegen * 10) / 10} HP/s Regen`]);
+  const carry = Math.max(carryG, carryW);
+  if (carry > 0) chips.push(['🛒', `+${Math.round(carry)} Carry`]);
+  const bArmor = flats.get('b:armor') || 0;
+  if (bArmor > 0) chips.push(['🧱', `+${Math.round(bArmor)} Bldg Armor`]);
+  const tRange = flats.get('b:towerRange') || 0;
+  if (tRange > 0) chips.push(['🔭', `+${Math.round(tRange)} Tower Range`]);
+  const tcHp = flats.get('b:tcHp') || 0;
+  if (tcHp > 0) chips.push(['🏛️', `+${fmt(tcHp)} TC HP`]);
+  const hPop = flats.get('b:housePop') || 0;
+  if (hPop > 0) chips.push(['🏠', `+${Math.round(hPop)} House Pop`]);
+  const gLv = flats.get('godLevel') || 0;
+  if (gLv > 0) chips.push(['🌟', `+${Math.round(gLv)} God Level`]);
+  const sac = flats.get('p:sacrifice') || 0;
+  if (sac > 0) chips.push(['✨', `+${Math.round(sac * 10) / 10} Kill Faith`]);
+  return chips;
+}
 
 /**
  * Render the War Council view (Star Milestones, 3-Slot Chapter Relics, and 4-Branch Skill Tree).
@@ -194,6 +285,11 @@ export function renderWarCouncil({ onChanged = null } = {}) {
         },
       }, `⚒️ Forge (${fmt(rec.cost)} ✨)`)) : null;
 
+    const empireChips = activeEmpireBonuses(state);
+    const empireStrip = empireChips.length ? h('div.mw-wc-bonuses',
+      h('span.mw-wc-bonuses-lbl', 'Active Empire Bonuses:'),
+      ...empireChips.map(([ico, text]) => h('span.mw-wc-bonus-chip', h('i', ico), h('span', text)))) : null;
+
     setChildren(root,
       h('div.mw-wc-intro',
         h('div.mw-wc-summary',
@@ -202,6 +298,7 @@ export function renderWarCouncil({ onChanged = null } = {}) {
           h('span.mw-wc-pill', h('i', '💎'), h('b', `${equipped.size} / ${MAX_EQUIPPED_RELICS} Relics Equipped`)),
           h('span.mw-wc-pill', h('i', '⭐'), h('b', `${stars} / 150 Stars`))),
         h('p.mw-hint', 'Spend Divine Favor earned from battles, mission stars, and level-ups to permanently empower your forces in Campaign, Trial & Ascension Skirmishes.'),
+        empireStrip,
         recCard),
       h('div.mw-wc-section',
         h('div.mw-wc-sec-head',

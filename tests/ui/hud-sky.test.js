@@ -51,4 +51,11 @@ test('the dial element follows the hour and names it', () => {
   assert.equal(d.arm.style.transition, 'none', 'no swing back across the sky at sunset');
   d.update(NaN);
   assert.match(d.el.title, /Night/);
+  d.update(19, { snow: 0.8, rain: 0, mist: 0.2 }, 'highlands');
+  assert.equal(d.el.classList.contains('is-snow'), true);
+  assert.match(d.el.title, /Snowing · Highlands/);
+  d.update(19, { snow: 0, rain: 0.9, mist: 0.3 }, 'islands');
+  assert.equal(d.el.classList.contains('is-rain'), true);
+  assert.equal(d.el.classList.contains('is-snow'), false);
+  assert.match(d.el.title, /Raining · Islands/);
 });
