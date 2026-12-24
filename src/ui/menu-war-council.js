@@ -118,6 +118,28 @@ export function renderWarCouncil({ onChanged = null } = {}) {
         })));
     });
 
+    // Next recommended affordable upgrade quick-action callout
+    const readyList = WAR_COUNCIL_UPGRADES.filter((u) => canPurchaseUpgrade(u.id, state).ok);
+    const rec = readyList[0] || null;
+    const recCard = rec ? h('div.mw-wc-rec',
+      h('span.mw-wc-rec-ico', rec.icon),
+      h('div.mw-wc-rec-body',
+        h('span.mw-wc-rec-kicker', `Ready to Forge (${readyList.length} upgrade${readyList.length === 1 ? '' : 's'} affordable)`),
+        h('b.mw-wc-rec-name', `${rec.name} — ${rec.description}`)),
+      h('button.mw-btn.mw-btn--small.mw-btn--primary.mw-wc-rec-btn', {
+        type: 'button',
+        onclick: () => {
+          const res = purchaseUpgrade(rec.id);
+          if (res.ok) {
+            sfx.play('forge');
+            rebuild();
+            if (onChanged) onChanged();
+          } else {
+            sfx.play('error');
+          }
+        },
+      }, `⚒️ Forge (${fmt(rec.cost)} ✨)`)) : null;
+
     setChildren(root,
       h('div.mw-wc-intro',
         h('div.mw-wc-summary',
@@ -125,7 +147,8 @@ export function renderWarCouncil({ onChanged = null } = {}) {
           h('span.mw-wc-pill', h('i', '⚒️'), h('b', `${ownedCount} / ${WAR_COUNCIL_UPGRADES.length} Forged`)),
           h('span.mw-wc-pill', h('i', '💎'), h('b', `${equipped.size} / ${MAX_EQUIPPED_RELICS} Relics Equipped`)),
           h('span.mw-wc-pill', h('i', '⭐'), h('b', `${stars} / 150 Stars`))),
-        h('p.mw-hint', 'Spend Divine Favor earned from battles, mission stars, and level-ups to permanently empower your forces in Campaign & Trial of the Titans.')),
+        h('p.mw-hint', 'Spend Divine Favor earned from battles, mission stars, and level-ups to permanently empower your forces in Campaign, Trial & Ascension Skirmishes.'),
+        recCard),
       h('div.mw-wc-section',
         h('div.mw-wc-sec-head',
           h('h3.mw-label', 'Star Milestone Chests'),
@@ -153,9 +176,12 @@ export function renderWarCouncil({ onChanged = null } = {}) {
  */
 export function renderCodex({ progress }) {
   const stats = codexStats(progress);
-  let active = CODEX_ENTRIES.find((e) => isCodexUnlocked(e, progress)) || CODEX_ENTRIES[0];
+  let filter = 'all';
+  let visible = CODEX_ENTRIES.slice();
+  let active = visible.find((e) => isCodexUnlocked(e, progress)) || visible[0];
   const reader = h('article.mw-codex-reader');
   const list = h('div.mw-codex-list');
+  const filtersEl = h('div.mw-codex-filters');
   const buttons = new Map();
 
   function showEntry(entry) {
@@ -163,34 +189,66 @@ export function renderCodex({ progress }) {
     for (const [id, b] of buttons) b.classList.toggle('is-selected', id === entry.id);
     const unlocked = isCodexUnlocked(entry, progress);
     const ch = CHAPTER_BY_ID[entry.chapter];
+    const idx = visible.indexOf(entry);
+    const prev = idx > 0 ? visible[idx - 1] : null;
+    const next = idx >= 0 && idx < visible.length - 1 ? visible[idx + 1] : null;
     setChildren(reader,
       h('div.mw-codex-kicker', `${ch ? `${ch.chapter}: ${ch.title}` : 'Chronicle'} · ${entry.kind === 'prologue' ? 'Chapter Prologue' : 'Secret Chronicle'}`),
       h('h3.mw-codex-title', h('span.mw-codex-ico', unlocked ? entry.icon : '🔒'), ' ', unlocked ? entry.title : 'Sealed Chronicle'),
       h('p.mw-codex-sub', unlocked ? entry.subtitle : (entry.kind === 'prologue'
         ? `Unlock ${ch ? ch.chapter : 'this chapter'} to read this chronicle.`
         : `Conquer all five missions of ${ch ? `${ch.chapter}: ${ch.title}` : 'this chapter'} to unseal this secret chronicle.`)),
-      unlocked ? h('p.mw-codex-body', entry.text) : h('p.mw-codex-locked-msg', 'The ink of this tablet remains sealed until your banners triumph in battle.'));
+      unlocked ? h('p.mw-codex-body', entry.text) : h('p.mw-codex-locked-msg', 'The ink of this tablet remains sealed until your banners triumph in battle.'),
+      h('div.mw-codex-nav',
+        h('button.mw-btn.mw-btn--small.mw-btn--ghost', { type: 'button', disabled: !prev, onclick: () => { if (prev) { sfx.play('click'); showEntry(prev); } } }, '‹ Previous'),
+        h('span.mw-codex-pos', `${idx >= 0 ? idx + 1 : 1} / ${visible.length}`),
+        h('button.mw-btn.mw-btn--small.mw-btn--ghost', { type: 'button', disabled: !next, onclick: () => { if (next) { sfx.play('click'); showEntry(next); } } }, 'Next ›')));
   }
 
-  for (const entry of CODEX_ENTRIES) {
-    const unlocked = isCodexUnlocked(entry, progress);
-    const b = h('button.mw-codex-item', {
+  function rebuildList() {
+    visible = CODEX_ENTRIES.filter((e) => {
+      if (filter === 'unlocked') return isCodexUnlocked(e, progress);
+      if (filter === 'prologue') return e.kind === 'prologue';
+      if (filter === 'chronicle') return e.kind === 'chronicle';
+      return true;
+    });
+    if (!visible.length) visible = CODEX_ENTRIES.slice();
+    if (!visible.includes(active)) active = visible[0];
+    buttons.clear();
+    list.textContent = '';
+    for (const entry of visible) {
+      const unlocked = isCodexUnlocked(entry, progress);
+      const b = h('button.mw-codex-item', {
+        type: 'button',
+        class: unlocked ? 'is-open' : 'is-locked',
+        onclick: () => { sfx.play('click'); showEntry(entry); },
+      },
+      h('span.mw-codex-item-ico', unlocked ? entry.icon : '🔒'),
+      h('span.mw-codex-item-text',
+        h('b', unlocked ? entry.title : 'Sealed Chronicle'),
+        h('small', unlocked ? entry.subtitle : (entry.kind === 'prologue' ? 'Unlocks with chapter' : 'Conquer chapter to unseal'))));
+      buttons.set(entry.id, b);
+      list.appendChild(b);
+    }
+    const defs = [
+      ['all', `All (${CODEX_ENTRIES.length})`],
+      ['unlocked', `Unsealed (${stats.unlocked})`],
+      ['prologue', 'Prologues (10)'],
+      ['chronicle', 'Secret Chronicles (10)'],
+    ];
+    setChildren(filtersEl, defs.map(([id, label]) => h('button.mw-chip-btn', {
       type: 'button',
-      class: unlocked ? 'is-open' : 'is-locked',
-      onclick: () => showEntry(entry),
-    },
-    h('span.mw-codex-item-ico', unlocked ? entry.icon : '🔒'),
-    h('span.mw-codex-item-text',
-      h('b', unlocked ? entry.title : 'Sealed Chronicle'),
-      h('small', unlocked ? entry.subtitle : (entry.kind === 'prologue' ? 'Unlocks with chapter' : 'Conquer chapter to unseal'))));
-    buttons.set(entry.id, b);
-    list.appendChild(b);
+      class: filter === id ? 'is-active' : '',
+      onclick: () => { filter = id; sfx.play('click'); rebuildList(); },
+    }, label)));
+    showEntry(active);
   }
-  showEntry(active);
+
+  rebuildList();
 
   return h('div.mw-codex',
     h('div.mw-codex-head',
       h('span.mw-wc-pill', h('i', '📜'), h('b', `${stats.unlocked} / ${stats.total} Chronicles Unsealed`)),
-      h('p.mw-hint', 'Every chapter opens its Prologue; conquering a chapter\'s finale unseals its Secret Chronicle.')),
+      filtersEl),
     h('div.mw-codex-grid', list, reader));
 }

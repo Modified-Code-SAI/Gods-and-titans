@@ -3439,6 +3439,79 @@
 .hud-rw-banner.is-relic { background: rgba(112, 86, 184, 0.22); border: 1px solid rgba(198, 166, 255, 0.68); color: #efe4ff; }
 .hud-rw-banner-ico { font-family: var(--mw-emoji); font-size: 1.35em; line-height: 1; }
 
+/* Interactive Top-Bar Active Blessings Ledger Popover (src/ui/hud.js) */
+.hud-res.is-boon.is-btn {
+  cursor: pointer;
+  border: 1px solid rgba(196, 152, 255, 0.45);
+  border-radius: 999px;
+  padding: 0.08em 0.55em;
+  background: rgba(88, 52, 148, 0.28);
+  color: #efe2ff;
+  font: inherit;
+}
+.hud-res.is-boon.is-btn:hover,
+.hud-res.is-boon.is-btn.is-open {
+  border-color: rgba(255, 218, 120, 0.85);
+  background: rgba(114, 72, 184, 0.46);
+  box-shadow: 0 0 10px rgba(186, 138, 255, 0.35);
+}
+.hud-boons-ledger {
+  position: absolute;
+  top: 3.2em;
+  left: 18em;
+  z-index: 6;
+  width: min(26.5em, calc(100vw - 2em));
+  max-height: min(62vh, 30em);
+  display: flex;
+  flex-direction: column;
+  padding: 0.7em 0.85em;
+  border: 1px solid rgba(235, 192, 92, 0.65);
+  background: linear-gradient(180deg, rgba(16, 19, 32, 0.96), rgba(8, 10, 18, 0.98));
+  box-shadow: 0 14px 36px rgba(0, 0, 0, 0.72), 0 0 0 1px rgba(0, 0, 0, 0.65);
+  pointer-events: auto;
+}
+.hud-boons-ledger[hidden] { display: none; }
+.hud-bl-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.6em;
+  padding-bottom: 0.45em;
+  margin-bottom: 0.5em;
+  border-bottom: 1px solid rgba(196, 146, 72, 0.32);
+}
+.hud-bl-title { font: 700 0.96em/1.2 var(--mw-font-display); letter-spacing: 0.06em; text-transform: uppercase; color: var(--mw-gold-hi); }
+.hud-bl-close {
+  border: 1px solid rgba(196, 146, 72, 0.4);
+  border-radius: 4px;
+  background: rgba(255, 255, 255, 0.06);
+  color: var(--mw-ink);
+  width: 1.8em;
+  height: 1.8em;
+  cursor: pointer;
+}
+.hud-bl-close:hover { border-color: var(--mw-gold-hi); color: #fff; }
+.hud-bl-body { display: flex; flex-direction: column; gap: 0.6em; overflow-y: auto; padding-right: 0.2em; }
+.hud-bl-sec { display: flex; flex-direction: column; gap: 0.32em; }
+.hud-bl-sec-h { font: 700 max(0.72em, 10px)/1.2 var(--mw-font-ui); letter-spacing: 0.1em; text-transform: uppercase; color: #f0c975; }
+.hud-bl-sec.is-mutator .hud-bl-sec-h { color: #ffad8c; }
+.hud-bl-sec.is-oracle .hud-bl-sec-h { color: #d6b6ff; }
+.hud-bl-sec.is-mastery .hud-bl-sec-h { color: #a4f4b2; }
+.hud-bl-items { display: flex; flex-direction: column; gap: 0.28em; }
+.hud-bl-item {
+  display: flex;
+  align-items: flex-start;
+  gap: 0.5em;
+  padding: 0.38em 0.52em;
+  border-radius: 5px;
+  background: rgba(255, 255, 255, 0.04);
+  border: 1px solid rgba(196, 146, 72, 0.2);
+}
+.hud-bl-ico { font-family: var(--mw-emoji); font-size: 1.15em; line-height: 1.1; flex: none; }
+.hud-bl-txt { display: flex; flex-direction: column; gap: 0.08em; min-width: 0; }
+.hud-bl-txt b { font: 700 max(0.84em, var(--mw-min-text))/1.2 var(--mw-font-display); color: var(--mw-gold-hi); }
+.hud-bl-txt small { font-size: max(0.76em, var(--mw-min-text)); line-height: 1.32; color: var(--mw-ink-dim); }
+
 @media (max-width: 780px) {
   .hud-boon-cards { grid-template-columns: 1fr; }
   .hud-rw-criteria { grid-template-columns: 1fr; }

@@ -16,7 +16,10 @@ import { ArrivalCard, ageSpec } from './hud-arrival.js';
 import { MomentumBanner } from './hud-momentum.js';
 import { BoonBar } from './hud-boon.js';
 import { DialogueBanner } from './hud-dialogue.js';
-import { getBoon } from '../data/progression.js';
+import {
+  getBoon, ORACLE_BOON_BY_ID, CHAPTER_RELIC_BY_ID, PANTHEON_MASTERY_PERK_BY_ID,
+  WAR_COUNCIL_BY_ID, ASCENSION_MUTATOR_BY_ID,
+} from '../data/progression.js';
 import { hourAt } from '../render/day-clock.js';
 import { setIconVar } from './icons.js';
 import { playEnding } from './hud-ending.js';
@@ -61,6 +64,33 @@ const ERROR_MS = 2600;
 const BANNER_MS = 4200;
 const MAX_MESSAGES = 6;
 const MAX_MESSAGE_CHARS = 240;
+
+/** Group active match boon IDs and optional Ascension Mutator into ordered sections for the HUD Ledger. */
+export function groupActiveBlessings(ids = [], mutatorId = null) {
+  const groups = [];
+  const mut = typeof mutatorId === 'string' && mutatorId !== 'none' ? ASCENSION_MUTATOR_BY_ID[mutatorId] || null : null;
+  if (mut) {
+    groups.push({
+      id: 'mutator',
+      label: 'Ascension Mutator',
+      items: [{ id: mut.id, icon: mut.icon || '🔥', name: mut.name, description: mut.desc }],
+    });
+  }
+  const buckets = [
+    ['oracle', 'Oracle\'s Blessings', ORACLE_BOON_BY_ID, []],
+    ['relic', 'Legendary Chapter Relics', CHAPTER_RELIC_BY_ID, []],
+    ['mastery', 'Pantheon Mastery Perks', PANTHEON_MASTERY_PERK_BY_ID, []],
+    ['council', 'War Council Forge', WAR_COUNCIL_BY_ID, []],
+  ];
+  for (const id of ids || []) {
+    const hit = buckets.find((b) => Object.hasOwn(b[2], id));
+    if (hit) hit[3].push(hit[2][id]);
+  }
+  for (const [id, label, , items] of buckets) {
+    if (items.length) groups.push({ id, label, items });
+  }
+  return groups;
+}
 
 /** Which top-bar count an error is about ('gold', 'wood', 'faith', 'pop'), so that chip can flash; else null. */
 export function shortOf(text) {
@@ -223,10 +253,25 @@ export class Hud {
     this.rRelics = res('is-relic', '💎', 'Relics');
     this.rRelics.n.hidden = true;
     this.relicSig = '';
-    // Active Blessings chip: War Council upgrades, equipped Chapter Relics, and Oracle Boons in this battle.
-    this.rBoons = res('is-boon', '🔮', 'Active Blessings');
-    this.rBoons.n.hidden = true;
+    // Active Blessings chip: clickable button opening the grouped Active Blessings Ledger popover.
+    const boonVal = el('b', 'hud-res-v');
+    const boonBtn = el('button', 'hud-res is-boon is-btn', el('i', 'hud-res-i', '🔮'), boonVal);
+    boonBtn.type = 'button';
+    boonBtn.tabIndex = -1;
+    boonBtn.title = 'Active Blessings — click to inspect War Council, Relics, Mastery Perks & Oracle Boons';
+    boonBtn.setAttribute('aria-expanded', 'false');
+    boonBtn.hidden = true;
+    this.rBoons = { n: boonBtn, v: boonVal };
     this.boonChipSig = '';
+    this.boonsOpen = false;
+    this.boonsLedger = el('aside', 'hud-boons-ledger hud-panel');
+    this.boonsLedger.setAttribute('role', 'region');
+    this.boonsLedger.setAttribute('aria-label', 'Active Blessings Ledger');
+    this.boonsLedger.hidden = true;
+    boonBtn.addEventListener('click', () => {
+      sfx.play('click');
+      this.toggleBoonsLedger();
+    });
     this.top = el('div', 'hud-top hud-panel',
       el('div', 'hud-top-left', this.menuBtn, this.fsBtn, this.marketBtn, this.chatBtn, el('div', 'hud-time', el('i', 'hud-res-i', '⏳'), this.clock), this.peaceChip, this.siteChip, this.waveChip, this.twistChip, this.ping, this.rPantheon.n, this.rRelics.n, this.rBoons.n),
       this.topRight = el('div', 'hud-top-right', this.rGold.n, this.rWood.n, this.rFaith.n, this.rPop.n, this.rTier.n));
@@ -432,10 +477,10 @@ export class Hud {
     this.dangerEdge = el('div', 'hud-danger-edge');
     this.dangerEdge.setAttribute('aria-hidden', 'true');
     this.overlayRoot = el('div', 'hud-overlays');
-    root.append(this.dangerEdge, this.top, this.rotateNudge, this.gods, ...(this.roster ? [this.roster.root] : []), this.market.root, this.mismatch, this.stall, this.pauseBar, this.banner, this.arrival.el, this.momentum.el, this.taunt, this.msgs, this.errorEl, this.chatLog, this.chatBox, this.dialogue.el, this.boonBar.root, this.workers, this.bottom, this.tip, this.overlayRoot);
+    root.append(this.dangerEdge, this.top, this.boonsLedger, this.rotateNudge, this.gods, ...(this.roster ? [this.roster.root] : []), this.market.root, this.mismatch, this.stall, this.pauseBar, this.banner, this.arrival.el, this.momentum.el, this.taunt, this.msgs, this.errorEl, this.chatLog, this.chatBox, this.dialogue.el, this.boonBar.root, this.workers, this.bottom, this.tip, this.overlayRoot);
 
     // Keep the canvas from seeing clicks on panels.
-    for (const p of [this.top, this.bottom, this.gods, ...(this.roster ? [this.roster.root] : []), this.idleBtn, this.tasks, this.chatLog, this.chatBox, this.dialogue.el, this.boonBar.root, this.tip, this.market.root, this.pauseBar]) {
+    for (const p of [this.top, this.boonsLedger, this.bottom, this.gods, ...(this.roster ? [this.roster.root] : []), this.idleBtn, this.tasks, this.chatLog, this.chatBox, this.dialogue.el, this.boonBar.root, this.tip, this.market.root, this.pauseBar]) {
       p.addEventListener('mousedown', (e) => {
         if (e.target !== this.chatInput) e.preventDefault();
       });
@@ -713,18 +758,53 @@ export class Hud {
     this.root.classList.toggle('has-dialogue', dlgOpen);
     if (dlgOpen) this.dialogue.el.classList.toggle('is-above-boon', openBoon);
     const list = me && Array.isArray(me.bn) ? me.bn : [];
-    setHidden(this.rBoons.n, list.length === 0);
-    if (!list.length) return;
-    const sig = list.join('|');
+    const mutId = this.vs && this.vs.setup && this.vs.setup.mutator && this.vs.setup.mutator !== 'none' ? this.vs.setup.mutator : null;
+    const totalCount = list.length + (mutId ? 1 : 0);
+    setHidden(this.rBoons.n, totalCount === 0);
+    if (totalCount === 0 || this.endScreenUp()) {
+      if (this.boonsOpen) this.toggleBoonsLedger(false);
+      if (totalCount === 0) return;
+    }
+    const sig = `${mutId || ''}|${list.join('|')}`;
     if (sig === this.boonChipSig) return;
     this.boonChipSig = sig;
-    setText(this.rBoons.v, String(list.length));
-    const lines = ['Active Blessings'];
+    setText(this.rBoons.v, String(totalCount));
+    const lines = ['Active Blessings (click to inspect)'];
     for (const id of list) {
       const b = getBoon(id);
       if (b) lines.push(`${b.icon || '✨'} ${b.name}: ${b.description}`);
     }
     this.rBoons.n.title = lines.join('\n');
+    this.renderBoonsLedger(list, mutId);
+  }
+
+  /** Open or close the interactive Active Blessings Ledger popover below the top bar. */
+  toggleBoonsLedger(force = undefined) {
+    this.boonsOpen = typeof force === 'boolean' ? force : !this.boonsOpen;
+    setHidden(this.boonsLedger, !this.boonsOpen);
+    setClass(this.rBoons.n, 'is-open', this.boonsOpen);
+    this.rBoons.n.setAttribute('aria-expanded', String(this.boonsOpen));
+  }
+
+  renderBoonsLedger(list, mutId) {
+    const groups = groupActiveBlessings(list, mutId);
+    const closeBtn = el('button', 'hud-bl-close', '✕');
+    closeBtn.type = 'button';
+    closeBtn.tabIndex = -1;
+    closeBtn.setAttribute('aria-label', 'Close Active Blessings');
+    closeBtn.addEventListener('click', () => this.toggleBoonsLedger(false));
+    const sections = groups.map((g) => el('div', `hud-bl-sec is-${g.id}`,
+      el('div', 'hud-bl-sec-h', `${g.label} (${g.items.length})`),
+      el('div', 'hud-bl-items', ...g.items.map((b) => el('div', 'hud-bl-item',
+        el('span', 'hud-bl-ico', b.icon || '✨'),
+        el('div', 'hud-bl-txt',
+          el('b', null, b.name),
+          el('small', null, b.description)))))));
+    this.boonsLedger.replaceChildren(
+      el('div', 'hud-bl-head',
+        el('span', 'hud-bl-title', '🔮 Active Blessings'),
+        closeBtn),
+      el('div', 'hud-bl-body', ...sections));
   }
 
   /** Show a combat killstreak or feat ribbon if no ArrivalCard or end screen is covering it. */

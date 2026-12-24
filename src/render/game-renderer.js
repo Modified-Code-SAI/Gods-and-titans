@@ -1715,6 +1715,23 @@ export class GameRenderer {
       if (v.moving) {
         if (v.speed < 0.15) v.moving = false;
       } else if (v.speed > 0.3) v.moving = true;
+      if (v.moving && !v.air && vis && v.onScreen && !v.far && this.quality !== 'low' && this.zoomDistance < 55 && this.vfx && this.vfx.budget > 0.62) {
+        const isTitan = v.def.class === 'titan';
+        if (isTitan || (this.weatherNow?.rain || 0) < 0.45) {
+          v.stepCd -= dt;
+          if (v.stepCd <= 0) {
+            if (isTitan) {
+              v.stepCd = 0.62;
+              this.vfx.spawnFootstepDust({ x, y, size: 1.55 });
+              if ((this.shakeScale ?? 1) > 0) this.vfx.addShake(0.055, x, y);
+            } else {
+              const heavy = v.def.class === 'god' || v.def.class === 'creature' || v.def.class === 'siege';
+              v.stepCd = heavy ? 0.46 : 0.68 + ((v.id * 11) % 7) * 0.05;
+              this.vfx.spawnFootstepDust({ x, y, size: heavy ? 0.78 : 0.48 });
+            }
+          }
+        }
+      }
       if (x !== v.gx || y !== v.gy) {
         // terrain sample only when the unit moved (most stand still)
         v.gx = x;
@@ -3063,6 +3080,7 @@ class UnitView {
     this.fader = new UnitFader(model.root);
     this.hpGhost = clamp((e.hp || 0) / (e.mhp || 1), 0, 1);
     this.hpGhostHold = 0;
+    this.stepCd = ((e.id * 19) % 10) * 0.06;
   }
 
   resetMotion(e) {

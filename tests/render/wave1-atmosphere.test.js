@@ -99,6 +99,8 @@ test('LightPoolLayer transient spell pulses decay cleanly and stormFlashAt stays
   vfx.spawnHearthWisp({ x: 8, y: 8, h: 1.8, kind: 'incense' });
   assert.equal(vfx.alpha.count, 1, 'hearth smoke emitted into alpha layer');
   assert.equal(vfx.add.count, 1, 'sacred incense emitted into additive layer');
+  vfx.spawnFootstepDust({ x: 10, y: 10, size: 1.5 });
+  assert.ok(vfx.alpha.count >= 4, 'Titan footstep dust emitted into alpha layer');
   vfx.dispose();
 
   assert.equal(stormFlashAt(100, 42, 0.3), 0, 'light rain has no lightning flashes');

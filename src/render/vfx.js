@@ -407,6 +407,25 @@ export class VFXSystem {
     this.alpha.setFadeIn(p, 0.4);
   }
 
+  /** Light dry-earth boot/hoof puff behind marching units or heavy Titans. Zero extra draw calls. */
+  spawnFootstepDust({ x, y, size = 0.65 } = {}) {
+    if (this.disposed || this.budget < 0.6 || !Number.isFinite(x) || !Number.isFinite(y)) return;
+    const wy = this.ground(x, y) + 0.08;
+    const count = size >= 1.2 ? 3 : 1;
+    for (let i = 0; i < count; i++) {
+      const a = Math.random() * TAU;
+      const spread = 0.12 * size;
+      const sp = rnd(0.15, 0.45) * size;
+      const p = this.alpha.add(
+        x + Math.cos(a) * spread, wy, y + Math.sin(a) * spread,
+        Math.cos(a) * sp, rnd(0.18, 0.42), Math.sin(a) * sp,
+        rnd(0.55, 0.95), 0.16 * size, 0.42 * size, COLORS.dust, size >= 1.2 ? 0.34 : 0.2, CELL.SMOKE, -0.05, 1.2,
+      );
+      this.alpha.setSpin(p, Math.random() * TAU, rnd(-0.9, 0.9));
+      this.alpha.setFadeIn(p, 0.12);
+    }
+  }
+
   /** spawnDust without the argument object (used inside update). */
   dustAt(x, y, s) {
     const gz = this.ground(x, y);
