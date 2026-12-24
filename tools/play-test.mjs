@@ -42,6 +42,7 @@ const opt = (name, def) => {
   return i >= 0 && i + 1 < args.length ? args[i + 1] : def;
 };
 const flag = (name) => args.includes(`--${name}`);
+const SLOW = flag('slow');
 const port = Number(opt('port', '8202'));
 const out = opt('out', join(tmpdir(), 'mythicwar-play-test'));
 const only = opt('only', 'sp,controls,late,online').split(',');
@@ -106,7 +107,7 @@ function watchErrors(page, tag) {
 }
 
 /** Wait until the game view is up (renderer + HUD + a few frames). */
-async function waitForGame(page, timeout = 30000) {
+async function waitForGame(page, timeout = SLOW ? 120000 : 30000) {
   await page.waitForFunction(() => {
     const g = window.__game;
     return g && g.renderer && g.hud && g.input && g.stats.frames > 3;
@@ -124,17 +125,17 @@ function viewBottom(page) {
 }
 
 /** Wait until the game has drawn n more frames (the software GL can be slow). */
-async function frames(page, n = 3) {
+async function frames(page, n = 3, timeout = SLOW ? 90000 : 20000) {
   const f0 = await page.evaluate(() => window.__game.stats.frames);
-  await page.waitForFunction(([f0, n]) => window.__game && window.__game.stats.frames >= f0 + n, [f0, n], { timeout: 20000, polling: 50 });
+  await page.waitForFunction(([f0, n]) => window.__game && window.__game.stats.frames >= f0 + n, [f0, n], { timeout, polling: 50 });
 }
 
 /** Wait until an overlay's fade-in has finished (CSS animations advance per frame). */
-async function settled(page, selector) {
+async function settled(page, selector, timeout = SLOW ? 45000 : 15000) {
   await page.waitForFunction((sel) => {
     const n = document.querySelector(sel);
     return n && getComputedStyle(n).opacity === '1';
-  }, selector, { timeout: 15000, polling: 100 }).catch(() => {});
+  }, selector, { timeout, polling: 100 }).catch(() => {});
 }
 
 async function step(page, n) {
@@ -149,7 +150,7 @@ async function step(page, n) {
  * Waits on game state are measured in wall time, and software-GL frames can
  * take seconds on a loaded machine, so the default is generous.
  */
-async function until(page, fn, arg, timeout = 30000) {
+async function until(page, fn, arg, timeout = SLOW ? 120000 : 30000) {
   const h = await page.waitForFunction(fn, arg, { timeout, polling: 100 }).catch(() => null);
   return h ? h.jsonValue() : page.evaluate(fn, arg);
 }
