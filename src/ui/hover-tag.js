@@ -9,6 +9,8 @@ import { nameOf } from './hud-data.js';
 import { safeColor, fmt } from './hud-dom.js';
 import { sanitizeName } from '../net/protocol.js';
 import { displayColor } from '../team-colors.js';
+import { UNITS } from '../data/index.js';
+import { rankName } from '../data/ranks.js';
 import { RELICS } from '../data/relics.js';
 import { SITE_FAITH } from '../config.js';
 
@@ -35,7 +37,16 @@ export function hoverTagInfo(e, vs) {
   if (e.k === 'm') {
     const left = typeof vs.mineGold === 'function' ? vs.mineGold(e) : null;
     if (Number.isFinite(left)) note = `💰 ${fmt(left)} gold left`;
-  } else if (e.mhp > 0) frac = Math.max(0, Math.min(1, (e.hp || 0) / e.mhp));
+  } else if (e.mhp > 0) {
+    frac = Math.max(0, Math.min(1, (e.hp || 0) / e.mhp));
+    const hpText = `${fmt(Math.ceil(e.hp || 0))} / ${fmt(Math.ceil(e.mhp))} HP`;
+    const udef = e.k === 'u' ? UNITS[e.t] : null;
+    if (e.k === 'u' && e.lv > 0) note = `Level ${e.lv}${e.lv >= 4 ? ' · Ultimate' : ''} · ${hpText}`;
+    else if (udef && udef.class === 'titan') note = `Titan · ${hpText}`;
+    else if (e.k === 'u' && e.rk > 0) note = `${rankName(e.rk)} · ${hpText}`;
+    else if (e.k === 'b' && Number.isFinite(e.bp) && e.bp < 1) note = `Building ${Math.round(e.bp * 100)}% · ${hpText}`;
+    else note = hpText;
+  }
   return { name, who, color, rel, frac, note };
 }
 
@@ -58,7 +69,10 @@ export function siteTagInfo(site, vs) {
     who = rel === 'own' ? 'Held by you' : `${sanitizeName(p && p.name, `Player ${o + 1}`)} · ${REL_TEXT[rel] || 'Held'}`;
     color = displayColor(safeColor(p && p.color, '#888888'));
   }
-  return { name: 'Sacred site', who, color, rel, frac: null, note: `+${SITE_FAITH} faith a second to its holder` };
+  const note = site.p > 0
+    ? `Capturing ${Math.round(Math.min(1, site.p) * 100)}%${site.cn ? ' (Contested)' : ''} · +${SITE_FAITH} faith/s`
+    : `+${SITE_FAITH} faith a second to its holder`;
+  return { name: 'Sacred site', who, color, rel, frac: null, note };
 }
 
 export class HoverTag {

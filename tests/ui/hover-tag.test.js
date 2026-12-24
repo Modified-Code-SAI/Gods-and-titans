@@ -21,6 +21,15 @@ test('an enemy unit is named with its owner, in the owner\'s colour, and its hea
   assert.ok(t.color);
   assert.equal(t.rel, 'enemy');
   assert.equal(t.frac, 0.25);
+  assert.equal(t.note, '30 / 120 HP');
+  const god = hoverTagInfo({ k: 'u', t: 'greek_zeus', o: 0, hp: 1120, mhp: 1250, lv: 5 }, vs);
+  assert.match(god.note, /Level 5 · Ultimate · 1,120 \/ 1,250 HP/);
+  const vet = hoverTagInfo({ k: 'u', t: 'warrior', o: 0, hp: 140, mhp: 160, rk: 2 }, vs);
+  assert.match(vet.note, /Elite · 140 \/ 160 HP/);
+  const site = hoverTagInfo({ k: 'b', t: 'temple', o: 0, hp: 300, mhp: 1000, bp: 0.45 }, vs);
+  assert.match(site.note, /Building 45% · 300 \/ 1,000 HP/);
+  const capSite = siteTagInfo({ x: 1, y: 1, o: 0, p: 0.62, cn: 1 }, vs);
+  assert.match(capSite.note, /Capturing 62% \(Contested\)/);
 });
 
 test('my own things carry no owner line; an ally says so; a mine tells its gold', () => {

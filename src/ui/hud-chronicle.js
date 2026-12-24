@@ -3,6 +3,7 @@
 // Military, and Timeline (the score, army, resources or kills of every player as lines over
 // the match, from src/game/chronicle.js). Built once when the screen opens.
 import { PANTHEONS } from '../data/index.js';
+import { PANTHEON_EMBLEMS } from './menu-model.js';
 import { finalScore } from '../data/score.js';
 import { sanitizeName } from '../net/protocol.js';
 import { sfx } from '../audio/sfx.js';
@@ -98,7 +99,11 @@ function summaryTab(vs, winningTeam, peak) {
   const byIndex = new Map(players.map((p) => [p.i, p]));
   return el('div', 'hud-ch-pane',
     table(vs, winningTeam, [
-      ['Pantheon', (p) => (PANTHEONS[p.pantheon] ? PANTHEONS[p.pantheon].name : p.pantheon || '')],
+      ['Pantheon', (p) => {
+        const pname = PANTHEONS[p.pantheon] ? PANTHEONS[p.pantheon].name : p.pantheon || '';
+        const emb = PANTHEON_EMBLEMS[p.pantheon];
+        return emb ? `${emb} ${pname}` : pname;
+      }],
       ['Score', score, 'Economy (gathered and faith) + military (worth destroyed) + civilization (tier and research) + victory speed bonus'],
       ['Kills', (p) => fmt(p.stats && p.stats.kills), null, most(stat('kills'))],
       ['Losses', (p) => fmt(p.stats && p.stats.losses), null, bar(stat('losses'))],
@@ -134,8 +139,15 @@ function economyTab(vs, winningTeam) {
 
 function militaryTab(vs, winningTeam, peak) {
   const st = (p, k) => fmt(p.stats && p.stats[k]);
+  const killsCell = (p) => {
+    const k = (p.stats && p.stats.kills) || 0;
+    const l = (p.stats && p.stats.losses) || 0;
+    const s = el('span', null, fmt(k));
+    s.title = l > 0 ? `K/D ratio: ${(k / l).toFixed(2)}` : k > 0 ? `Flawless: ${fmt(k)} kills, 0 losses` : 'No kills recorded';
+    return s;
+  };
   return el('div', 'hud-ch-pane', table(vs, winningTeam, [
-    ['Kills', (p) => st(p, 'kills'), null, most(stat('kills'))],
+    ['Kills', killsCell, 'Enemy units slain (hover for K/D ratio)', most(stat('kills'))],
     ['Losses', (p) => st(p, 'losses'), null, bar(stat('losses'))],
     ['Razed', (p) => st(p, 'razed'), 'Enemy buildings destroyed', most(stat('razed'))],
     ['Destroyed', (p) => st(p, 'killValue'), 'Gold, wood and faith worth of enemy units and buildings destroyed', most(stat('killValue'))],
