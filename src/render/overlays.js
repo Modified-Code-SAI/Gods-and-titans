@@ -1039,7 +1039,8 @@ export class OrderPaths {
     const ux = dx / len;
     const uz = dz / len;
     for (let d = skip + ((time * 0.9) % PATH_STEP); d < end && this.n < this.maxDots; d += PATH_STEP) {
-      this.dot(x0 + ux * d, z0 + uz * d, 1, color);
+      const k = Math.min(1, (d - skip) / 0.8, (end - d) / 0.6 + 0.35);
+      this.dot(x0 + ux * d, z0 + uz * d, 0.62 + 0.38 * k, color);
     }
   }
 
@@ -1067,15 +1068,17 @@ export class OrderPaths {
       }
       if (!Number.isFinite(qx) || !Number.isFinite(qy)) return;
       col = this.colors[p[2]] || this.colors[0];
+      const pipScale = 2.0 + 0.32 * Math.sin((time || 0) * 5.2);
       this.segment(px, py, qx, qy, skip, col, time);
-      this.dot(qx, qy, 2, col);
+      this.dot(qx, qy, pipScale, col);
       px = qx;
       py = qy;
       skip = 0.3;
     }
     if (Array.isArray(pe) && Number.isFinite(pe[0]) && Number.isFinite(pe[1])) {
+      const pipScale = 2.0 + 0.32 * Math.sin((time || 0) * 5.2 + 1.5);
       this.segment(px, py, pe[0], pe[1], skip, col, time);
-      this.dot(pe[0], pe[1], 2, col);
+      this.dot(pe[0], pe[1], pipScale, col);
     }
   }
 

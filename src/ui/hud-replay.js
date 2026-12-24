@@ -66,6 +66,14 @@ export function replayKeyframes(record) {
   return out;
 }
 
+/** Next battle turning point strictly ahead of `tick` (with a 2s buffer so repeated clicks step cleanly). */
+export function nextKeyframe(keyframes, tick) {
+  if (!Array.isArray(keyframes) || !keyframes.length) return null;
+  const floor = (tick || 0) + 3 * TICK_RATE;
+  for (const kf of keyframes) if (kf.tick > floor) return kf;
+  return null;
+}
+
 function button(cls, label, title, onClick) {
   const b = el('button', `hud-rp-btn ${cls}`, label);
   b.type = 'button';
@@ -113,6 +121,8 @@ export class ReplayBar {
       return b;
     });
     this.jumpBtn = button('hud-rp-jump', `+${JUMP_SECONDS}s`, `Jump ${JUMP_SECONDS} seconds ahead (J)`, () => this.jump(JUMP_SECONDS));
+    this.keyframes = replayKeyframes(s.record);
+    this.nextKfBtn = button('hud-rp-jump hud-rp-kf', '▸|', 'Next battle moment (N)', () => this.jumpNextKeyframe());
 
     this.time = el('span', 'hud-rp-time');
     this.fill = el('div', 'hud-rp-fill');
@@ -120,7 +130,7 @@ export class ReplayBar {
     this.driftMark.hidden = true;
     this.track = el('div', 'hud-rp-track', this.fill, this.driftMark);
     const totalLen = Math.max(1, s.length);
-    for (const kf of replayKeyframes(s.record)) {
+    for (const kf of this.keyframes) {
       const m = el('button', `hud-rp-mark is-${kf.kind}`);
       m.type = 'button';
       m.tabIndex = -1;
@@ -172,7 +182,7 @@ export class ReplayBar {
     this.root = el('div', 'hud-replay hud-panel',
       el('div', 'hud-rp-row',
         this.title,
-        el('div', 'hud-rp-group', this.restartBtn, this.rewindBtn, this.playBtn, this.jumpBtn),
+        el('div', 'hud-rp-group', this.restartBtn, this.rewindBtn, this.playBtn, this.jumpBtn, this.nextKfBtn),
         el('div', 'hud-rp-group hud-rp-speeds', ...this.speedBtns),
         el('div', 'hud-rp-group', this.vision),
         el('div', 'hud-rp-group', this.turnL, this.turnR, this.tiltUp, this.tiltDown, this.resetCam, this.photoBtn),
@@ -222,6 +232,13 @@ export class ReplayBar {
     this.seekTo(Math.min(s.length, (s.seeking ? s.seeking.target : s.tick) + seconds * TICK_RATE));
   }
 
+  jumpNextKeyframe() {
+    const s = this.session;
+    const cur = s.seeking ? s.seeking.target : s.tick;
+    const kf = nextKeyframe(this.keyframes, cur);
+    if (kf) this.seekTo(Math.max(0, kf.tick - 2 * TICK_RATE));
+  }
+
   seekTo(tick) {
     const s = this.session;
     const t = Math.max(0, Math.min(s.length, Math.round(tick)));
@@ -252,6 +269,10 @@ export class ReplayBar {
       case 'j':
       case 'J':
         if (!rep) this.jump(JUMP_SECONDS);
+        break;
+      case 'n':
+      case 'N':
+        if (!rep) this.jumpNextKeyframe();
         break;
       case 'v':
       case 'V':
@@ -314,6 +335,13 @@ export class ReplayBar {
     if (this.vision.value !== String(s.myIndex)) this.vision.value = String(s.myIndex);
     this.jumpBtn.disabled = s.ended;
     if (this.rewindBtn) this.rewindBtn.disabled = s.tick <= 0 && !s.seeking;
+    if (this.nextKfBtn) {
+      const nextKf = nextKeyframe(this.keyframes, shown);
+      this.nextKfBtn.disabled = !nextKf;
+      this.nextKfBtn.hidden = !this.keyframes.length;
+      const tip = nextKf ? `Next moment: ${nextKf.label} (N)` : 'No more highlights ahead';
+      if (this.nextKfBtn.title !== tip) this.nextKfBtn.title = tip;
+    }
     if (s.drift !== null) {
       setHidden(this.driftMark, false);
       setStyle(this.driftMark, 'left', `${Math.min(100, (s.drift / len) * 100).toFixed(2)}%`);

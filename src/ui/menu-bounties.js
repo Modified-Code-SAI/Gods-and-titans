@@ -6,20 +6,23 @@
 //    whenever you command that Pantheon in Campaign missions.
 import { h, setChildren } from './menu-dom.js';
 import { PANTHEON_LIST } from '../data/index.js';
+import { CHAPTERS } from '../data/campaign.js';
 import { PANTHEON_MASTERY_PERKS, TRIAL_MILESTONES, pantheonMastery } from '../data/progression.js';
 import { BOUNTY_CATEGORIES, MYTHIC_BOUNTY_BY_ID } from '../data/bounties.js';
 import { getBounties, claimBounty, rerollBounty, readyBountyCount } from '../game/bounties.js';
-import { getProgression } from '../game/progression.js';
+import { getProgression, chapterStars } from '../game/progression.js';
+import { chapterUnlocked, getProgress } from '../game/campaign-progress.js';
 import { pantheonEmblem } from './menu-pantheons.js';
 import { sfx } from '../audio/sfx.js';
 
 const fmt = (n) => Math.round(n || 0).toLocaleString('en-US');
+const chapterForPantheon = (pid) => CHAPTERS.find((c) => c.missions[0]?.players?.[0]?.pantheon === pid) || null;
 
 /**
  * Render the Mythic Contracts & Pantheon Mastery screen inside the Campaign War Room.
- * @param {{ onChanged?: () => void }} [opts]
+ * @param {{ onChanged?: () => void, onOpenChapter?: (ch: object) => void, progress?: object|null }} [opts]
  */
-export function renderBountiesAndMastery({ onChanged = null } = {}) {
+export function renderBountiesAndMastery({ onChanged = null, onOpenChapter = null, progress = null } = {}) {
   const root = h('div.mw-bounties');
   let claimFlash = null; // transient golden confirmation banner after claiming a contract
 
@@ -103,20 +106,46 @@ export function renderBountiesAndMastery({ onChanged = null } = {}) {
       return sum + PANTHEON_MASTERY_PERKS.filter((pk) => m.level >= pk.level).length;
     }, 0);
 
+    const cp = progress || getProgress();
     const masteryCards = PANTHEON_LIST.map((p) => {
       const xp = (prog.pantheonXp && prog.pantheonXp[p.id]) || 0;
       const m = pantheonMastery(p.id, xp);
       const pct = Math.round(m.progress * 100);
+      const nextPerk = PANTHEON_MASTERY_PERKS.find((pk) => m.level < pk.level) || null;
       const perkChips = PANTHEON_MASTERY_PERKS.map((pk) => {
         const open = m.level >= pk.level;
+        const isNext = !open && nextPerk && nextPerk.level === pk.level;
         return h('span.mw-mp-chip', {
-          class: open ? 'is-open' : 'is-locked',
-          title: `Mastery Lv. ${pk.level} — ${pk.name}: ${pk.description}`,
+          class: open ? 'is-open' : isNext ? 'is-next' : 'is-locked',
+          title: `Mastery Lv. ${pk.level} — ${pk.name}: ${pk.description}${isNext ? ' (Next unlock!)' : ''}`,
         },
         h('i', pk.icon),
         h('b', `Lv.${pk.level}`),
         h('span', pk.short));
       });
+      const ch = chapterForPantheon(p.id);
+      let chBtn = null;
+      if (ch) {
+        const openCh = chapterUnlocked(ch.id, cp);
+        const stars = chapterStars(ch.id, prog);
+        const maxStars = ch.missions.length * 3;
+        if (openCh && typeof onOpenChapter === 'function') {
+          chBtn = h('button.mw-mastery-ch', {
+            type: 'button',
+            title: `Jump to ${ch.chapter}: ${ch.title} on the Campaign Map`,
+            onclick: () => {
+              sfx.play('click');
+              onOpenChapter(ch);
+            },
+          },
+          h('span', `⚔️ ${ch.chapter}: ${ch.title}`),
+          h('b', stars > 0 ? `${stars}/${maxStars} ★ · Play →` : 'Play →'));
+        } else {
+          chBtn = h('span.mw-mastery-ch.is-locked',
+            h('span', `${openCh ? '⚔️' : '🔒'} ${ch.chapter}: ${ch.title}`),
+            h('b', openCh ? `${stars}/${maxStars} ★` : 'Locked'));
+        }
+      }
       return h('article.mw-mastery-card', { class: m.level >= 2 ? 'is-active' : '' },
         h('div.mw-mastery-head',
           h('span.mw-mastery-emblem', { 'aria-hidden': 'true' }, pantheonEmblem(p.id)),
@@ -126,7 +155,8 @@ export function renderBountiesAndMastery({ onChanged = null } = {}) {
               h('span.mw-mastery-lv', `Lv. ${m.level} / 10`)),
             h('small.mw-mastery-sub', `${m.title}${m.max ? ' · Max Mastery' : ` · ${fmt(m.into)} / ${fmt(m.need)} XP`}`))),
         h('div.mw-mastery-bar', h('i.mw-mastery-fill', { style: { width: `${pct}%` } })),
-        h('div.mw-mp-list', ...perkChips));
+        h('div.mw-mp-list', ...perkChips),
+        chBtn ? h('div.mw-mastery-foot', chBtn) : null);
     });
 
     const readySlots = state.slots.filter((sl) => {

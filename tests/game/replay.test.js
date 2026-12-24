@@ -12,7 +12,7 @@ import {
   ReplayRecorder, worldChecksum, compactCommand, sanitizeReplay, replayMeta, sidesLabel, resultLabel, MIN_REPLAY_TICKS, MAX_CARRIED_COMMANDS, MAX_HANDOFF_REPLAY_COMMANDS,
 } from '../../src/game/replay.js';
 import { ReplaySession, PlaybackClock } from '../../src/game/replay-session.js';
-import { replayKeyframes } from '../../src/ui/hud-replay.js';
+import { replayKeyframes, nextKeyframe } from '../../src/ui/hud-replay.js';
 import { MatchSaver } from '../../src/game/game-saves.js';
 import { Game } from '../../src/game/game.js';
 import { unpackMatch } from '../../src/game/save-game.js';
@@ -460,4 +460,9 @@ test('replayKeyframes extracts deduplicated Age-ups, Gods, Titans, and God Power
   assert.deepEqual(kfs.map((k) => k.kind), ['age', 'power', 'god', 'titan', 'titan']);
   assert.match(kfs[2].label, /Austin: Zeus summoned/);
   assert.match(kfs[4].label, /Thor: Surtr summoned/);
+  const first = nextKeyframe(kfs, 0);
+  assert.ok(first && first.tick === 300, 'nextKeyframe picks first turning point ahead');
+  const second = nextKeyframe(kfs, 300);
+  assert.ok(second && second.tick === 900, 'nextKeyframe skips current highlight cleanly');
+  assert.equal(nextKeyframe(kfs, 3000), null, 'nextKeyframe returns null past final turning point');
 });

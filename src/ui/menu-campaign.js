@@ -154,6 +154,12 @@ export function campaignScreen({ go, onBegin, mission = null, tab = 'map', makeV
     } else if (id === 'bounties') {
       heading.textContent = 'Mythic Bounties & Mastery';
       setChildren(bountiesView, renderBountiesAndMastery({
+        progress,
+        onOpenChapter: (ch) => {
+          const first = ch.missions.find((m) => isUnlocked(m.id, progress) && !progress.won[m.id]) || ch.missions[0];
+          choose(first, true);
+          setTab('map');
+        },
         onChanged: () => {
           renderSagaBar();
           renderBriefing();
