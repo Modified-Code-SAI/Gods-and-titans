@@ -81,6 +81,21 @@ test('the camera circles the village once in ORBIT_SECONDS, at the held golden h
   assert.ok(scene.renderer.disposed);
 });
 
+test('showcase peaceful stage supports all 10 pantheons with patron god and mythic guardian', async () => {
+  const { PANTHEON_LIST } = await import('../../src/data/index.js');
+  for (const pan of PANTHEON_LIST) {
+    const s = new IntroStage({ peaceful: true, pantheon: pan.id, showcase: true });
+    assert.equal(s.pantheon, pan.id);
+    assert.equal(s.setup.players[0].pantheon, pan.id);
+    const live = s.world.unitList.filter((u) => !u.dead);
+    assert.ok(live.some((u) => u.def.id === pan.gods[0].id && u.level === 4), `${pan.id}: patron god Lv.4 present`);
+    assert.ok(live.some((u) => u.def.id === pan.creatures[0].id), `${pan.id}: mythic guardian present`);
+  }
+  const scene = new MenuScene({ canvas: {}, Renderer: FakeRenderer, pantheon: 'egyptian' });
+  assert.equal(scene.pantheon, 'egyptian');
+  scene.dispose();
+});
+
 test('liveWanted: an automated browser keeps the painted sky unless the address asks', () => {
   assert.equal(liveWanted({}), true);
   assert.equal(liveWanted({ webdriver: true }), false);

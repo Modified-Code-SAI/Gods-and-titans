@@ -2332,6 +2332,50 @@ kbd {
   .mw-root.has-live[data-screen='title'] .mw-title-foot {
     max-width: 100%;
   }
+  .mw-root.has-live[data-screen='title'] .mw-live-realm {
+    display: inline-flex;
+  }
+}
+.mw-live-realm {
+  display: none;
+  position: fixed;
+  right: 2.2em;
+  bottom: 3.6em;
+  align-items: center;
+  gap: 0.65em;
+  padding: 0.45em 0.85em 0.45em 0.65em;
+  border: 1px solid rgba(212, 168, 78, 0.48);
+  border-radius: 999px;
+  background: linear-gradient(180deg, rgba(16, 18, 28, 0.84), rgba(10, 12, 19, 0.92));
+  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.48), inset 0 1px 0 rgba(255, 226, 146, 0.16);
+  color: var(--mw-ink);
+  cursor: pointer;
+  z-index: 4;
+  transition: border-color 0.18s ease, transform 0.18s ease, box-shadow 0.18s ease;
+}
+.mw-live-realm:hover {
+  border-color: rgba(244, 203, 102, 0.9);
+  transform: translateY(-1px);
+  box-shadow: 0 10px 28px rgba(0, 0, 0, 0.56), 0 0 14px rgba(240, 196, 92, 0.24);
+}
+.mw-realm-ico { font-size: 1.35em; line-height: 1; }
+.mw-realm-meta { display: flex; flex-direction: column; align-items: flex-start; line-height: 1.15; }
+.mw-realm-kicker {
+  font: 700 0.65em/1 var(--mw-font-ui);
+  letter-spacing: 0.14em;
+  text-transform: uppercase;
+  color: var(--mw-gold-lo, #b9944d);
+}
+.mw-realm-line { display: inline-flex; align-items: center; gap: 0.35em; font-size: 0.9em; }
+.mw-realm-name { font-family: var(--mw-font-display); color: var(--mw-gold-hi, #ffe49c); font-weight: 700; letter-spacing: 0.04em; }
+.mw-realm-sep { opacity: 0.5; }
+.mw-realm-god { color: var(--mw-ink-dim); font-weight: 600; }
+.mw-realm-next {
+  display: inline-flex; align-items: center; justify-content: center;
+  width: 1.6em; height: 1.6em; border-radius: 50%;
+  background: rgba(212, 168, 78, 0.16);
+  color: var(--mw-gold-hi, #ffe49c);
+  font-size: 0.95em; font-weight: 700;
 }
 
 /* Match loading screen: the sides as player cards (src/ui/match-loading.js, game.js setLoading) */

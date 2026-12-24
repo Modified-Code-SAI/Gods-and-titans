@@ -76,7 +76,7 @@ export function tooSlow(frames) {
  *   again (false): the painted layers need not animate behind it
  * @param {() => Promise<{ MenuScene: Function, Renderer: Function }>} [o.load] (tests)
  */
-export function createLiveBackdrop(container, { quality = () => 'medium', enabled = () => true, allowSoftware = false, onLive = () => {}, load = loadScene } = {}) {
+export function createLiveBackdrop(container, { quality = () => 'medium', enabled = () => true, allowSoftware = false, pantheon = () => 'greek', onLive = () => {}, load = loadScene } = {}) {
   let scene = null;
   let canvas = null;
   let wrap = null; // the canvas and the shade over it that keeps the menu's text readable
@@ -163,7 +163,7 @@ export function createLiveBackdrop(container, { quality = () => 'medium', enable
     try {
       const { MenuScene, Renderer } = await load();
       if (my !== token || !canvas) return;
-      scene = new MenuScene({ canvas, Renderer, quality: quality() || 'medium' });
+      scene = new MenuScene({ canvas, Renderer, quality: quality() || 'medium', pantheon: pantheon() || 'greek' });
       onResize();
       window.addEventListener('resize', onResize);
       last = 0;

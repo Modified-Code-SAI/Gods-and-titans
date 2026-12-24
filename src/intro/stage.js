@@ -44,9 +44,10 @@ function clearForest(map, { x0, y0, x1, y1 }) {
   }
 }
 
-function stageSetup(peaceful = false) {
+function stageSetup(peaceful = false, pantheon = 'greek') {
+  const panId = peaceful && PANTHEONS[pantheon] ? pantheon : 'greek';
   const players = [
-    { index: 0, name: 'Athens', team: 1, pantheon: 'greek', color: PLAYER_COLORS[0], kind: 'human', difficulty: null },
+    { index: 0, name: panId === 'greek' ? 'Athens' : PANTHEONS[panId].name, team: 1, pantheon: panId, color: PLAYER_COLORS[0], kind: 'human', difficulty: null },
   ];
   if (!peaceful) players.push({ index: 1, name: 'Midgard', team: 2, pantheon: 'norse', color: PLAYER_COLORS[1], kind: 'human', difficulty: null });
   return {
@@ -62,11 +63,15 @@ export class IntroStage {
    * @param {object} [o]
    * @param {number} [o.density] 1 is the whole cast; less (low quality) thins the armies and the crowd
    * @param {boolean} [o.peaceful] only the village at work: no armies and no cues (the title screen's live backdrop)
+   * @param {string} [o.pantheon] pantheon id for peaceful title-screen showcase (defaults to 'greek')
+   * @param {boolean} [o.showcase] when peaceful, also place the pantheon's patron god & guardian creature on the plaza
    */
-  constructor({ density = 1, peaceful = false } = {}) {
+  constructor({ density = 1, peaceful = false, pantheon = 'greek', showcase = false } = {}) {
     this.density = Math.max(0.3, Math.min(1, density));
     this.peaceful = !!peaceful;
-    this.setup = stageSetup(this.peaceful);
+    this.pantheon = this.peaceful && PANTHEONS[pantheon] ? pantheon : 'greek';
+    this.showcase = this.peaceful && !!showcase;
+    this.setup = stageSetup(this.peaceful, this.pantheon);
     const mapData = generateMap(mapOptions(this.setup));
     mapData.camps = []; // no neutral creatures: the cast is the film's own
     clearForest(mapData, GLADE);
@@ -193,9 +198,28 @@ export class IntroStage {
     this.anchors.lineup = { x: this.anchors.field.x + 16, y: this.anchors.field.y - 12 };
 
     this.populateVillage(tc, mine, placed, [site, site2].filter(Boolean));
-    if (this.peaceful) return;
+    if (this.peaceful) {
+      if (this.showcase) this.populateShowcase(tc);
+      return;
+    }
     this.populateArmies();
     this.scheduleCues();
+  }
+
+  /** Place the pantheon's patron god (Lv.4 divine aura) and a mythic guardian on the sunlit plaza. */
+  populateShowcase(tc) {
+    const pan = PANTHEONS[this.pantheon];
+    if (!pan) return;
+    const w = this.world;
+    const temple = this.anchors.temple || { x: tc.x + 3.5, y: tc.y + 8.5 };
+    const patron = pan.gods && pan.gods[0];
+    if (patron) {
+      w.spawnUnit(greek, patron.id, (tc.x + temple.x) * 0.5, (tc.y + temple.y) * 0.5 - 0.6, { silent: true, level: 4 });
+    }
+    const beast = pan.creatures && pan.creatures[0];
+    if (beast) {
+      w.spawnUnit(greek, beast.id, tc.x + 3.2, tc.y + 2.6, { silent: true });
+    }
   }
 
   populateVillage(tc, mine, placed, sites) {

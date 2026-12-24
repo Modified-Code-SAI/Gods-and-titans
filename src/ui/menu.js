@@ -191,13 +191,34 @@ export function createMenu({ root, onStart, onIntro = null, onLoad = null, onRep
   const search = typeof location !== 'undefined' ? location.search : '';
   const liveOk = liveWanted({ search, webdriver: typeof navigator !== 'undefined' && !!navigator.webdriver });
   const liveForced = new URLSearchParams(search).get('livemenu') === '1';
-  const live = createLiveBackdrop(sky, { quality: () => getSettings().quality, enabled: () => liveOk && getSettings().liveMenu !== false, allowSoftware: liveForced,
+  const pickInitialRealm = () => {
+    const pxp = (getProgression() && getProgression().pantheonXp) || {};
+    let bestId = 'greek';
+    let bestXp = 0;
+    for (const p of PANTHEON_LIST) {
+      const xp = pxp[p.id] || 0;
+      if (xp > bestXp) { bestXp = xp; bestId = p.id; }
+    }
+    return bestId;
+  };
+  let showcaseRealm = pickInitialRealm();
+  const live = createLiveBackdrop(sky, { quality: () => getSettings().quality, enabled: () => liveOk && getSettings().liveMenu !== false, allowSoftware: liveForced, pantheon: () => showcaseRealm,
     // behind the live picture the painted sky need not animate; toggle .has-live so the title transitions to an editorial rail
     onLive: (on) => {
       root.classList.toggle('has-live', !!on);
       if (on) backdrop.stop();
       else if (!root.hidden) backdrop.start();
     } });
+  const cycleShowcaseRealm = () => {
+    const idx = PANTHEON_LIST.findIndex((p) => p.id === showcaseRealm);
+    showcaseRealm = PANTHEON_LIST[(idx + 1) % PANTHEON_LIST.length].id;
+    sfx.play('select');
+    if (live.running || live.shown) {
+      live.stop();
+      live.start();
+    }
+    return showcaseRealm;
+  };
   onSettingsChange((st, changed) => {
     if (root.hidden) return;
     if (changed.includes('quality') && live.running) {
@@ -605,6 +626,29 @@ export function createMenu({ root, onStart, onIntro = null, onLoad = null, onRep
     const off = onSettingsChange((s) => (nameEl.textContent = s.name));
     const isTouchNotice = titleNotice && titleNotice.startsWith('Touch controls:');
     const showNewsDot = hasUnreadNews() && !newcomer;
+    const realmIco = h('span.mw-realm-ico', { 'aria-hidden': 'true' });
+    const realmName = h('b.mw-realm-name');
+    const realmGod = h('span.mw-realm-god');
+    const syncRealmPill = () => {
+      const pan = PANTHEON_LIST.find((p) => p.id === showcaseRealm) || PANTHEON_LIST[0];
+      setChildren(realmIco, pantheonEmblem(pan.id));
+      realmName.textContent = pan.name;
+      realmGod.textContent = pan.gods && pan.gods[0] ? pan.gods[0].name : '';
+    };
+    syncRealmPill();
+    const realmPill = h('button.mw-live-realm', {
+      type: 'button',
+      title: 'Cycle the live 3D title capital across all 10 pantheons',
+      onclick: () => {
+        cycleShowcaseRealm();
+        syncRealmPill();
+      },
+    },
+    realmIco,
+    h('span.mw-realm-meta',
+      h('small.mw-realm-kicker', 'Live Realm'),
+      h('span.mw-realm-line', realmName, h('span.mw-realm-sep', '·'), realmGod)),
+    h('span.mw-realm-next', { 'aria-hidden': 'true' }, '↻'));
     const el = h('div.mw-title-screen',
       h('header.mw-hero',
         h('div.mw-crest', { 'aria-hidden': 'true' },
@@ -643,6 +687,7 @@ export function createMenu({ root, onStart, onIntro = null, onLoad = null, onRep
           h('button.mw-btn.mw-btn--small', { type: 'button', onclick: () => go('settings') }, 'Settings'),
         ),
       ),
+      realmPill,
       h('footer.mw-title-foot',
         h('span.mw-foot-item', 'Playing as ', nameEl, ' · ', h('button.mw-link', { type: 'button', onclick: () => go('settings') }, 'change')),
         h('span.mw-foot-item.mw-foot-stats', `${PANTHEON_LIST.length} pantheons · ${counts.gods} gods · ${PANTHEON_LIST.length} titans · ${counts.creatures} mythical creatures`),

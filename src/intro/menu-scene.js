@@ -37,9 +37,12 @@ export class MenuScene {
    * @param {Function} o.Renderer the GameRenderer class
    * @param {'low'|'medium'|'high'|'ultra'} [o.quality]
    * @param {object} [o.webgl] an existing WebGL renderer (tests)
+   * @param {string} [o.pantheon] pantheon id to showcase on the live title screen
+   * @param {boolean} [o.showcase] place the pantheon's patron god & mythic guardian on the plaza
    */
-  constructor({ canvas, Renderer, quality = 'medium', webgl = null }) {
-    this.stage = new IntroStage({ density: quality === 'low' ? 0.6 : 1, peaceful: true });
+  constructor({ canvas, Renderer, quality = 'medium', webgl = null, pantheon = 'greek', showcase = true }) {
+    this.stage = new IntroStage({ density: quality === 'low' ? 0.6 : 1, peaceful: true, pantheon, showcase });
+    this.pantheon = this.stage.pantheon;
     // a few seconds of the village at work before the renderer builds, so workers are already busy on frame 1
     for (let i = 0; i < 40; i++) this.stage.advance(0.1);
     this.t = 0;
