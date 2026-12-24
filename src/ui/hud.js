@@ -1106,6 +1106,11 @@ export class Hud {
       const rAb = ge.def && Array.isArray(ge.def.abilities) ? ge.def.abilities.find((a) => a.key === 'R') : null;
       const ultUnlocked = !!rAb && (ge.isTitan || glv >= (rAb.unlockLevel || 4));
       const ultReady = ultUnlocked && !((g.cd && g.cd[rAb.id]) > 0);
+      const ultTip = rAb ? `${rAb.name} ready (R)` : 'Ultimate ready (R)';
+      if (ge.ultTitle !== ultTip) {
+        ge.ultTitle = ultTip;
+        ge.ult.title = ultTip;
+      }
       setHidden(ge.ult, !ultReady);
       setClass(ge.b, 'is-ult-ready', ultReady);
       setClass(ge.b, 'is-selected', sel.has(ge.id));

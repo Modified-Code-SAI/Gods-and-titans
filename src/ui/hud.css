@@ -228,7 +228,10 @@
 .hud-god:hover { border-color: var(--mw-gold); box-shadow: 0 0 0.9em rgba(227, 184, 79, 0.45); }
 .hud-god.is-titan { border-color: rgba(196, 134, 255, 0.78); }
 .hud-god.is-titan .hud-god-icon { background: radial-gradient(circle at 50% 38%, rgba(200, 140, 255, 0.38), rgba(24, 16, 40, 0.94) 72%); }
-.hud-god.is-ult-ready { box-shadow: 0 0 0 1px rgba(255, 224, 118, 0.6), 0 0 0.95em rgba(242, 198, 86, 0.45); }
+.hud-god.is-ult-ready {
+  border-color: rgba(255, 228, 128, 0.9);
+  box-shadow: 0 0 0 1px rgba(255, 224, 118, 0.72), 0 0 1.05em rgba(245, 202, 86, 0.58);
+}
 .hud-god.is-selected { border-color: var(--mw-gold-hi); box-shadow: 0 0 0 1px var(--mw-gold), 0 0 1em rgba(255, 210, 110, 0.55); }
 .hud-god.is-hurt .hud-god-icon { animation: hud-pulse 0.9s ease-in-out infinite; }
 .hud-god-ult {
@@ -247,6 +250,14 @@
   background: linear-gradient(180deg, #fff6bf, #f2b738);
   border: 1px solid #4a2a04;
   box-shadow: 0 0 8px rgba(255, 214, 96, 0.85);
+  animation: hud-ult-pip 2.1s ease-in-out infinite;
+}
+@keyframes hud-ult-pip {
+  0%, 100% { transform: scale(1); box-shadow: 0 0 6px rgba(255, 214, 96, 0.75); }
+  50% { transform: scale(1.12); box-shadow: 0 0 13px rgba(255, 232, 132, 1); }
+}
+@media (prefers-reduced-motion: reduce) {
+  .hud-god-ult { animation: none; }
 }
 .hud-god-ult[hidden] { display: none; }
 .hud-god-icon {

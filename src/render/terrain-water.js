@@ -24,6 +24,7 @@
 import * as THREE from 'three';
 import { FOW_UNIFORMS, FOW_PARS_FRAGMENT } from './fog.js';
 import { WORLD_UNIFORMS } from './shading.js';
+import { WIND_UNIFORMS } from './models/foliage-shader.js';
 import { WATER_LEVEL, FIELD_RES, groundField } from './ground-field.js';
 
 export { WATER_LEVEL };
@@ -69,6 +70,7 @@ uniform vec3 uSkyAmbient;
 uniform float uNight;
 uniform float uWetness;
 uniform float uSnow;
+uniform vec4 uWind;
 uniform vec3 uShallow;
 uniform vec3 uMid;
 uniform vec3 uDeep;
@@ -103,10 +105,16 @@ void main() {
   float depth = vDepth - 0.06 * ( nz - 0.35 ) - 0.012 * sin( t * 1.1 + p.x * 0.8 + p.y * 0.6 );
   float calm = 0.35 + 0.65 * smoothstep( 0.0, 0.14, depth );
 
-  // ---- surface normal
-  vec2 slope = ( texture2D( uFx, p * 0.19 + vec2( t * 0.027, t * 0.016 ) ).rg - 0.5 ) * 0.3;
+  // ---- surface normal (wind-steered ripples and gale chop)
+  vec2 wDir = normalize( uWind.xy + vec2( 0.001, 0.0 ) );
+  vec2 wPerp = vec2( -wDir.y, wDir.x );
+  float windStr = clamp( uWind.z, 0.35, 2.2 );
+  float wFlow = 0.76 + 0.32 * windStr;
+  float wChop = 0.78 + 0.3 * windStr;
+  vec2 slope = ( texture2D( uFx, p * 0.19 - wDir * ( t * 0.032 * wFlow ) ).rg - 0.5 ) * 0.3 * wChop;
   #ifdef WATER_HQ
-    slope += ( texture2D( uFx, p * vec2( 0.31, 0.29 ) + vec2( - t * 0.021, t * 0.033 ) + 0.41 ).gr - 0.5 ) * 0.22;
+    vec2 crossDir = normalize( wDir * 0.45 + wPerp * 0.85 );
+    slope += ( texture2D( uFx, p * vec2( 0.31, 0.29 ) - crossDir * ( t * 0.036 * wFlow ) + 0.41 ).gr - 0.5 ) * 0.22 * wChop;
   #endif
   if ( uWetness > 0.04 ) {
     // animated concentric raindrop ring ripples across water during showers
@@ -120,7 +128,7 @@ void main() {
     vec2 dir = local / max( dist, 0.001 );
     slope += dir * ring * mask * uWetness * 0.22;
   }
-  slope = slope * calm + swell( p, t ) * calm;
+  slope = slope * calm + swell( p, t ) * calm * ( 0.8 + 0.25 * windStr );
   vec3 N = normalize( vec3( - slope.x, 1.0, - slope.y ) );
   vec3 V = normalize( cameraPosition - vWPos );
   float NdV = saturate( dot( N, V ) );
@@ -204,6 +212,9 @@ void main() {
   float band = smoothstep( 0.7, 0.86, fract( phase ) ) * ( 1.0 - smoothstep( 0.86, 1.0, fract( phase ) ) );
   band *= ( 1.0 - smoothstep( 0.04, 0.17, depth ) ) * smoothstep( 0.32, 0.6, fn );
   float foam = saturate( edge * lace + band * 0.45 );
+  // storm-driven whitecap crest foam on steep open-water swells
+  float whitecap = smoothstep( 0.22, 0.44, length( slope ) ) * smoothstep( 0.14, 0.32, depth ) * smoothstep( 1.05, 1.75, windStr ) * smoothstep( 0.42, 0.72, fn2 );
+  foam = saturate( foam + whitecap * 0.58 );
   // a faint shadow just behind each band reads as a wave lip
   alpha = saturate( alpha + band * 0.1 );
 
@@ -311,6 +322,7 @@ export function buildWater(map, { fx, noise, time = { value: 0 }, hq = true, fie
   uniforms.uNight = shared('uNight', () => 0);
   uniforms.uWetness = shared('uWetness', () => 0);
   uniforms.uSnow = shared('uSnow', () => 0);
+  uniforms.uWind = WIND_UNIFORMS.uWind;
   uniforms.uFx = { value: fx };
   uniforms.uNoise = { value: noise };
   uniforms.uFowTex = FOW_UNIFORMS.uFowTex;

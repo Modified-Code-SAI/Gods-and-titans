@@ -53,3 +53,24 @@ test('the block: a sample caption, or the veil for Random', () => {
   assert.match(p.caption.textContent, /drawn at random/);
   p.cleanup();
 });
+
+test('coastal water tiles adjacent to land get a brighter cartographic shoreline edge', () => {
+  const map = {
+    width: 4,
+    terrain: new Uint8Array([
+      2, 2, 2, 2,
+      2, 2, 0, 0,
+      2, 2, 0, 0,
+      2, 2, 2, 2,
+    ]),
+    heights: null,
+    starts: [],
+    mines: [],
+    sacred: [],
+  };
+  const img = paintPreview(map, []);
+  // (0,0) is deep water; (1,1) borders land at (2,1)
+  const deepIdx = (0 * img.width + 0) * 4;
+  const coastIdx = (2 * img.width + 2) * 4;
+  assert.ok(img.data[coastIdx + 2] > img.data[deepIdx + 2] + 15, 'coastal water blue/turquoise channel brighter than open water');
+});

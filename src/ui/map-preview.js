@@ -67,6 +67,17 @@ export function paintPreview(map, colors = []) {
         shade = t === TERRAIN.WATER ? 0.85 + Math.max(-0.6, h0) * 0.35 : 0.9 + h0 * 0.25 + (h0 - h1) * 0.6;
       }
       const c = [base[0] * shade, base[1] * shade, base[2] * shade];
+      if (t === TERRAIN.WATER) {
+        const coast = (tx > 0 && T[ty * n + tx - 1] !== TERRAIN.WATER)
+          || (tx + 1 < n && T[ty * n + tx + 1] !== TERRAIN.WATER)
+          || (ty > 0 && T[(ty - 1) * n + tx] !== TERRAIN.WATER)
+          || (ty + 1 < n && T[(ty + 1) * n + tx] !== TERRAIN.WATER);
+        if (coast) {
+          c[0] = c[0] * 0.64 + 154 * 0.36;
+          c[1] = c[1] * 0.64 + 212 * 0.36;
+          c[2] = c[2] * 0.64 + 232 * 0.36;
+        }
+      }
       for (let y = 0; y < SCALE; y++) for (let x = 0; x < SCALE; x++) put(tx * SCALE + x, ty * SCALE + y, c);
     }
   }
