@@ -95,6 +95,9 @@ export function buildRewardCeremony(rw, { onWarCouncil = null } = {}) {
   const milestoneNodes = (rw.unlockedMilestones || []).map((m) => el('div', 'hud-rw-banner is-chest',
     el('span', 'hud-rw-banner-ico', m.icon || '🏆'),
     el('span', null, el('b', null, `Star Milestone Chest: ${m.name}! `), `${m.stars}★ reached — ${m.reward}`)));
+  const trialNodes = (rw.unlockedTrialMilestones || []).map((m) => el('div', 'hud-rw-banner is-chest',
+    el('span', 'hud-rw-banner-ico', m.icon || '🐉'),
+    el('span', null, el('b', null, `Trial Milestone Chest: ${m.name}! `), `Wave ${m.wave} reached — ${m.reward}`)));
   const relicNodes = (rw.newlyUnlockedRelics || []).map((r) => {
     if (!r) return null;
     const equipped = Array.isArray(prog.equippedRelics) && prog.equippedRelics.includes(r.id);
@@ -159,6 +162,7 @@ export function buildRewardCeremony(rw, { onWarCouncil = null } = {}) {
     favorChips.length ? el('div', 'hud-rw-chips', ...favorChips) : null,
     ...bountyNodes,
     ...milestoneNodes,
+    ...trialNodes,
     ...relicNodes);
 
   return {

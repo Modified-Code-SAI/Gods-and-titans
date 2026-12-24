@@ -6,7 +6,7 @@
 //    whenever you command that Pantheon in Campaign missions.
 import { h, setChildren } from './menu-dom.js';
 import { PANTHEON_LIST } from '../data/index.js';
-import { PANTHEON_MASTERY_PERKS, pantheonMastery } from '../data/progression.js';
+import { PANTHEON_MASTERY_PERKS, TRIAL_MILESTONES, pantheonMastery } from '../data/progression.js';
 import { BOUNTY_CATEGORIES, MYTHIC_BOUNTY_BY_ID } from '../data/bounties.js';
 import { getBounties, claimBounty, rerollBounty, readyBountyCount } from '../game/bounties.js';
 import { getProgression } from '../game/progression.js';
@@ -86,7 +86,18 @@ export function renderBountiesAndMastery({ onChanged = null } = {}) {
         h('div.mw-bounty-foot', action));
     }).filter(Boolean);
 
-    // 2) 10 Pantheons Mastery Track
+    // 2) Trial of the Titans Endless Wave Milestones
+    const bestWave = prog.bestTrialWave || 0;
+    const nextTrial = TRIAL_MILESTONES.find((m) => bestWave < m.wave && !(prog.claimedTrialMilestones && prog.claimedTrialMilestones[m.id]));
+    const trialRow = h('div.mw-wc-milestones.is-trial', TRIAL_MILESTONES.map((m) => {
+      const done = bestWave >= m.wave || !!(prog.claimedTrialMilestones && prog.claimedTrialMilestones[m.id]);
+      return h('div.mw-wc-ms', { class: done ? 'is-done' : '', title: `${m.name}: survive Wave ${m.wave} in Trial of the Titans for ${m.reward}` },
+        h('span.mw-wc-ms-ico', done ? '✅' : m.icon),
+        h('b.mw-wc-ms-stars', `Wave ${m.wave}`),
+        h('span.mw-wc-ms-rew', `+${fmt(m.favor)} ✨`));
+    }));
+
+    // 3) 10 Pantheons Mastery Track
     const totalPerksUnlocked = PANTHEON_LIST.reduce((sum, p) => {
       const m = pantheonMastery(p.id, (prog.pantheonXp && prog.pantheonXp[p.id]) || 0);
       return sum + PANTHEON_MASTERY_PERKS.filter((pk) => m.level >= pk.level).length;
@@ -125,6 +136,11 @@ export function renderBountiesAndMastery({ onChanged = null } = {}) {
           h('span.mw-wc-sec-sub', `${fmt(state.completedTotal)} fulfilled · Progresses in Campaign, Skirmish, Daily & Trial`)),
         claimFlash ? h('div.mw-bounty-toast', { role: 'status' }, h('span', '✨'), h('b', claimFlash)) : null,
         h('div.mw-bounty-grid', ...cards)),
+      h('div.mw-wc-section',
+        h('div.mw-wc-sec-head',
+          h('h3.mw-label', `Trial of the Titans — Wave Chests (Best: Wave ${bestWave})`),
+          h('span.mw-wc-sec-sub', nextTrial ? `Reach Wave ${nextTrial.wave} for ${nextTrial.name} (${nextTrial.reward})` : 'All Endless Trial Chests Claimed!')),
+        trialRow),
       h('div.mw-wc-section',
         h('div.mw-wc-sec-head',
           h('h3.mw-label', `Pantheon Mastery Perks (${totalPerksUnlocked} / ${PANTHEON_LIST.length * PANTHEON_MASTERY_PERKS.length} Unlocked)`),

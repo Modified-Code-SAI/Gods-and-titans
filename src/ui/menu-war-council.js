@@ -4,7 +4,7 @@
 import { h, setChildren } from './menu-dom.js';
 import {
   STAR_MILESTONES, WAR_COUNCIL_BRANCHES, WAR_COUNCIL_UPGRADES, WAR_COUNCIL_BY_ID,
-  CHAPTER_RELICS, MAX_EQUIPPED_RELICS,
+  CHAPTER_RELICS, CHAPTER_RELIC_BY_ID, MAX_EQUIPPED_RELICS,
 } from '../data/progression.js';
 import { CHAPTER_BY_ID } from '../data/campaign.js';
 import { CODEX_ENTRIES, isCodexUnlocked, codexStats } from '../data/saga-lore.js';
@@ -40,7 +40,56 @@ export function renderWarCouncil({ onChanged = null } = {}) {
         h('span.mw-wc-ms-rew', `+${fmt(m.favor)}`));
     }));
 
-    // 2) Legendary Chapter Relics (equip up to 3)
+    // 2) Legendary Chapter Relics (3-Slot Active Loadout Deck + 10-Relic Gallery)
+    const equippedIds = (state.equippedRelics || []).filter((id) => unlockedRelics.has(id) && CHAPTER_RELIC_BY_ID[id]);
+    const availableToAuto = [...unlockedRelics].filter((id) => !equipped.has(id));
+    const slotsRow = h('div.mw-wc-slots', Array.from({ length: MAX_EQUIPPED_RELICS }, (_, idx) => {
+      const rid = equippedIds[idx];
+      const rel = rid ? CHAPTER_RELIC_BY_ID[rid] : null;
+      if (rel) {
+        return h('button.mw-wc-slot.is-filled', {
+          type: 'button',
+          title: `${rel.name} — ${rel.description} (Click to unequip)`,
+          onclick: () => {
+            const res = toggleEquipRelic(rel.id);
+            if (res.ok) {
+              sfx.play('click');
+              rebuild();
+              if (onChanged) onChanged();
+            }
+          },
+        },
+        h('span.mw-wc-slot-ico', rel.icon),
+        h('span.mw-wc-slot-text',
+          h('small', `Slot ${idx + 1} · Active`),
+          h('b', rel.name)),
+        h('span.mw-wc-slot-x', { 'aria-hidden': 'true' }, '×'));
+      }
+      return h('div.mw-wc-slot.is-empty',
+        h('span.mw-wc-slot-ico', '💎'),
+        h('span.mw-wc-slot-text',
+          h('small', `Slot ${idx + 1} · Empty`),
+          h('span', availableToAuto.length ? 'Pick a relic below' : 'Unlock relics via Campaign')));
+    }));
+
+    const autoEquipBtn = equippedIds.length < MAX_EQUIPPED_RELICS && availableToAuto.length > 0
+      ? h('button.mw-btn.mw-btn--small.mw-btn--ghost.mw-wc-auto-btn', {
+        type: 'button',
+        onclick: () => {
+          let added = 0;
+          for (const rid of availableToAuto) {
+            if (equippedIds.length + added >= MAX_EQUIPPED_RELICS) break;
+            if (toggleEquipRelic(rid).ok) added++;
+          }
+          if (added > 0) {
+            sfx.play('boon');
+            rebuild();
+            if (onChanged) onChanged();
+          }
+        },
+      }, '✨ Auto-Equip')
+      : null;
+
     const relicCards = CHAPTER_RELICS.map((r) => {
       const open = unlockedRelics.has(r.id);
       const isEq = equipped.has(r.id);
@@ -162,7 +211,10 @@ export function renderWarCouncil({ onChanged = null } = {}) {
       h('div.mw-wc-section',
         h('div.mw-wc-sec-head',
           h('h3.mw-label', `Legendary Chapter Relics (${equipped.size}/${MAX_EQUIPPED_RELICS} active)`),
-          h('span.mw-wc-sec-sub', 'Equip up to three ancient relics to shape your battle loadout.')),
+          h('div.mw-wc-sec-actions',
+            h('span.mw-wc-sec-sub', 'Equip up to three ancient relics to shape your battle loadout.'),
+            autoEquipBtn)),
+        slotsRow,
         h('div.mw-wc-relics', ...relicCards)));
   }
 

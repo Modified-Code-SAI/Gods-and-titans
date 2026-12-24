@@ -73,6 +73,7 @@ export function campaignScreen({ go, onBegin, mission = null, tab = 'map', makeV
   const councilView = h('div.mw-room-view');
   const bountiesView = h('div.mw-room-view');
   const codexView = h('div.mw-room-view');
+  const scrollBox = h('div.mw-scroll', mapView, councilView, bountiesView, codexView);
   let shownChapter = null;
   let items = [];
   let map = null;
@@ -130,6 +131,7 @@ export function campaignScreen({ go, onBegin, mission = null, tab = 'map', makeV
     councilView.hidden = id !== 'council';
     bountiesView.hidden = id !== 'bounties';
     codexView.hidden = id !== 'codex';
+    scrollBox.scrollTop = 0;
     renderSagaBar();
     if (id === 'council') {
       heading.textContent = 'War Council & Relics';
@@ -318,7 +320,7 @@ export function campaignScreen({ go, onBegin, mission = null, tab = 'map', makeV
     h('section.mw-panel.mw-howto-panel.mw-campaign-panel',
       h('header.mw-panel-head', backBtn, heading, h('span.mw-head-spacer')),
       h('div.mw-warroom-bar', roomTabsEl, sagaStrip),
-      h('div.mw-scroll', mapView, councilView, bountiesView, codexView)));
+      scrollBox));
 
   const focus = renderBriefing();
   setTab(activeTab);

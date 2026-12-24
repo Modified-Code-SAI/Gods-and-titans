@@ -191,6 +191,15 @@ export const STAR_MILESTONES = Object.freeze([
   { id: 'stars_150', stars: 150, favor: 1000, icon: '💎', name: 'Eternal Pantheon', reward: '+1,000 Divine Favor' },
 ]);
 
+/** One-time Trial of the Titans endless wave milestone chests. */
+export const TRIAL_MILESTONES = Object.freeze([
+  { id: 'trial_w3', wave: 3, favor: 120, icon: '🛡️', name: 'First Stand', reward: '+120 Divine Favor' },
+  { id: 'trial_w5', wave: 5, favor: 220, icon: '🐉', name: 'Titan Slayer', reward: '+220 Divine Favor' },
+  { id: 'trial_w10', wave: 10, favor: 380, icon: '🔥', name: 'Twin Calamity', reward: '+380 Divine Favor' },
+  { id: 'trial_w15', wave: 15, favor: 550, icon: '⚡', name: 'Unbroken Bastion', reward: '+550 Divine Favor' },
+  { id: 'trial_w20', wave: 20, favor: 900, icon: '👑', name: 'Eternal Sentinel', reward: '+900 Divine Favor' },
+]);
+
 /** The four War Council / Divine Forge persistent upgrade branches. */
 export const WAR_COUNCIL_BRANCHES = Object.freeze([
   { id: 'warfare', name: 'Warfare', icon: '⚔️', desc: 'Sharpen mortal steel, swift formations, and siege might.' },

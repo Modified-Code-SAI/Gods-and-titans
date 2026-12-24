@@ -455,6 +455,21 @@ export class VFXSystem {
     this.add.setFadeIn(p, 0.18);
   }
 
+  /** Ascending divine aura spark emitted around Level 4+ Ultimate Gods and Titans. Zero extra draw calls. */
+  spawnHeroSpark({ x, y, h = 1.6, radius = 0.7, color = null } = {}) {
+    if (this.disposed || this.budget < 0.6 || !Number.isFinite(x) || !Number.isFinite(y)) return;
+    const a = Math.random() * TAU;
+    const rad = rnd(0.2, Math.max(0.45, radius * 1.1));
+    const wy = this.ground(x, y) + rnd(0.3, Math.max(0.9, h * 0.75));
+    const col = color || COLORS.goldCore;
+    const p = this.add.add(
+      x + Math.cos(a) * rad, wy, y + Math.sin(a) * rad,
+      -Math.sin(a) * 0.24, rnd(0.55, 1.15), Math.cos(a) * 0.24,
+      rnd(0.85, 1.5), rnd(0.12, 0.22), 0.03, col, 0.64, CELL.STAR, -0.06, 0.38,
+    );
+    this.add.setFadeIn(p, 0.2);
+  }
+
   /** spawnDust without the argument object (used inside update). */
   dustAt(x, y, s) {
     const gz = this.ground(x, y);

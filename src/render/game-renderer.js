@@ -2244,12 +2244,32 @@ export class GameRenderer {
       // pips would be bigger than it is)
       if (e.rk > 0 && !v.far) this.status.addRank(v.x, v.gh + v.height + 0.48 * zk, v.y, e.rk, 0.7 * ck, fade);
       const isHero = v.def.class === 'god' || v.def.class === 'titan';
-      if (isHero && this.lightPools) {
+      const ascendedHero = (v.def.class === 'god' && (e.lv || 1) >= 4) || v.def.class === 'titan';
+      if (isHero) {
         const heroEl = (v.def.attack && v.def.attack.element) || (v.def.abilities && v.def.abilities[0] && v.def.abilities[0].element) || 'holy';
         const heroCol = ELEMENT_POOL_COLORS[heroEl] || ELEMENT_POOL_COLORS.holy;
-        const heroR = v.def.class === 'titan' ? 4.4 : 2.9;
-        const heroAmp = (this.quality === 'low' ? 0.36 : 0.32) * fade * (0.78 + 0.42 * WORLD_UNIFORMS.uLamp.value);
-        this.lightPools.add(v.x, v.gh + 0.045, v.y, heroR, heroCol, heroAmp, 1.8 + (v.id % 13) * 0.53);
+        if (this.lightPools) {
+          const heroR = (v.def.class === 'titan' ? 4.4 : 2.9) + (ascendedHero ? 0.5 : 0);
+          const heroAmp = (this.quality === 'low' ? 0.36 : 0.32) * (ascendedHero ? 1.24 : 1) * fade * (0.78 + 0.42 * WORLD_UNIFORMS.uLamp.value);
+          this.lightPools.add(v.x, v.gh + 0.045, v.y, heroR, heroCol, heroAmp, 1.8 + (v.id % 13) * 0.53);
+        }
+        // Level 4+ Ultimate Gods & Titans wear a pulsing ornate divine aura ring and rising elemental sparks
+        if (ascendedHero && !v.far) {
+          const auraR0 = v.radius * (selected ? 1.56 : 1.38) + 0.22;
+          const auraR = auraR0 * ringRadius;
+          const auraY = v.air ? v.gh + AIR_RING_LIFT - 0.02 : v.gh + 0.045 + auraR * 0.12 * (1 - n.y) * 4;
+          const auraLine = Math.max(0.85, auraR0 * 0.48) * ringLine;
+          _c.copy(heroCol).lerp(POOL_SACRED, 0.38);
+          rings.add(v.x, auraY, v.y, n, auraR, _c, (selected ? 0.34 : 0.48) * fade, 0.055 * auraLine, 0.42, -1);
+          if (this.quality !== 'low' && zd < 52 && this.vfx && this.vfx.budget > 0.65) {
+            if (v.auraCd === undefined) v.auraCd = ((v.id * 23) % 100) * 0.01;
+            v.auraCd -= dt;
+            if (v.auraCd <= 0) {
+              v.auraCd = v.def.class === 'titan' ? 0.34 : 0.52;
+              this.vfx.spawnHeroSpark({ x: v.x, y: v.y, h: v.height, radius: v.radius, color: _c });
+            }
+          }
+        }
       }
       if (selected || hovered) {
         const col = RELATION_COLORS[v.relation] || RELATION_COLORS.neutral;

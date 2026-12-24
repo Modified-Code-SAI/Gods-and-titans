@@ -543,8 +543,8 @@ kbd {
 .mw-orn.is-r { right: 1.2em; }
 .mw-btn--menu:hover:not(:disabled) .mw-orn, .mw-btn--menu:focus-visible .mw-orn { opacity: 0.9; transform: translateY(-50%) scale(1); }
 .mw-btn--menu.mw-btn--primary .mw-orn { color: #6b4210; }
-.mw-nav-row { display: flex; flex-wrap: nowrap; gap: 0.55em; margin-top: 0.15em; }
-.mw-nav-row .mw-btn { flex: 1 1 auto; padding: 0.58em 0.72em; font-size: max(0.8em, var(--mw-min-text)); letter-spacing: 0.1em; white-space: nowrap; }
+.mw-nav-row { display: flex; flex-wrap: wrap; justify-content: center; gap: 0.45em 0.55em; margin-top: 0.15em; }
+.mw-nav-row .mw-btn { flex: 0 1 auto; min-width: max-content; padding: 0.55em 0.82em; font-size: max(0.8em, var(--mw-min-text)); letter-spacing: 0.08em; white-space: nowrap; }
 .mw-nav-row .mw-warcouncil-btn, .mw-nav-row .mw-career-btn, .mw-nav-row .mw-news-btn { overflow: visible; }
 .mw-title-foot {
   grid-row: 4;
@@ -1637,6 +1637,7 @@ kbd {
 .mw-wc-sec-head { display: flex; align-items: baseline; justify-content: space-between; gap: 0.8em; flex-wrap: wrap; }
 .mw-wc-sec-sub { font-size: max(0.82em, var(--mw-min-text)); color: var(--mw-ink-mute); }
 .mw-wc-milestones { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); gap: 0.4em; }
+.mw-wc-milestones.is-trial { grid-template-columns: repeat(5, minmax(0, 1fr)); }
 .mw-wc-ms {
   display: flex;
   flex-direction: column;
@@ -1652,6 +1653,32 @@ kbd {
 .mw-wc-ms-ico { font-family: var(--mw-emoji); font-size: 1.1em; }
 .mw-wc-ms-stars { font: 700 max(0.82em, var(--mw-min-text))/1.1 var(--mw-font-ui); color: var(--mw-gold-hi); }
 .mw-wc-ms-rew { font-size: max(0.74em, 11px); color: var(--mw-ink-dim); }
+.mw-wc-sec-actions { display: flex; align-items: center; gap: 0.65em; flex-wrap: wrap; }
+.mw-wc-slots { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 0.48em; margin-bottom: 0.65em; }
+.mw-wc-slot {
+  display: flex; align-items: center; gap: 0.6em; padding: 0.55em 0.72em; border-radius: 8px;
+  text-align: left; color: var(--mw-ink); font-family: inherit;
+}
+.mw-wc-slot.is-filled {
+  cursor: pointer;
+  border: 1px solid rgba(255, 216, 108, 0.75);
+  background: linear-gradient(180deg, rgba(96, 68, 30, 0.48), rgba(26, 20, 14, 0.92));
+  box-shadow: 0 0 10px rgba(235, 188, 78, 0.18);
+  transition: border-color 0.14s, transform 0.12s;
+}
+.mw-wc-slot.is-filled:hover { border-color: #ffe69a; transform: translateY(-1px); }
+.mw-wc-slot.is-empty {
+  border: 1px dashed rgba(196, 146, 72, 0.35);
+  background: rgba(16, 18, 26, 0.45);
+  color: var(--mw-ink-dim);
+}
+.mw-wc-slot-ico { font-family: var(--mw-emoji); font-size: 1.35em; line-height: 1; flex: none; }
+.mw-wc-slot-text { display: flex; flex-direction: column; min-width: 0; flex: 1; gap: 0.08em; }
+.mw-wc-slot-text small { font: 700 0.72em/1.1 var(--mw-font-ui); letter-spacing: 0.06em; text-transform: uppercase; color: var(--mw-ink-mute); }
+.mw-wc-slot-text b { font: 700 0.9em/1.2 var(--mw-font-display); color: var(--mw-gold-hi); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.mw-wc-slot-text span { font-size: 0.8em; color: var(--mw-ink-dim); }
+.mw-wc-slot-x { font: 700 1.05em/1 var(--mw-font-ui); color: var(--mw-ink-dim); padding: 0.1em 0.3em; border-radius: 4px; }
+.mw-wc-slot.is-filled:hover .mw-wc-slot-x { color: #ff9a7a; background: rgba(255, 120, 90, 0.16); }
 .mw-wc-relics { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 0.48em; }
 .mw-wc-relic {
   display: flex;
@@ -1997,8 +2024,8 @@ kbd {
 .mw-saga-prog-fill { display: block; height: 100%; background: linear-gradient(90deg, #c9922c, #ffe89e); }
 
 @media (max-width: 900px) {
-  .mw-wc-milestones { grid-template-columns: repeat(4, minmax(0, 1fr)); }
-  .mw-wc-relics, .mw-wc-branches, .mw-codex-grid, .mw-bounty-grid, .mw-mastery-grid { grid-template-columns: 1fr; }
+  .mw-wc-milestones, .mw-wc-milestones.is-trial { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+  .mw-wc-slots, .mw-wc-relics, .mw-wc-branches, .mw-codex-grid, .mw-bounty-grid, .mw-mastery-grid { grid-template-columns: 1fr; }
 }
 @media (max-width: 600px) {
   .mw-wc-nodes { grid-template-columns: 1fr; }

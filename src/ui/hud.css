@@ -3549,10 +3549,12 @@
 }
 
 @media (min-width: 2400px) {
-  /* Ultrawide ergonomic 16:9 safe-zone framing so minimap and command card stay in comfortable eye range */
+  /* Ultrawide ergonomic 16:9 safe-zone framing so minimap, roster, objectives, and command card stay in comfortable eye range */
   .hud-top { padding-left: max(1.2em, calc((100vw - 2080px) * 0.5)); padding-right: max(1.2em, calc((100vw - 2080px) * 0.5)); }
   .hud-bottom { padding-left: max(1em, calc((100vw - 2080px) * 0.5)); padding-right: max(1em, calc((100vw - 2080px) * 0.5)); }
   .hud-gods, .hud-workers, .hud-msgs { left: max(0.6em, calc((100vw - 2080px) * 0.5)); }
+  .hud-roster { left: calc(max(0.6em, (100vw - 2080px) * 0.5) + 4.3em); }
+  .hud-tips, .hud-hint { right: max(0.6em, calc((100vw - 2080px) * 0.5)); }
 }
 
 @media (prefers-reduced-motion: reduce) {

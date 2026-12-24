@@ -105,7 +105,8 @@ test('LightPoolLayer transient spell pulses decay cleanly and stormFlashAt stays
   const prevAdd = vfx.add.count;
   vfx.spawnSiteMote({ x: 12, y: 12, color: new THREE.Color(0.3, 0.7, 1.0), contested: true });
   vfx.spawnMineGlint({ x: 14, y: 14 });
-  assert.equal(vfx.add.count, prevAdd + 2, 'sacred site mote and gold mine glint emitted into pooled additive layer');
+  vfx.spawnHeroSpark({ x: 16, y: 16, h: 2.2, radius: 0.9, color: new THREE.Color(1.0, 0.85, 0.4) });
+  assert.equal(vfx.add.count, prevAdd + 3, 'sacred site mote, mine glint, and hero aura spark emitted into pooled additive layer');
   vfx.dispose();
 
   for (const land of Object.keys(LANDSCAPE_MOTE_PROFILES)) {

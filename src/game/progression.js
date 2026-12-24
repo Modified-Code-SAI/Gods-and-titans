@@ -8,7 +8,7 @@ import { CHAPTERS, MISSIONS, chapterOf } from '../data/campaign.js';
 import {
   MAX_EQUIPPED_RELICS, LEVEL_UP_FAVOR, MASTERY_UP_FAVOR, CHAPTER_CLEAR_FAVOR,
   DIFFICULTY_BY_ID, WAR_COUNCIL_BY_ID, CHAPTER_RELICS, CHAPTER_RELIC_BY_ID,
-  STAR_MILESTONES, PANTHEON_MASTERY_PERKS, commanderRank, pantheonMastery, calculateMatchRewards,
+  STAR_MILESTONES, TRIAL_MILESTONES, PANTHEON_MASTERY_PERKS, commanderRank, pantheonMastery, calculateMatchRewards,
 } from '../data/progression.js';
 import { CODEX_ENTRIES } from '../data/saga-lore.js';
 import { getProgress, wonCount, chaptersDone } from './campaign-progress.js';
@@ -30,6 +30,8 @@ export function emptyProgression() {
     missionStars: {}, // missionId -> { stars: 1..3, diff: string, best: seconds }
     claimedMilestones: {}, // milestoneId -> true
     claimedChapters: {}, // chapterId -> true (awards +250 Favor epilogue chest once per chapter)
+    bestTrialWave: 0, // highest Trial of the Titans wave survived
+    claimedTrialMilestones: {}, // trialMilestoneId -> true
     preferredDiff: 'normal',
   };
 }
@@ -82,6 +84,10 @@ export function sanitizeProgression(raw) {
   }
   if (raw.claimedChapters && typeof raw.claimedChapters === 'object') {
     for (const ch of CHAPTERS) if (raw.claimedChapters[ch.id]) out.claimedChapters[ch.id] = true;
+  }
+  out.bestTrialWave = num(raw.bestTrialWave);
+  if (raw.claimedTrialMilestones && typeof raw.claimedTrialMilestones === 'object') {
+    for (const tm of TRIAL_MILESTONES) if (raw.claimedTrialMilestones[tm.id]) out.claimedTrialMilestones[tm.id] = true;
   }
   if (typeof raw.preferredDiff === 'string' && DIFFICULTY_BY_ID[raw.preferredDiff]) out.preferredDiff = raw.preferredDiff;
   return out;
@@ -321,6 +327,20 @@ export function claimMatchRewards(match) {
     }
   }
 
+  // Check Trial of the Titans Endless Wave Milestone Chests
+  const unlockedTrialMilestones = [];
+  if (match.result === 'survival' && Number(match.wave) > 0) {
+    const waveNow = Math.floor(match.wave);
+    if (waveNow > (p.bestTrialWave || 0)) p.bestTrialWave = waveNow;
+    for (const tm of TRIAL_MILESTONES) {
+      if (p.bestTrialWave >= tm.wave && !p.claimedTrialMilestones[tm.id]) {
+        p.claimedTrialMilestones[tm.id] = true;
+        bonusFavor += tm.favor;
+        unlockedTrialMilestones.push(tm);
+      }
+    }
+  }
+
   // Check Chapter Conquered Epilogue Chest (+250 Favor + Newly Unsealed Secret Chronicle!)
   let chapterCleared = null;
   if (match.campaign && match.result === 'victory' && match.mission) {
@@ -371,6 +391,8 @@ export function claimMatchRewards(match) {
     nextMastery,
     masteryGained,
     unlockedMilestones,
+    unlockedTrialMilestones,
+    bestTrialWave: p.bestTrialWave || 0,
     chapterCleared,
     newlyUnlockedRelics,
   };

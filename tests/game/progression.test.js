@@ -4,7 +4,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {
   COMMANDER_MAX_LEVEL, PANTHEON_MAX_LEVEL, MAX_EQUIPPED_RELICS, CHAPTER_CLEAR_FAVOR,
-  WAR_COUNCIL_UPGRADES, CHAPTER_RELICS, ORACLE_BOONS, STAR_MILESTONES, ASCENSION_MUTATORS,
+  WAR_COUNCIL_UPGRADES, CHAPTER_RELICS, ORACLE_BOONS, STAR_MILESTONES, TRIAL_MILESTONES, ASCENSION_MUTATORS,
   commanderXpForLevel, commanderRank, pantheonXpForLevel, pantheonMastery,
   evaluateMissionStars, calculateMatchRewards, boonStartBonus,
 } from '../../src/data/progression.js';
@@ -188,4 +188,21 @@ test('Solo Ascension Mutators apply opening boon, enemy scaling, and reward mult
   const wrathRw = calculateMatchRewards({ result: 'victory', kills: 30, pantheon: 'greek', mutator: 'wrath_titans' });
   assert.ok(wrathRw.favor > plainRw.favor * 1.35, 'Wrath of Titans multiplies Favor payout');
   assert.ok(wrathRw.xp > plainRw.xp * 1.35, 'Wrath of Titans multiplies XP payout');
+});
+
+test('Trial of the Titans wave milestones award one-time Favor chests and persist best wave', () => {
+  assert.equal(TRIAL_MILESTONES.length, 5);
+  resetProgress();
+  resetProgression();
+  const r1 = claimMatchRewards({ result: 'survival', wave: 6, kills: 70, pantheon: 'norse' });
+  assert.equal(r1.bestTrialWave, 6);
+  assert.deepEqual(r1.unlockedTrialMilestones.map((m) => m.id), ['trial_w3', 'trial_w5']);
+  assert.equal(getProgression().bestTrialWave, 6);
+
+  // Repeating wave 6 does not re-claim Wave 3 or Wave 5 chests; reaching Wave 10 claims trial_w10 only
+  const r2 = claimMatchRewards({ result: 'survival', wave: 6, kills: 40, pantheon: 'norse' });
+  assert.equal(r2.unlockedTrialMilestones.length, 0);
+  const r3 = claimMatchRewards({ result: 'survival', wave: 10, kills: 120, pantheon: 'norse' });
+  assert.deepEqual(r3.unlockedTrialMilestones.map((m) => m.id), ['trial_w10']);
+  assert.equal(getProgression().bestTrialWave, 10);
 });
