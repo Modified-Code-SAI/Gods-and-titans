@@ -1562,6 +1562,8 @@ export class InputController {
       if (pk === 'toggle') photo.toggle();
       else if (pk === 'exit') photo.set(false);
       else if (pk === 'shot') this.game.takePhoto();
+      else if (pk === 'time' && typeof this.game.cyclePhotoTime === 'function') this.game.cyclePhotoTime();
+      else if (pk === 'weather' && typeof this.game.cyclePhotoWeather === 'function') this.game.cyclePhotoWeather();
       return;
     }
     if (photo && photo.on && key === 'F10') photo.set(false);

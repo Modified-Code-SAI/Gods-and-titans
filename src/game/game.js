@@ -49,7 +49,7 @@ import { TutorialDirector } from './tutorial.js';
 import { SlowFrameWatch } from './slow-hint.js';
 import { isSoftwareGl, afterDraw } from '../render/software-gl.js';
 import { FrameCap, FpsMeter, FRAME_CAP_MS } from './frame-pace.js';
-import { PhotoMode, saveCanvas } from '../ui/photo-mode.js';
+import { PhotoMode, PHOTO_TIMES, PHOTO_WEATHERS, saveCanvas } from '../ui/photo-mode.js';
 import { isTutorial } from '../sim/tutorial.js';
 import { recordDaily, dailyChallenge } from './daily.js';
 import { scoreOf } from '../data/score.js';
@@ -441,9 +441,24 @@ export class Game {
     this.audio.preloadTaunts(session.setup, this.viewState);
 
     this.hud = new Hud({ root: this.hudRoot, game: this });
-    // Photo mode (src/ui/photo-mode.js): the interface and the overlays out of the picture, P saves it.
+    // Photo mode (src/ui/photo-mode.js): the interface and the overlays out of the picture, P saves it,
+    // T / W cycle Time-of-Day & Weather live and restore cleanly when leaving Photo Mode.
+    this._photoSavedLook = null;
     this.photo = new PhotoMode({ root: this.hudRoot, onChange: (on) => {
-      if (this.renderer && typeof this.renderer.setPhotoMode === 'function') this.renderer.setPhotoMode(on);
+      const r = this.renderer;
+      if (r && typeof r.setPhotoMode === 'function') r.setPhotoMode(on);
+      if (on && r) {
+        const tod = r.timeOfDay;
+        const w = r.weather;
+        this._photoSavedLook = {
+          time: tod ? (tod.mode === 'hour' ? tod.hour : tod.mode) : (this.settings ? this.settings.timeOfDay : 'cycle'),
+          weather: w ? w.mode : (this.settings && this.settings.weather === false ? 'off' : 'auto'),
+        };
+      } else if (!on && this._photoSavedLook) {
+        if (r && typeof r.setTimeOfDay === 'function') r.setTimeOfDay(this._photoSavedLook.time);
+        if (r && typeof r.setWeather === 'function') r.setWeather(this._photoSavedLook.weather);
+        this._photoSavedLook = null;
+      }
       this.needsRender = true;
     } });
     this.applyUiScale();
@@ -836,7 +851,11 @@ export class Game {
         if (this.wantShot) {
           // read in the same task as the frame that drew it (a WebGL canvas keeps it only until then)
           this.wantShot = false;
-          saveCanvas(this.canvas, undefined, (ok) => this.photo && this.photo.showTip(ok ? 'Picture saved to your downloads.' : 'The picture could not be saved here.'));
+          saveCanvas(this.canvas, undefined, (ok) => {
+            if (!this.photo) return;
+            if (ok) this.photo.flashShutter();
+            this.photo.showTip(ok ? 'Picture saved to your downloads.' : 'The picture could not be saved here.');
+          });
         }
         const capMs = FRAME_CAP_MS[this.settings.frameCap] || 0;
         const slow = this.slowWatch ? this.slowWatch.frame(now, this.settings.quality, capMs) : null;
@@ -993,6 +1012,30 @@ export class Game {
     if (!this.photo || !this.photo.on) return false;
     this.wantShot = true;
     this.needsRender = true;
+    return true;
+  }
+
+  /** Photo mode's T: cycle Time-of-Day presets live (restored cleanly on exit). */
+  cyclePhotoTime() {
+    if (!this.photo || !this.photo.on || !this.renderer || typeof this.renderer.setTimeOfDay !== 'function') return false;
+    const cur = this.renderer.timeOfDay ? this.renderer.timeOfDay.mode : 'cycle';
+    const idx = PHOTO_TIMES.findIndex((t) => t.id === cur);
+    const next = PHOTO_TIMES[(idx + 1) % PHOTO_TIMES.length];
+    this.renderer.setTimeOfDay(next.id);
+    this.needsRender = true;
+    this.photo.showTip(`Photo mode · Time: ${next.label} · T time · W weather · P saves a picture`);
+    return true;
+  }
+
+  /** Photo mode's W: cycle Weather presets live (restored cleanly on exit). */
+  cyclePhotoWeather() {
+    if (!this.photo || !this.photo.on || !this.renderer || typeof this.renderer.setWeather !== 'function') return false;
+    const cur = this.renderer.weather ? this.renderer.weather.mode : 'auto';
+    const idx = PHOTO_WEATHERS.findIndex((w) => w.id === cur);
+    const next = PHOTO_WEATHERS[(idx + 1) % PHOTO_WEATHERS.length];
+    this.renderer.setWeather(next.id);
+    this.needsRender = true;
+    this.photo.showTip(`Photo mode · Weather: ${next.label} · T time · W weather · P saves a picture`);
     return true;
   }
 

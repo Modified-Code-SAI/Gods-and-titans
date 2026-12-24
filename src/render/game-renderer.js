@@ -2760,6 +2760,10 @@ export class GameRenderer {
   setWeather(mode) {
     if (!['auto', 'off', 'rain', 'snow', 'mist'].includes(mode)) return;
     this.weatherMode = mode;
+    if (this.sun && this.hemi) {
+      this.updateLook(true);
+      this.updateWeather();
+    }
   }
 
   /** The weather showing now: { mode, rain, snow, mist } (0..1 each). */

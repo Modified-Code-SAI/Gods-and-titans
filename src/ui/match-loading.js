@@ -8,6 +8,7 @@
 import { getPantheon } from '../data/index.js';
 import { MISSION_BY_ID, chapterOf } from '../data/campaign.js';
 import { getProgress, isUnlocked } from '../game/campaign-progress.js';
+import { getProgression } from '../game/progression.js';
 import { buildChapterMap } from './campaign-map.js';
 import { TUTORIAL_STEPS } from '../game/tutorial.js';
 import { landscapeInfo } from '../data/landscapes.js';
@@ -155,15 +156,19 @@ export function buildMissionCard(setup) {
     wrap.append(strip);
   }
   let progress = null;
+  let prog = null;
   try {
     progress = getProgress();
+    prog = getProgression();
   } catch {
     progress = null;
+    prog = null;
   }
   try {
     const map = buildChapterMap(spec.chapter, {
       isOpen: (x) => x === spec.mission || (progress ? isUnlocked(x.id, progress) : x.n <= spec.mission.n),
       isWon: (x) => (progress ? !!progress.won[x.id] : x.n < spec.mission.n),
+      starsOf: (x) => (prog && prog.missionStars && prog.missionStars[x.id] ? prog.missionStars[x.id].stars : (progress && progress.won[x.id] ? 1 : 0)),
       onPick: () => {},
     });
     map.select(spec.mission);

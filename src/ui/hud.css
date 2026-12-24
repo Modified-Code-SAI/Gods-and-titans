@@ -102,7 +102,7 @@
   pointer-events: none;
 }
 /* Photo mode (src/ui/photo-mode.js): every part of the interface hidden but the tip, which fades. */
-#hud-root.is-photo > :not(.hud-photo-tip) { visibility: hidden !important; }
+#hud-root.is-photo > :not(.hud-photo-tip):not(.hud-photo-flash) { visibility: hidden !important; }
 .hud-photo-tip {
   position: absolute;
   top: 1.2em;
@@ -119,6 +119,20 @@
   transition: opacity 0.6s ease;
 }
 .hud-photo-tip.is-gone { opacity: 0; }
+.hud-photo-flash {
+  position: absolute;
+  inset: 0;
+  background: radial-gradient(circle at 50% 50%, rgba(255, 246, 214, 0.34), rgba(255, 232, 170, 0.56));
+  pointer-events: none;
+  animation: hud-photo-shutter 0.26s ease-out forwards;
+}
+@keyframes hud-photo-shutter {
+  from { opacity: 0.9; }
+  to { opacity: 0; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .hud-photo-flash { display: none; }
+}
 /* Show frame rate (src/game/frame-pace.js): a quiet counter under the top bar's right end. */
 .hud-fps {
   position: absolute;

@@ -199,6 +199,7 @@ export function campaignScreen({ go, onBegin, mission = null, tab = 'map', makeV
     map = buildChapterMap(c, {
       isOpen: (m) => isUnlocked(m.id, progress),
       isWon: (m) => progress.won[m.id],
+      starsOf: (m) => (prog.missionStars && prog.missionStars[m.id] ? prog.missionStars[m.id].stars : (progress.won[m.id] ? 1 : 0)),
       onPick: (m) => choose(m, true),
     });
   }

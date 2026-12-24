@@ -2170,9 +2170,15 @@ kbd {
 .mw-cmap-stop.is-open:hover .mw-cmap-ring { stroke: #ffe2a0; fill: #3a2c1a; }
 .mw-cmap-stop.is-locked .mw-cmap-ring { fill: #1d1d20; stroke: #6c6a66; }
 .mw-cmap-stop.is-won .mw-cmap-ring { stroke: var(--mw-ok, #6cd08a); fill: #1d3322; }
+.mw-cmap-stop.is-mastered .mw-cmap-ring { stroke: #f4cb66; fill: #26361f; stroke-width: 2.5; }
 .mw-cmap-n { fill: #f2dfae; font-size: 12px; font-weight: 700; text-anchor: middle; dominant-baseline: central; pointer-events: none; }
 .mw-cmap-stop.is-won .mw-cmap-n { fill: var(--mw-ok, #6cd08a); }
+.mw-cmap-stop.is-mastered .mw-cmap-n { fill: #ffe699; }
 .mw-cmap-stop.is-locked .mw-cmap-n { fill: #9a968e; }
+.mw-cmap-stars { pointer-events: none; }
+.mw-cmap-stars rect { fill: rgba(14, 11, 8, 0.86); stroke: rgba(212, 168, 78, 0.48); stroke-width: 0.75; }
+.mw-cmap-stop.is-mastered .mw-cmap-stars rect { stroke: rgba(244, 203, 102, 0.85); }
+.mw-cmap-star-txt { fill: #f4cb66; font-size: 7.4px; text-anchor: middle; dominant-baseline: central; letter-spacing: 0.04em; }
 .mw-cmap-halo { fill: rgba(255, 210, 120, 0.18); stroke: rgba(255, 220, 140, 0.75); stroke-width: 1.4; opacity: 0; transform-box: fill-box; transform-origin: center; }
 .mw-cmap-stop.is-selected .mw-cmap-halo { opacity: 1; animation: mw-cmap-pulse 2.2s ease-in-out infinite; }
 .mw-cmap-stop.is-selected .mw-cmap-ring { stroke: #ffe2a0; stroke-width: 2.8; }

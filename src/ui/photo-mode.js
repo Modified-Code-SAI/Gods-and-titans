@@ -4,15 +4,38 @@
 // the computer can be paused from the menu first). The DOM side lives here; Game draws the frame and reads the canvas.
 
 const TIP_MS = 3500;
+const FLASH_MS = 280;
 
-/** What a key press means in or for photo mode: 'toggle', 'exit', 'shot', or null. `on`: photo mode is on. */
+/** Director lighting & weather cycles available via T / W while in Photo Mode (restored on exit). */
+export const PHOTO_TIMES = Object.freeze([
+  { id: 'cycle', label: 'Live Cycle' },
+  { id: 'dawn', label: 'Dawn' },
+  { id: 'golden', label: 'Golden Hour' },
+  { id: 'day', label: 'Midday' },
+  { id: 'dusk', label: 'Dusk' },
+  { id: 'night', label: 'Moonlit Night' },
+]);
+
+export const PHOTO_WEATHERS = Object.freeze([
+  { id: 'auto', label: 'Live Weather' },
+  { id: 'off', label: 'Clear Sky' },
+  { id: 'rain', label: 'Rain' },
+  { id: 'snow', label: 'Snow' },
+  { id: 'mist', label: 'Mist' },
+]);
+
+/** What a key press means in or for photo mode: 'toggle', 'exit', 'shot', 'time', 'weather', or null. `on`: photo mode is on. */
 export function photoKey(e, on) {
   if (!e) return null;
   const h = e.code === 'KeyH' || e.key === 'h' || e.key === 'H';
   if (e.altKey && !e.ctrlKey && !e.metaKey && h) return 'toggle';
   if (!on) return null;
   if (e.key === 'Escape') return 'exit';
-  if (!e.altKey && !e.ctrlKey && !e.metaKey && (e.code === 'KeyP' || e.key === 'p' || e.key === 'P')) return 'shot';
+  if (!e.altKey && !e.ctrlKey && !e.metaKey) {
+    if (e.code === 'KeyP' || e.key === 'p' || e.key === 'P') return 'shot';
+    if (e.code === 'KeyT' || e.key === 't' || e.key === 'T') return 'time';
+    if (e.code === 'KeyW' || e.key === 'w' || e.key === 'W') return 'weather';
+  }
   return null;
 }
 
@@ -30,6 +53,8 @@ export class PhotoMode {
     this.on = false;
     this.tip = null;
     this.tipTimer = 0;
+    this.flashEl = null;
+    this.flashTimer = 0;
   }
 
   set(on) {
@@ -37,8 +62,11 @@ export class PhotoMode {
     if (on === this.on) return false;
     this.on = on;
     if (this.root && this.root.classList) this.root.classList.toggle('is-photo', on);
-    if (on) this.showTip('Photo mode · P saves a picture · Esc or Alt+H brings the interface back');
-    else this.hideTip();
+    if (on) this.showTip('Photo mode · P saves a picture · T time · W weather · Esc or Alt+H brings the interface back');
+    else {
+      this.hideTip();
+      this.clearFlash();
+    }
     this.onChange(on);
     return true;
   }
@@ -67,8 +95,27 @@ export class PhotoMode {
     this.tip = null;
   }
 
+  /** Brief camera-shutter pulse shown right after the PNG frame is captured. */
+  flashShutter() {
+    if (!this.root || typeof document === 'undefined') return;
+    this.clearFlash();
+    const f = document.createElement('div');
+    f.className = 'hud-photo-flash';
+    f.setAttribute('aria-hidden', 'true');
+    this.root.appendChild(f);
+    this.flashEl = f;
+    this.flashTimer = setTimeout(() => this.clearFlash(), FLASH_MS);
+  }
+
+  clearFlash() {
+    clearTimeout(this.flashTimer);
+    if (this.flashEl) this.flashEl.remove();
+    this.flashEl = null;
+  }
+
   dispose() {
     this.hideTip();
+    this.clearFlash();
     if (this.root && this.root.classList) this.root.classList.remove('is-photo');
     this.on = false;
   }
