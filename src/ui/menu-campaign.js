@@ -12,7 +12,7 @@ import { h, setChildren } from './menu-dom.js';
 import { CHAPTERS, MISSIONS, MISSION_BY_ID, chapterOf } from '../data/campaign.js';
 import { PANTHEONS } from '../data/index.js';
 import {
-  CAMPAIGN_DIFFICULTIES, WAR_COUNCIL_UPGRADES, commanderRank, evaluateMissionStars,
+  CAMPAIGN_DIFFICULTIES, WAR_COUNCIL_UPGRADES, STAR_MILESTONES, commanderRank, evaluateMissionStars,
 } from '../data/progression.js';
 import { codexStats } from '../data/saga-lore.js';
 import { chapterUnlocked, chaptersDone, getProgress, isUnlocked, nextToPlay, wonCount } from '../game/campaign-progress.js';
@@ -106,10 +106,20 @@ export function campaignScreen({ go, onBegin, mission = null, tab = 'map', makeV
     const affordable = WAR_COUNCIL_UPGRADES.filter((u) => canPurchaseUpgrade(u.id, prog).ok).length;
     const readyB = readyBountyCount();
     const codex = codexStats(progress);
+    const nextStar = STAR_MILESTONES.find((m) => stars < m.stars);
+    const rankTip = rank.max
+      ? `Max Commander Rank (${rank.title}) — click to view Bounties & Pantheon Mastery`
+      : `Commander Lv. ${rank.level} (${rank.title}) · ${rank.into.toLocaleString('en-US')} / ${rank.need.toLocaleString('en-US')} XP to Lv. ${rank.level + 1} — click for Bounties & Mastery`;
+    const starTip = nextStar
+      ? `${stars} / 150 Campaign Stars · ${nextStar.stars - stars} more for ${nextStar.name} (${nextStar.reward}) — click to open War Council`
+      : `${stars} / 150 Campaign Stars — All Star Milestone Chests unlocked!`;
+    const favorTip = affordable > 0
+      ? `${prog.favor.toLocaleString('en-US')} Divine Favor · ${affordable} War Council upgrade${affordable === 1 ? '' : 's'} ready to forge — click to open War Council`
+      : `${prog.favor.toLocaleString('en-US')} Divine Favor — spend in the War Council on permanent upgrades`;
     setChildren(sagaStrip,
-      h('span.mw-saga-chip.is-rank', h('i', '👑'), h('b', `Lv. ${rank.level}`), h('span', rank.title)),
-      h('span.mw-saga-chip.is-stars', h('i', '⭐'), h('b', `${stars} / 150 ★`)),
-      h('span.mw-saga-chip.is-favor', h('i', '✨'), h('b', `${prog.favor.toLocaleString('en-US')} Favor`)));
+      h('button.mw-saga-chip.is-rank', { type: 'button', title: rankTip, onclick: () => setTab('bounties') }, h('i', '👑'), h('b', `Lv. ${rank.level}`), h('span', rank.title)),
+      h('button.mw-saga-chip.is-stars', { type: 'button', title: starTip, onclick: () => setTab('council') }, h('i', '⭐'), h('b', `${stars} / 150 ★`)),
+      h('button.mw-saga-chip.is-favor', { type: 'button', title: favorTip, onclick: () => setTab('council') }, h('i', '✨'), h('b', `${prog.favor.toLocaleString('en-US')} Favor`)));
     const mkTab = (id, icon, label, badge = null) => h('button.mw-room-tab', {
       type: 'button',
       role: 'tab',

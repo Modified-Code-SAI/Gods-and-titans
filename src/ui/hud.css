@@ -1710,6 +1710,35 @@
 .hi-sum { grid-column: 2; grid-row: 1 / -1; display: flex; flex-direction: column; gap: 0.45em; min-width: 0; padding: 0.15em 0 0 1.2em; border-left: 1px solid rgba(196, 146, 72, 0.25); }
 .hi-sum-head { display: flex; align-items: baseline; gap: 0.35em; color: var(--mw-ink-dim); font-size: max(0.9em, var(--mw-min-text)); }
 .hi-sum-head b { font: 700 1.3em/1 var(--mw-font-display); color: var(--mw-gold-hi); }
+.hi-sum-dps {
+  margin-left: 0.45em;
+  padding: 0.08em 0.48em;
+  border-radius: 999px;
+  border: 1px solid rgba(227, 184, 79, 0.34);
+  background: rgba(227, 184, 79, 0.1);
+  color: #ffe69e;
+  font: 700 max(0.8em, var(--mw-min-text))/1.2 var(--mw-font-ui);
+  font-variant-numeric: tabular-nums;
+}
+.hi-sum-dps[hidden], .hi-sum-hurt[hidden] { display: none; }
+.hi-sum-hurt {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.25em;
+  padding: 0.2em 0.55em;
+  font: 700 max(0.82em, var(--mw-min-text))/1.2 var(--mw-font-ui);
+  color: #ffd0c6;
+  background: rgba(128, 30, 26, 0.42);
+  border: 1px solid rgba(242, 102, 86, 0.68);
+  border-radius: 1em;
+  cursor: pointer;
+  transition: border-color 140ms ease, background 140ms ease, box-shadow 140ms ease;
+}
+.hi-sum-hurt:hover {
+  border-color: #ffb8a8;
+  background: rgba(168, 42, 34, 0.56);
+  box-shadow: 0 0 0.65em rgba(242, 92, 76, 0.42);
+}
 .hi-sum-hp { margin-left: auto; font-variant-numeric: tabular-nums; color: var(--mw-ink); }
 .hi-sum-bar { height: 0.5em; }
 .hi-sum-types { display: flex; flex-wrap: wrap; gap: 0.3em; align-content: flex-start; overflow: hidden; }

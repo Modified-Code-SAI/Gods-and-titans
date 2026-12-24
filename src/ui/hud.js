@@ -529,6 +529,7 @@ export class Hud {
       selection: sel,
       viewState: this.vs,
       onSelectOnly: (id) => sel.set([id]),
+      onSelectIds: (ids) => sel.set(ids),
       onRemove: (id) => sel.remove([id]),
       onSelectType: (type) => sel.selectType(type),
       onCancelQueue: (building, index, count = 1) => game.command(count > 1 ? { type: 'cancelTrain', building, index, count } : { type: 'cancelTrain', building, index }),

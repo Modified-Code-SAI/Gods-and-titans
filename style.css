@@ -1604,9 +1604,17 @@ kbd {
   border-radius: 999px;
   border: 1px solid rgba(196, 146, 72, 0.38);
   background: rgba(8, 10, 18, 0.62);
+  font: inherit;
   font-size: max(0.82em, var(--mw-min-text));
   color: var(--mw-ink-dim);
   font-variant-numeric: tabular-nums;
+  cursor: pointer;
+  transition: border-color 140ms ease, background 140ms ease, transform 110ms ease;
+}
+.mw-saga-chip:hover {
+  border-color: var(--mw-gold-hi);
+  background: rgba(34, 28, 16, 0.82);
+  transform: translateY(-1px);
 }
 .mw-saga-chip i { font-style: normal; font-family: var(--mw-emoji); }
 .mw-saga-chip b { color: var(--mw-gold-hi); font-family: var(--mw-font-ui); }
