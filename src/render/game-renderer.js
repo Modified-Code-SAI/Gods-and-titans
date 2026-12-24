@@ -2216,6 +2216,13 @@ export class GameRenderer {
       // pips would be bigger than it is)
       if (e.rk > 0 && !v.far) this.status.addRank(v.x, v.gh + v.height + 0.48 * zk, v.y, e.rk, 0.7 * ck, fade);
       const isHero = v.def.class === 'god' || v.def.class === 'titan';
+      if (isHero && this.lightPools) {
+        const heroEl = (v.def.attack && v.def.attack.element) || (v.def.abilities && v.def.abilities[0] && v.def.abilities[0].element) || 'holy';
+        const heroCol = ELEMENT_POOL_COLORS[heroEl] || ELEMENT_POOL_COLORS.holy;
+        const heroR = v.def.class === 'titan' ? 4.4 : 2.9;
+        const heroAmp = (this.quality === 'low' ? 0.36 : 0.32) * fade * (0.78 + 0.42 * WORLD_UNIFORMS.uLamp.value);
+        this.lightPools.add(v.x, v.gh + 0.045, v.y, heroR, heroCol, heroAmp, 1.8 + (v.id % 13) * 0.53);
+      }
       if (selected || hovered) {
         const col = RELATION_COLORS[v.relation] || RELATION_COLORS.neutral;
         const r0 = v.radius * 1.22 + 0.14;

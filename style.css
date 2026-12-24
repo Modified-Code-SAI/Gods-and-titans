@@ -1915,6 +1915,40 @@ kbd {
 }
 .mw-mp-chip.is-open b { color: #a4f4b2; }
 
+/* Pantheon Mastery Strip inside Pantheon Codex Cards & Lobby Preview (src/ui/menu-pantheons.js) */
+.mw-pcard-mastery {
+  display: flex;
+  flex-direction: column;
+  gap: 0.28em;
+  margin: 0.45em 0 0.55em;
+  padding: 0.48em 0.62em;
+  border-radius: 5px;
+  border: 1px solid rgba(227, 184, 79, 0.34);
+  background: rgba(10, 13, 22, 0.68);
+}
+.mw-pcard-m-top { display: flex; align-items: baseline; gap: 0.45em; flex-wrap: wrap; }
+.mw-pcard-m-lv { font: 700 max(0.78em, var(--mw-min-text))/1.15 var(--mw-font-ui); color: #ffe79a; font-variant-numeric: tabular-nums; }
+.mw-pcard-m-title { font: 600 max(0.76em, var(--mw-min-text))/1.15 var(--mw-font-body); color: var(--mw-ink-dim); }
+.mw-pcard-m-perks { margin-left: auto; font: 700 max(0.74em, 11px)/1.1 var(--mw-font-ui); color: #a4f4b2; font-variant-numeric: tabular-nums; }
+.mw-pcard-m-bar { height: 0.36em; border-radius: 999px; background: rgba(0, 0, 0, 0.62); border: 1px solid rgba(140, 170, 240, 0.28); overflow: hidden; }
+.mw-pcard-m-fill { display: block; height: 100%; background: linear-gradient(90deg, #5e82e4, #b8d4ff); }
+.mw-pcard-m-relic { font-size: max(0.76em, 11px); color: var(--mw-ink-mute); line-height: 1.25; }
+.mw-pcard-m-relic.is-open { color: #ffe59e; }
+
+/* Solo Skirmish & Trial Ascension Mutators (src/ui/menu.js) */
+.mw-mutator-group { grid-column: 1 / -1; }
+.mw-mutator-chip { display: inline-flex; align-items: center; gap: 0.38em; }
+.mw-mut-mult {
+  padding: 0.08em 0.38em;
+  border-radius: 999px;
+  background: rgba(255, 214, 102, 0.22);
+  border: 1px solid rgba(255, 214, 102, 0.58);
+  font: 800 0.78em/1.1 var(--mw-font-ui);
+  color: #ffe89e;
+}
+.mw-mutator-chip.is-active .mw-mut-mult { background: rgba(36, 20, 4, 0.78); border-color: rgba(36, 20, 4, 0.9); color: #fff4cc; }
+.mw-mutator-note { margin-top: 0.28em; }
+
 @media (max-width: 900px) {
   .mw-wc-milestones { grid-template-columns: repeat(4, minmax(0, 1fr)); }
   .mw-wc-relics, .mw-wc-branches, .mw-codex-grid, .mw-bounty-grid, .mw-mastery-grid { grid-template-columns: 1fr; }

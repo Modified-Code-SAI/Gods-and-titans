@@ -31,7 +31,7 @@ import { loadingHint, hintParts } from '../ui/hint-data.js';
 import { TabAttention } from '../ui/tab-attention.js';
 import { AlertEngine } from './alerts.js';
 import { MomentumTracker } from './momentum.js';
-import { getBoon } from '../data/progression.js';
+import { getBoon, ASCENSION_MUTATOR_BY_ID } from '../data/progression.js';
 import { dialogueSpeaker } from '../data/saga-lore.js';
 import { claimMatchRewards } from './progression.js';
 import { recordBountyProgress } from './bounties.js';
@@ -516,6 +516,10 @@ export class Game {
       this.hud.showTwist(tw);
       if (!resumed) this.hud.message(`Daily challenge: ${tw.name}. ${tw.desc}`, 'info', { icon: tw.icon });
     }
+    const activeMut = session.setup && typeof session.setup.mutator === 'string' ? ASCENSION_MUTATOR_BY_ID[session.setup.mutator] || null : null;
+    if (activeMut && activeMut.id !== 'none' && !resumed) {
+      this.hud.message(`Ascension — ${activeMut.name}: ${activeMut.desc}`, 'good', { icon: activeMut.icon || '🔥' });
+    }
     session.start();
     // Only a match against the computer can run faster or slower: nobody else has to keep up.
     this.solo = !this.replay && isSolo(session);
@@ -540,7 +544,8 @@ export class Game {
     if (this.loadingEl) await nextPaint();
     if (this.disposed) return;
     const tr = performance.now();
-    this.renderer = new RendererClass(this.canvas, { viewState: this.viewState, setup: session.setup, quality: this.settings.quality, timeOfDay: queryTimeOfDay() || this.settings.timeOfDay, weather: this.settings.weather === false ? 'off' : 'auto' });
+    const mutTod = activeMut && activeMut.forceTod ? activeMut.forceTod : null;
+    this.renderer = new RendererClass(this.canvas, { viewState: this.viewState, setup: session.setup, quality: this.settings.quality, timeOfDay: queryTimeOfDay() || mutTod || this.settings.timeOfDay, weather: this.settings.weather === false ? 'off' : 'auto' });
     this.stats.rendererInitMs = performance.now() - tr;
     const gl = this.renderer && this.renderer.renderer && typeof this.renderer.renderer.getContext === 'function' ? this.renderer.renderer.getContext() : null;
     this.softwareGl = isSoftwareGl(gl);
@@ -1192,6 +1197,7 @@ export class Game {
           mission: this.mission || null,
           bonusDone,
           difficulty: diff,
+          mutator: (this.setup && this.setup.mutator) || null,
           daily: daily || null,
           wave,
         });
@@ -1215,7 +1221,7 @@ export class Game {
         }
       }
       // (A defeat already heard when the local player fell is not played again.)
-      if (result === 'victory') sfx.play('victory');
+      if (result === 'victory') sfx.play(rewards && rewards.chapterCleared ? 'chapter' : 'victory');
       else if (!this.defeatSounded) sfx.play('defeat');
       const show = () => {
         this.ending = null;

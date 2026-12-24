@@ -7,7 +7,7 @@ import {
 } from '../config.js';
 import { BUILDINGS, GOLD_MINE, PANTHEONS, PANTHEON_LIST, getUnitType, xpValue } from '../data/index.js';
 import { NO_MODS, computeMods, buildingMods, unitMods } from '../data/upgrades.js';
-import { boonStartBonus, getBoon, ORACLE_BOONS, ORACLE_BOON_BY_ID } from '../data/progression.js';
+import { boonStartBonus, getBoon, ORACLE_BOONS, ORACLE_BOON_BY_ID, ASCENSION_MUTATOR_BY_ID } from '../data/progression.js';
 import { canRank, rankForXp, rankBonus, killXp } from '../data/ranks.js';
 import { newStats, costValue } from '../data/score.js';
 import { RNG, hashSeed } from './rng.js';
@@ -110,13 +110,16 @@ export class World {
     const pickRng = this.rng.fork('pantheons');
     // The daily challenge's twist (data/twists.js) may change everyone's start.
     this.start = startOf(setup, START_RESOURCES, START_WORKERS);
+    const mut = this.soloHuman && typeof setup.mutator === 'string' ? ASCENSION_MUTATOR_BY_ID[setup.mutator] || null : null;
+    this.mutator = mut ? mut.id : null;
     this.players = setup.players.map((sp, i) => {
       let pantheon = sp.pantheon;
       if (typeof pantheon !== 'string' || !Object.hasOwn(PANTHEONS, pantheon)) pantheon = pickRng.pick(PANTHEON_LIST).id;
       const boons = i === 0 && Array.isArray(setup.campaignBoons)
         ? [...new Set(setup.campaignBoons.filter((id) => !!getBoon(id)))]
-        : [];
+        : (mut && mut.enemyBoon && i !== 0 && (sp.kind || 'human') === 'ai' ? [mut.enemyBoon] : []);
       const sb = boons.length ? boonStartBonus(boons) : null;
+      const pb = i === 0 && mut && mut.playerBonus ? mut.playerBonus : null;
       return {
         index: i,
         name: sp.name || `Player ${i + 1}`,
@@ -126,9 +129,9 @@ export class World {
         kind: sp.kind || 'human',
         difficulty: sp.difficulty ?? null,
         handicap: HANDICAPS.includes(sp.handicap) ? sp.handicap / 100 : 1, // share of gathered gold, wood and prayed faith
-        gold: this.start.gold + (sb ? sb.gold : 0),
-        wood: this.start.wood + (sb ? sb.wood : 0),
-        faith: this.start.faith + (sb ? sb.faith : 0),
+        gold: this.start.gold + (sb ? sb.gold : 0) + (pb && pb.gold ? pb.gold : 0),
+        wood: this.start.wood + (sb ? sb.wood : 0) + (pb && pb.wood ? pb.wood : 0),
+        faith: this.start.faith + (sb ? sb.faith : 0) + (pb && pb.faith ? pb.faith : 0),
         faithRate: 0,
         tier: 1,
         popUsed: 0,
@@ -169,6 +172,9 @@ export class World {
     this.recomputePop();
     for (let i = 0; i < this.players.length; i++) this.recomputeTier(i, true);
     this.hash.rebuild(this.unitList);
+    if (mut && mut.openingBoon && this.players[0] && this.players[0].kind === 'human') {
+      this.offerOracleBoon(0, 1);
+    }
   }
 
   // ---------------------------------------------------------------- setup

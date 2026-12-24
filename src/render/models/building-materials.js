@@ -140,11 +140,13 @@ function detailTexture() {
 // ---- shader chunks
 
 const ANIM_PARS = '\nattribute vec2 aAnim;\nuniform float uBldTime;';
+const WAVE_PARS = '\nuniform float uWetness;';
 const WAVE_GLSL = `
 if (aAnim.x > 0.0) {
-  float wph = uBldTime * 3.6 + position.x * 6.5 + position.y * 2.3;
-  transformed.z += sin(wph) * 0.055 * aAnim.x;
-  transformed.y += cos(wph * 0.8) * 0.012 * aAnim.x;
+  float gust = 1.0 + uWetness * 0.85;
+  float wph = uBldTime * (3.6 + uWetness * 2.4) + position.x * 6.5 + position.y * 2.3;
+  transformed.z += sin(wph) * 0.055 * gust * aAnim.x;
+  transformed.y += cos(wph * 0.8) * 0.012 * gust * aAnim.x;
 }`;
 const FLICKER_GLSL = `
 if (aAnim.x > 0.0) {
@@ -519,7 +521,8 @@ function patchBuilding(mat, { anim = null, clip = false, base = false } = {}) {
     let vsBegin = SURF_VERTEX;
     if (anim) {
       sh.uniforms.uBldTime = TIME;
-      vsPars += ANIM_PARS;
+      sh.uniforms.uWetness = WORLD_UNIFORMS.uWetness;
+      vsPars += ANIM_PARS + WAVE_PARS;
       vsBegin += WAVE_GLSL;
     }
     let defs = '';

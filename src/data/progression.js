@@ -16,6 +16,7 @@ export const PANTHEON_MAX_LEVEL = 10;
 export const MAX_EQUIPPED_RELICS = 3;
 export const LEVEL_UP_FAVOR = 50;
 export const MASTERY_UP_FAVOR = 35;
+export const CHAPTER_CLEAR_FAVOR = 250;
 
 /** Commander titles unlocked across levels 1..50 (lowest level first). */
 export const COMMANDER_TITLES = Object.freeze([
@@ -372,10 +373,58 @@ export const ORACLE_BOONS = Object.freeze([
 
 export const ORACLE_BOON_BY_ID = Object.freeze(Object.fromEntries(ORACLE_BOONS.map((b) => [b.id, b])));
 
-/** Look up any progression boon (War Council upgrade, Chapter Relic, Mastery Perk, or Oracle Boon) by id. */
+/**
+ * Optional Solo Skirmish & Trial of the Titans Ascension Mutators:
+ * Let players bring their War Council / Relics / Mastery Perks into solo matches
+ * and dial up challenge for multiplied post-match Divine Favor & Commander XP.
+ */
+export const ASCENSION_MUTATORS = Object.freeze([
+  {
+    id: 'none', icon: '⚔️', name: 'Classic', mult: 1.0, useBoons: false,
+    desc: 'Standard balanced rules (1.0× Favor & XP; War Council upgrades stay in Campaign).',
+  },
+  {
+    id: 'war_council', icon: '⚒️', name: 'War Council', mult: 1.0, useBoons: true,
+    desc: 'Bring your forged War Council upgrades, equipped Relics & Pantheon Mastery Perks into battle.',
+  },
+  {
+    id: 'oracle_storm', icon: '🔮', name: 'Oracle\'s Crucible', mult: 1.25, useBoons: true, openingBoon: true, enemyBoon: 'mut_iron_foes',
+    desc: 'Draft an opening Oracle Blessing at match start while foes gain +15% HP (+25% Favor & XP).',
+  },
+  {
+    id: 'blood_moon', icon: '🌙', name: 'Blood Moon', mult: 1.35, useBoons: true, forceTod: 'night', enemyBoon: 'mut_blood_moon',
+    desc: 'Eternal moonlit night! Enemies deal +15% damage while your War Council earns +35% Favor & XP.',
+  },
+  {
+    id: 'wrath_titans', icon: '🔥', name: 'Wrath of Titans', mult: 1.45, useBoons: true, playerBonus: { faith: 100 }, enemyBoon: 'mut_wrath_foes',
+    desc: 'Enemies work 25% faster & deal +18% damage; start with +100 Faith and earn +45% Favor & XP!',
+  },
+]);
+
+export const ASCENSION_MUTATOR_BY_ID = Object.freeze(Object.fromEntries(ASCENSION_MUTATORS.map((m) => [m.id, m])));
+
+const MUTATOR_BOON_BY_ID = Object.freeze({
+  mut_iron_foes: {
+    id: 'mut_iron_foes',
+    effects: [{ type: 'unit', classes: ['infantry', 'ranged', 'creature', 'god', 'titan'], stat: 'hp', amount: 0.15 }],
+  },
+  mut_blood_moon: {
+    id: 'mut_blood_moon',
+    effects: [{ type: 'unit', classes: ['infantry', 'ranged', 'creature', 'god', 'titan'], stat: 'damage', amount: 0.15 }],
+  },
+  mut_wrath_foes: {
+    id: 'mut_wrath_foes',
+    effects: [
+      { type: 'work', amount: 0.25 },
+      { type: 'unit', classes: ['infantry', 'ranged', 'creature', 'god', 'titan'], stat: 'damage', amount: 0.18 },
+    ],
+  },
+});
+
+/** Look up any progression boon (War Council upgrade, Chapter Relic, Mastery Perk, Oracle Boon, or Mutator) by id. */
 export function getBoon(id) {
   if (typeof id !== 'string') return null;
-  return WAR_COUNCIL_BY_ID[id] || CHAPTER_RELIC_BY_ID[id] || PANTHEON_MASTERY_PERK_BY_ID[id] || ORACLE_BOON_BY_ID[id] || null;
+  return WAR_COUNCIL_BY_ID[id] || CHAPTER_RELIC_BY_ID[id] || PANTHEON_MASTERY_PERK_BY_ID[id] || ORACLE_BOON_BY_ID[id] || MUTATOR_BOON_BY_ID[id] || null;
 }
 
 /** Effects array for a boon id (upgrades.js vocabulary), or []. */
@@ -409,7 +458,8 @@ export function calculateMatchRewards(m) {
   if (!m) return { xp: 0, pantheonXp: 0, favor: 0, stars: null, lines: [] };
   const won = m.result === 'victory';
   const diff = DIFFICULTY_BY_ID[m.difficulty] || DIFFICULTY_BY_ID.normal;
-  const mult = m.campaign ? diff.mult : 1;
+  const mut = !m.campaign && m.mutator ? ASCENSION_MUTATOR_BY_ID[m.mutator] : null;
+  const mult = m.campaign ? diff.mult : (mut ? mut.mult : 1);
   const lines = [];
   let baseXp = won ? 140 : 45;
   let baseFavor = won ? 65 : 20;
@@ -457,6 +507,8 @@ export function calculateMatchRewards(m) {
   const favor = Math.max(5, Math.round(rawFavor * mult));
   if (m.campaign && mult !== 1) {
     lines.push({ label: `${diff.name} Difficulty (${mult.toFixed(1)}×)`, xp: xp - rawXp, favor: favor - rawFavor });
+  } else if (mut && mult !== 1) {
+    lines.push({ label: `${mut.name} (${mult.toFixed(2)}×)`, xp: xp - rawXp, favor: favor - rawFavor });
   }
   const pantheonXp = m.pantheon && PANTHEON_LIST.some((p) => p.id === m.pantheon) ? Math.round(xp * 0.85) : 0;
   return { xp, pantheonXp, favor, stars: starResult, newStars, lines, difficulty: diff.id };

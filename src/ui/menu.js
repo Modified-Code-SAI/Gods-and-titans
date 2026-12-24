@@ -21,7 +21,7 @@ import { playTitleMusic, previewMusic, PREVIEW_MOODS } from '../audio/audio.js';
 import { h, setChildren, copyText } from './menu-dom.js';
 import { createMenuBackdrop } from './menu-fx.js';
 import { createLiveBackdrop, liveWanted } from './menu-live.js';
-import { openPantheonPicker, pantheonLabel, pantheonEmblem, summaryFor, unitRow, blessingRow, styleLine } from './menu-pantheons.js';
+import { openPantheonPicker, pantheonLabel, pantheonEmblem, summaryFor, unitRow, blessingRow, styleLine, masteryStrip } from './menu-pantheons.js';
 import { howToPages } from './menu-howto.js';
 import { NEWS, hasUnreadNews, unreadNews, markNewsSeen } from '../data/whats-new.js';
 import { MapPreview } from './map-preview.js';
@@ -38,7 +38,7 @@ import { CHAPTERS, MISSIONS, MISSION_BY_ID, chapterOf } from '../data/campaign.j
 import { nextToPlay, wonCount, chaptersDone } from '../game/campaign-progress.js';
 import { getProgression, activeCampaignBoons, canPurchaseUpgrade, totalStars } from '../game/progression.js';
 import { readyBountyCount } from '../game/bounties.js';
-import { WAR_COUNCIL_UPGRADES, commanderRank } from '../data/progression.js';
+import { WAR_COUNCIL_UPGRADES, ASCENSION_MUTATORS, ASCENSION_MUTATOR_BY_ID, commanderRank } from '../data/progression.js';
 import { medalLabel } from '../data/medals.js';
 import { ALERT_OPTIONS, TAB_ALERT_OPTIONS, alertNote, tabAlertNote } from './alert-options.js';
 import { chooseTabAlerts, notificationState } from './tab-attention.js';
@@ -1030,6 +1030,18 @@ export function createMenu({ root, onStart, onIntro = null, onLoad = null, onRep
     }, h('span', p.name)));
     const purseNote = h('div.mw-hint.mw-purse-note');
     const purseStatic = h('div.mw-map-static');
+    // Solo Skirmish & Trial of the Titans: optional War Council Blessings & Ascension Mutators (never in online PvP)
+    let mutator = 'none';
+    const mutNote = h('div.mw-hint.mw-mutator-note');
+    const mutBtns = !online && isHost ? ASCENSION_MUTATORS.map((m) => h('button.mw-chip-btn.mw-mutator-chip', {
+      type: 'button',
+      dataset: { mutator: m.id },
+      title: m.desc,
+      onclick: () => {
+        mutator = m.id;
+        renderOptions();
+      },
+    }, h('span', `${m.icon} ${m.name}`), m.mult > 1 ? h('small.mw-mut-mult', `+${Math.round((m.mult - 1) * 100)}%`) : null)) : [];
     const options = h('div.mw-lobby-options',
       isHost ? h('div.mw-opt-group',
         h('div.mw-label', 'Presets'),
@@ -1057,6 +1069,11 @@ export function createMenu({ root, onStart, onIntro = null, onLoad = null, onRep
         h('div.mw-label', 'Starting resources'),
         isHost ? [h('div.mw-segmented', purseBtns), purseNote] : purseStatic,
       ),
+      !online && isHost ? h('div.mw-opt-group.mw-mutator-group',
+        h('div.mw-label', 'Ascension & War Council'),
+        h('div.mw-chip-row', mutBtns),
+        mutNote,
+      ) : null,
     );
 
     // ---- side panel ----
@@ -1158,6 +1175,7 @@ export function createMenu({ root, onStart, onIntro = null, onLoad = null, onRep
         h('div.mw-preview-head', { style: { '--p-accent': sum.colors.accent || '#d4af37' } },
           h('span.mw-preview-emblem', sum.emblem),
           h('div', h('div.mw-preview-name', sum.name), h('div.mw-preview-culture', sum.culture))),
+        masteryStrip(sum.id),
         h('p.mw-preview-desc', { title: sum.description }, sum.description),
         styleLine(sum),
         sum.blessings.length ? h('div.mw-pcard-label', 'Blessings') : null,
@@ -1240,6 +1258,16 @@ export function createMenu({ root, onStart, onIntro = null, onLoad = null, onRep
       purseBtns.forEach((b) => b.classList.toggle('is-active', b.dataset.purse === purse));
       purseNote.textContent = M.PURSES.find((p) => p.id === purse).blurb;
       purseStatic.textContent = M.purseLabel(st());
+      if (mutBtns.length) {
+        mutBtns.forEach((b) => b.classList.toggle('is-active', b.dataset.mutator === mutator));
+        const activeM = ASCENSION_MUTATOR_BY_ID[mutator] || ASCENSION_MUTATORS[0];
+        const progNow = getProgression();
+        const upN = Object.keys(progNow.upgrades || {}).length;
+        const relN = (progNow.equippedRelics || []).length;
+        mutNote.textContent = activeM.useBoons
+          ? `${activeM.desc} (${upN} War Council upgrade${upN === 1 ? '' : 's'} & ${relN} Relic${relN === 1 ? '' : 's'} active)`
+          : activeM.desc;
+      }
       if (isHost) {
         // A trial has no rival team to win against: the Sacred Victory toggle gives way to the trial's goal.
         sacredToggle.hidden = survival;
@@ -1277,6 +1305,17 @@ export function createMenu({ root, onStart, onIntro = null, onLoad = null, onRep
       try {
         const res = await lobby.start();
         if (!res || !res.setup) throw new Error('The lobby did not produce a game setup.');
+        if (!online && mutator && mutator !== 'none') {
+          const mDef = ASCENSION_MUTATOR_BY_ID[mutator];
+          if (mDef) {
+            res.setup.mutator = mDef.id;
+            if (mDef.useBoons) {
+              const myP = res.setup.players && res.setup.players[res.myIndex];
+              const myPan = myP && myP.pantheon && myP.pantheon !== 'random' ? myP.pantheon : null;
+              res.setup.campaignBoons = activeCampaignBoons(getProgression(), myPan);
+            }
+          }
+        }
         alive = false;
         launchedLobby = lobby;
         sfx.play('horn');

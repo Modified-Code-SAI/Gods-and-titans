@@ -3,8 +3,8 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {
-  COMMANDER_MAX_LEVEL, PANTHEON_MAX_LEVEL, MAX_EQUIPPED_RELICS,
-  WAR_COUNCIL_UPGRADES, CHAPTER_RELICS, ORACLE_BOONS, STAR_MILESTONES,
+  COMMANDER_MAX_LEVEL, PANTHEON_MAX_LEVEL, MAX_EQUIPPED_RELICS, CHAPTER_CLEAR_FAVOR,
+  WAR_COUNCIL_UPGRADES, CHAPTER_RELICS, ORACLE_BOONS, STAR_MILESTONES, ASCENSION_MUTATORS,
   commanderXpForLevel, commanderRank, pantheonXpForLevel, pantheonMastery,
   evaluateMissionStars, calculateMatchRewards, boonStartBonus,
 } from '../../src/data/progression.js';
@@ -13,7 +13,7 @@ import {
   toggleEquipRelic, claimMatchRewards, activeCampaignBoons, totalStars, unlockedRelicIds,
 } from '../../src/game/progression.js';
 import { resetProgress } from '../../src/game/campaign-progress.js';
-import { MISSION_BY_ID } from '../../src/data/campaign.js';
+import { CHAPTERS, MISSION_BY_ID } from '../../src/data/campaign.js';
 import { campaignSetup } from '../../src/sim/campaign.js';
 import { createWorld } from '../../src/sim/world.js';
 import { packMatch, unpackMatch } from '../../src/game/save-game.js';
@@ -129,4 +129,63 @@ test('Campaign boons apply deterministically to starting resources, unit stats, 
   const ev = evaluateMissionStars(MISSION_BY_ID.shore, { time: 500, buildingsLost: 0, bonusDone: false, difficulty: 'mythic' });
   assert.equal(ev.stars, 3);
   assert.ok(calculateMatchRewards({ result: 'victory', campaign: true, mission: MISSION_BY_ID.shore, difficulty: 'mythic', kills: 20 }).favor > 200);
+});
+
+test('Chapter completion awards +250 Favor epilogue chest and unsealed Secret Chronicle once', () => {
+  resetProgress();
+  const ch1 = CHAPTERS[0];
+  const fourWon = Object.fromEntries(ch1.missions.slice(0, 4).map((m) => [m.id, { stars: 2, diff: 'normal', best: 400 }]));
+  resetProgression({ missionStars: fourWon });
+  const r = claimMatchRewards({
+    result: 'victory',
+    campaign: true,
+    mission: ch1.missions[4],
+    pantheon: 'greek',
+    time: 480,
+    kills: 50,
+    buildingsLost: 0,
+    difficulty: 'normal',
+  });
+  assert.ok(r.chapterCleared, 'chapter epilogue returned on 5th mission win');
+  assert.equal(r.chapterCleared.chapter.id, ch1.id);
+  assert.equal(r.chapterCleared.bonusFavor, CHAPTER_CLEAR_FAVOR);
+  assert.ok(r.chapterCleared.chronicle && r.chapterCleared.chronicle.kind === 'chronicle');
+
+  // Replaying mission 5 does NOT double-award the one-time chapter chest
+  const r2 = claimMatchRewards({
+    result: 'victory',
+    campaign: true,
+    mission: ch1.missions[4],
+    pantheon: 'greek',
+    time: 450,
+    kills: 50,
+    buildingsLost: 0,
+    difficulty: 'normal',
+  });
+  assert.equal(r2.chapterCleared, null);
+});
+
+test('Solo Ascension Mutators apply opening boon, enemy scaling, and reward multiplier deterministically', () => {
+  assert.ok(ASCENSION_MUTATORS.length >= 5);
+  const baseSetup = {
+    seed: 9123,
+    mapSize: 'small',
+    landscape: 'meadows',
+    players: [
+      { index: 0, name: 'Hero', kind: 'human', pantheon: 'greek', team: 1, color: '#d04040' },
+      { index: 1, name: 'AI', kind: 'ai', difficulty: 'normal', pantheon: 'norse', team: 2, color: '#4060d0' },
+    ],
+  };
+  const wOracle = createWorld({ ...baseSetup, mutator: 'oracle_storm' });
+  assert.ok(Array.isArray(wOracle.players[0].boonOffer) && wOracle.players[0].boonOffer.length === 3, 'Oracle Crucible offers opening boon');
+  assert.ok(wOracle.players[1].boons.includes('mut_iron_foes'), 'enemy AI receives mutator toughness');
+
+  const wWrath = createWorld({ ...baseSetup, mutator: 'wrath_titans' });
+  assert.equal(wWrath.players[0].faith, createWorld(baseSetup).players[0].faith + 100, 'Wrath of Titans grants +100 starting faith');
+  assert.ok(wWrath.players[1].mods.work >= 0.25, 'enemy AI gathers faster');
+
+  const plainRw = calculateMatchRewards({ result: 'victory', kills: 30, pantheon: 'greek' });
+  const wrathRw = calculateMatchRewards({ result: 'victory', kills: 30, pantheon: 'greek', mutator: 'wrath_titans' });
+  assert.ok(wrathRw.favor > plainRw.favor * 1.35, 'Wrath of Titans multiplies Favor payout');
+  assert.ok(wrathRw.xp > plainRw.xp * 1.35, 'Wrath of Titans multiplies XP payout');
 });

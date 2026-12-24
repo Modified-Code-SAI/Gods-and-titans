@@ -165,4 +165,18 @@ export const ALERT_RECIPES = {
     k.osc(out, t + 0.13, { type: 'triangle', f: NOTE(72), a: 0.006, r: 0.6, peak: 0.14 });
     return Math.max(end, t + 0.95);
   },
+  chapter(k, t, out, rv) {
+    // Grand heroic chapter-conquered fanfare: deep timpani, soaring brass triad & shimmering cathedral bells.
+    const bus = rv || out;
+    k.boom(out, t, 65, { peak: 0.6, r: 0.55 });
+    k.brass(out, t + 0.05, NOTE(60), { a: 0.04, h: 0.25, r: 0.55, peak: 0.13, bright: 2400, dark: 450 });
+    k.brass(out, t + 0.2, NOTE(67), { a: 0.04, h: 0.28, r: 0.65, peak: 0.14, bright: 2800, dark: 500 });
+    let end = k.brass(out, t + 0.36, NOTE(72), { a: 0.05, h: 0.48, r: 0.85, peak: 0.16, bright: 3200, dark: 560, vib: 6 });
+    k.brass(out, t + 0.36, NOTE(76), { a: 0.05, h: 0.48, r: 0.85, peak: 0.1, bright: 3000, dark: 520 });
+    k.brass(out, t + 0.36, NOTE(79), { a: 0.05, h: 0.48, r: 0.85, peak: 0.08, bright: 3000, dark: 520 });
+    [84, 88, 91, 96].forEach((n, i) => {
+      end = Math.max(end, k.bell(bus, t + 0.42 + i * 0.08, NOTE(n), { peak: 0.065, r: 1.05 }));
+    });
+    return Math.max(end, t + 1.9);
+  },
 };

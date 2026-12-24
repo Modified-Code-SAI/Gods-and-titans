@@ -107,6 +107,21 @@ export function buildRewardCeremony(rw, { onWarCouncil = null } = {}) {
     el('span', 'hud-rw-banner-ico', b.icon || '📜'),
     el('span', null, el('b', null, `Mythic Contract Complete: ${b.name}! `), `Claim +${fmt(b.favor)} Favor & +${fmt(b.xp)} XP in the War Room.`)));
 
+  let chapterEl = null;
+  if (rw.chapterCleared && rw.chapterCleared.chapter) {
+    const cc = rw.chapterCleared;
+    const ch = cc.chapter;
+    const cr = cc.chronicle;
+    chapterEl = el('div', 'hud-rw-epilogue',
+      el('div', 'hud-rw-ep-head',
+        el('span', 'hud-rw-ep-kicker', `${ch.chapter} Conquered!`),
+        el('span', 'hud-rw-ep-bonus', `+${fmt(cc.bonusFavor)} ✨ Favor Chest`)),
+      el('div', 'hud-rw-ep-title', ch.title),
+      cr ? el('div', 'hud-rw-ep-chron',
+        el('div', 'hud-rw-ep-chron-h', `${cr.icon || '📜'} Secret Chronicle Unsealed: ${cr.title}`),
+        el('p', 'hud-rw-ep-chron-p', cr.text)) : null);
+  }
+
   // Can the player afford a War Council upgrade or claim a completed Mythic Bounty right now?
   const affordable = WAR_COUNCIL_UPGRADES.filter((u) => canPurchaseUpgrade(u.id, prog).ok).length;
   const readyBounties = Number.isFinite(rw.bountiesReady) ? rw.bountiesReady : readyBountyCount();
@@ -136,6 +151,7 @@ export function buildRewardCeremony(rw, { onWarCouncil = null } = {}) {
 
   const node = el('section', 'hud-rewards',
     el('div', 'hud-rw-head', 'Campaign & Commander Spoils'),
+    chapterEl,
     starsEl,
     cmdBlock,
     panBlock,

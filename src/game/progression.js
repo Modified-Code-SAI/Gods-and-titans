@@ -4,12 +4,13 @@
 // currency, War Council persistent upgrades, Chapter Relics (up to 3 equipped),
 // 3-Star Campaign Mission Mastery, Star Milestone chests, and preferred campaign difficulty.
 import { PANTHEON_LIST } from '../data/pantheon-list.js';
-import { CHAPTERS, MISSIONS } from '../data/campaign.js';
+import { CHAPTERS, MISSIONS, chapterOf } from '../data/campaign.js';
 import {
-  MAX_EQUIPPED_RELICS, LEVEL_UP_FAVOR, MASTERY_UP_FAVOR,
+  MAX_EQUIPPED_RELICS, LEVEL_UP_FAVOR, MASTERY_UP_FAVOR, CHAPTER_CLEAR_FAVOR,
   DIFFICULTY_BY_ID, WAR_COUNCIL_BY_ID, CHAPTER_RELICS, CHAPTER_RELIC_BY_ID,
   STAR_MILESTONES, PANTHEON_MASTERY_PERKS, commanderRank, pantheonMastery, calculateMatchRewards,
 } from '../data/progression.js';
+import { CODEX_ENTRIES } from '../data/saga-lore.js';
 import { getProgress, wonCount, chaptersDone } from './campaign-progress.js';
 import { safeStorage as storage } from '../storage.js';
 
@@ -28,6 +29,7 @@ export function emptyProgression() {
     equippedRelics: [],
     missionStars: {}, // missionId -> { stars: 1..3, diff: string, best: seconds }
     claimedMilestones: {}, // milestoneId -> true
+    claimedChapters: {}, // chapterId -> true (awards +250 Favor epilogue chest once per chapter)
     preferredDiff: 'normal',
   };
 }
@@ -77,6 +79,9 @@ export function sanitizeProgression(raw) {
   }
   if (raw.claimedMilestones && typeof raw.claimedMilestones === 'object') {
     for (const ms of STAR_MILESTONES) if (raw.claimedMilestones[ms.id]) out.claimedMilestones[ms.id] = true;
+  }
+  if (raw.claimedChapters && typeof raw.claimedChapters === 'object') {
+    for (const ch of CHAPTERS) if (raw.claimedChapters[ch.id]) out.claimedChapters[ch.id] = true;
   }
   if (typeof raw.preferredDiff === 'string' && DIFFICULTY_BY_ID[raw.preferredDiff]) out.preferredDiff = raw.preferredDiff;
   return out;
@@ -316,6 +321,18 @@ export function claimMatchRewards(match) {
     }
   }
 
+  // Check Chapter Conquered Epilogue Chest (+250 Favor + Newly Unsealed Secret Chronicle!)
+  let chapterCleared = null;
+  if (match.campaign && match.result === 'victory' && match.mission) {
+    const ch = chapterOf(match.mission);
+    if (ch && !p.claimedChapters[ch.id] && ch.missions.every((m) => !!p.missionStars[m.id])) {
+      p.claimedChapters[ch.id] = true;
+      bonusFavor += CHAPTER_CLEAR_FAVOR;
+      const chronicle = CODEX_ENTRIES.find((e) => e.chapter === ch.id && e.kind === 'chronicle') || null;
+      chapterCleared = { chapter: ch, bonusFavor: CHAPTER_CLEAR_FAVOR, chronicle };
+    }
+  }
+
   const totalFavorGain = calc.favor + bonusFavor;
   p.favor += totalFavorGain;
   p.favorEarned += totalFavorGain;
@@ -354,6 +371,7 @@ export function claimMatchRewards(match) {
     nextMastery,
     masteryGained,
     unlockedMilestones,
+    chapterCleared,
     newlyUnlockedRelics,
   };
 }

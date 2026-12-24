@@ -3,6 +3,8 @@
 // all read from the data registry.
 import { h } from './menu-dom.js';
 import { PANTHEON_LIST } from '../data/index.js';
+import { PANTHEON_MASTERY_PERKS, CHAPTER_RELICS, pantheonMastery } from '../data/progression.js';
+import { getProgression, unlockedRelicIds } from '../game/progression.js';
 import { pantheonSummary, PANTHEON_EMBLEMS } from './menu-model.js';
 import { sfx } from '../audio/sfx.js';
 
@@ -57,6 +59,26 @@ export function styleLine(s) {
   return s.tagline ? h('p.mw-pcard-style', h('b', s.tagline), ` — ${s.playstyle}`) : null;
 }
 
+/** Compact live Pantheon Mastery & Chapter Relic progress strip for Codex cards and Lobby preview. */
+export function masteryStrip(pantheonId) {
+  if (!pantheonId || pantheonId === 'random') return null;
+  const prog = getProgression();
+  const xp = (prog.pantheonXp && prog.pantheonXp[pantheonId]) || 0;
+  const m = pantheonMastery(pantheonId, xp);
+  const perksUnlocked = PANTHEON_MASTERY_PERKS.filter((pk) => m.level >= pk.level).length;
+  const relic = CHAPTER_RELICS.find((r) => r.pantheon === pantheonId) || null;
+  const relicOpen = relic && unlockedRelicIds(prog).includes(relic.id);
+  const pct = Math.round(m.progress * 100);
+  return h('div.mw-pcard-mastery',
+    h('div.mw-pcard-m-top',
+      h('span.mw-pcard-m-lv', `👑 Mastery Lv. ${m.level}/10`),
+      h('span.mw-pcard-m-title', m.title),
+      h('span.mw-pcard-m-perks', `${perksUnlocked}/${PANTHEON_MASTERY_PERKS.length} perks`)),
+    h('div.mw-pcard-m-bar', h('i.mw-pcard-m-fill', { style: { width: `${pct}%` } })),
+    relic ? h('div.mw-pcard-m-relic', { class: relicOpen ? 'is-open' : '' },
+      h('span', relicOpen ? `${relic.icon} Relic: ${relic.name}` : `🔒 Relic: ${relic.name} (Lv. 4 or Campaign)`)) : null);
+}
+
 function card(s, selected, onPick, browse = false) {
   const c = s.colors;
   const tag = browse ? 'article.mw-pcard' : 'div.mw-pcard';
@@ -87,6 +109,7 @@ function card(s, selected, onPick, browse = false) {
     selected ? h('span.mw-pcard-check', '✓ Chosen') : null,
   ),
   h('p.mw-pcard-desc', s.description),
+  masteryStrip(s.id),
   styleLine(s),
   s.blessings.length ? h('div.mw-pcard-label', 'Blessings') : null,
   s.blessings.length ? h('ul.mw-pcard-gods', s.blessings.map(blessingRow)) : null,
