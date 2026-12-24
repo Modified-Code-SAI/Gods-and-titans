@@ -41,14 +41,16 @@ export class DialogueBanner {
       spec.title ? el('span', 'hud-dlg-title', spec.title) : null);
     const quote = el('p', 'hud-dlg-text', `“${spec.text}”`);
     const body = el('div', 'hud-dlg-body', meta, quote);
-    this.el.replaceChildren(portrait, body, closeBtn);
+    const dwell = Math.min(MAX_DWELL_MS, Math.max(BASE_DWELL_MS, 2600 + spec.text.length * MS_PER_CHAR));
+    const bar = el('i', 'hud-dlg-bar');
+    bar.style.setProperty('--dlg-ms', `${dwell}ms`);
+    this.el.replaceChildren(portrait, body, closeBtn, bar);
     this.el.className = `hud-dialogue is-${host}`;
     if (spec.accent) this.el.style.setProperty('--dlg-accent', spec.accent);
     this.el.hidden = false;
     void this.el.offsetWidth;
     this.el.classList.add('is-on');
 
-    const dwell = Math.min(MAX_DWELL_MS, Math.max(BASE_DWELL_MS, 2600 + spec.text.length * MS_PER_CHAR));
     clearTimeout(this.timer);
     clearTimeout(this.hideTimer);
     this.timer = setTimeout(() => {

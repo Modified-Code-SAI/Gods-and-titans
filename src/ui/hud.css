@@ -2640,6 +2640,25 @@
 .hud-group-key { font-size: max(0.7em, var(--mw-min-text)) !important; padding: 0 0.25em !important; min-width: 1.1em !important; color: var(--mw-gold); }
 .hud-group-icon { font-family: var(--mw-emoji); font-size: 1.15em; line-height: 1; }
 .hud-group-n { font: 800 max(0.85em, var(--mw-min-text))/1 var(--mw-font-ui); color: var(--mw-gold-hi); font-variant-numeric: tabular-nums; }
+.hud-group-hp {
+  position: absolute;
+  left: 3px;
+  right: 3px;
+  bottom: 2px;
+  height: 2.5px;
+  border-radius: 2px;
+  background: rgba(0, 0, 0, 0.65);
+  overflow: hidden;
+  pointer-events: none;
+}
+.hud-group-hp-fill {
+  display: block;
+  height: 100%;
+  width: 100%;
+  border-radius: 2px;
+  transition: width 0.18s ease;
+}
+.hud-group.is-hero { border-color: rgba(235, 194, 96, 0.72); }
 .hud-group.is-active { border-color: var(--mw-gold-hi); box-shadow: 0 0 0 1px var(--mw-gold), 0 0 0.8em rgba(255, 210, 110, 0.5); }
 .hud-group.is-fighting { border-color: #e0614c; background: linear-gradient(180deg, rgba(110, 30, 22, 0.95), rgba(45, 12, 10, 0.95)); }
 .hud-group.is-fighting::after {
@@ -3249,6 +3268,16 @@
   text-transform: uppercase;
   color: var(--mw-gold);
 }
+.hud-boon-card-mythic {
+  padding: 0.12em 0.46em;
+  border-radius: 999px;
+  background: linear-gradient(180deg, rgba(244, 198, 86, 0.32), rgba(164, 112, 240, 0.28));
+  border: 1px solid rgba(255, 224, 134, 0.72);
+  font: 800 max(0.68em, 10px)/1.2 var(--mw-font-ui);
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: #fff2b8;
+}
 .hud-boon-card-key {
   margin-left: auto;
   padding: 0.1em 0.38em;
@@ -3377,6 +3406,20 @@
 .hud-dialogue[hidden] { display: none !important; }
 .hud-dialogue.is-on { opacity: 1; transform: translate(-50%, 0); }
 .hud-dialogue.is-above-boon { bottom: calc(var(--hb) + 12.2em); }
+/* When control-group chips are visible above the bottom bar, lift Oracle Boon Draft & Portrait Dialogue cleanly above them. */
+.hud:not(.is-replay):has(.hud-groups:not([hidden])) .hud-boon-wrap,
+.hud:not(.is-replay):has(.hud-groups:not([hidden])) .hud-dialogue {
+  bottom: calc(var(--hb) + 3.35em);
+}
+.hud:not(.is-replay):has(.hud-groups:not([hidden])) .hud-dialogue.is-above-boon {
+  bottom: calc(var(--hb) + 14.7em);
+}
+.hud:not(.is-replay):has(.hud-groups:not([hidden])).has-dialogue:not(.has-boon) .hud-msgs {
+  bottom: calc(var(--hb) + 9.6em);
+}
+.hud:not(.is-replay):has(.hud-groups:not([hidden])).has-boon .hud-msgs {
+  bottom: calc(var(--hb) + 15em);
+}
 .hud-dlg-portrait {
   position: relative;
   display: grid;
@@ -3432,6 +3475,26 @@
   cursor: pointer;
 }
 .hud-dlg-close:hover { border-color: var(--mw-gold-hi); color: var(--mw-gold-hi); }
+.hud-dlg-bar {
+  position: absolute;
+  left: 6px;
+  right: 6px;
+  bottom: 2px;
+  height: 2px;
+  border-radius: 2px;
+  background: linear-gradient(90deg, var(--dlg-accent), rgba(255, 232, 168, 0.9));
+  transform-origin: left center;
+  opacity: 0.72;
+  pointer-events: none;
+  animation: hud-dlg-drain var(--dlg-ms, 6200ms) linear forwards;
+}
+@keyframes hud-dlg-drain {
+  from { transform: scaleX(1); }
+  to { transform: scaleX(0); }
+}
+@media (prefers-reduced-motion: reduce) {
+  .hud-dlg-bar { animation: none; opacity: 0.35; }
+}
 
 /* ------------------------------------------------------------ Staged Post-Match Reward Ceremony (Wave 4) */
 

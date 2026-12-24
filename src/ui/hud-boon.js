@@ -3,6 +3,7 @@
 // a card, press Alt+1 / Alt+2 / Alt+3, or minimize the bar to a glowing pill mid-battle.
 import { el, setHidden } from './hud-dom.js';
 import { ORACLE_BOON_BY_ID } from '../data/progression.js';
+import { sfx } from '../audio/sfx.js';
 
 export class BoonBar {
   /**
@@ -97,12 +98,14 @@ export class BoonBar {
         el('div', 'hud-boon-card-top',
           el('span', 'hud-boon-card-ico', b.icon || '✨'),
           el('span', 'hud-boon-card-tag', b.tag || 'Blessing'),
+          b.tier >= 2 ? el('span', 'hud-boon-card-mythic', '★ Mythic') : null,
           el('kbd', 'hud-boon-card-key', `Alt+${idx + 1}`)),
         el('div', 'hud-boon-card-name', b.name),
         el('div', 'hud-boon-card-desc', b.description));
       btn.type = 'button';
       btn.tabIndex = -1;
       btn.dataset.boon = id;
+      btn.addEventListener('pointerenter', (e) => { if (e && e.pointerType !== 'touch') sfx.play('hover'); });
       btn.addEventListener('click', () => this.pickIndex(idx));
       this.cards.appendChild(btn);
     });
