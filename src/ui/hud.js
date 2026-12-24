@@ -641,7 +641,8 @@ export class Hud {
     setHidden(this.topRight, !me);
     setText(this.clock, formatClock(vs.time));
     const atmo = game.renderer && game.renderer.atmo;
-    this.sky.update(atmo ? atmo.hour : hourAt(vs.renderTime || vs.time || 0), game.renderer && game.renderer.weather, game.renderer && game.renderer.weatherLand);
+    const mutId = (game.renderer && game.renderer.mutatorId) || (vs.setup && vs.setup.mutator && vs.setup.mutator !== 'none' ? vs.setup.mutator : null);
+    this.sky.update(atmo ? atmo.hour : hourAt(vs.renderTime || vs.time || 0), game.renderer && game.renderer.weather, game.renderer && game.renderer.weatherLand, mutId);
     if (!this.taunt.hidden && this.endScreenUp()) this.hideTaunt();
     this.updatePeace();
     this.updateRelics();

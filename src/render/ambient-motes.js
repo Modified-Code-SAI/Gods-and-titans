@@ -35,8 +35,25 @@ export const LANDSCAPE_MOTE_PROFILES = Object.freeze({
   },
 });
 
-/** Resolve linear RGB colors (colorA, colorB) and drift/density scales for a landscape and night factor (0..1). */
-export function ambientPalette(landscape, night, out = { a: [1, 1, 1], b: [1, 1, 1], drift: 1, density: 1 }) {
+/** Mutator-specific ambient particle palettes (crimson embers, volcanic sparks, arcane wisps). */
+export const MUTATOR_MOTE_PROFILES = Object.freeze({
+  blood_moon: { a: [1.65, 0.44, 0.28], b: [1.55, 0.74, 0.26], drift: 1.28, density: 1.35 },
+  wrath_titans: { a: [1.55, 0.72, 0.26], b: [1.45, 0.4, 0.18], drift: 1.35, density: 1.28 },
+  oracle_storm: { a: [1.18, 0.74, 1.55], b: [1.48, 1.24, 0.62], drift: 1.05, density: 1.24 },
+});
+
+/** Resolve linear RGB colors (colorA, colorB) and drift/density scales for a landscape, night factor (0..1), and optional mutator. */
+export function ambientPalette(landscape, night, out = { a: [1, 1, 1], b: [1, 1, 1], drift: 1, density: 1 }, mutatorId = null) {
+  const mut = mutatorId ? MUTATOR_MOTE_PROFILES[mutatorId] : null;
+  if (mut) {
+    for (let i = 0; i < 3; i++) {
+      out.a[i] = mut.a[i];
+      out.b[i] = mut.b[i];
+    }
+    out.drift = mut.drift;
+    out.density = mut.density;
+    return out;
+  }
   const p = LANDSCAPE_MOTE_PROFILES[landscape] || LANDSCAPE_MOTE_PROFILES.classic;
   const n = clamp01(night);
   const boost = 1 + 0.55 * n;
@@ -226,7 +243,7 @@ export class AmbientMotesLayer {
    * @param {number} distance camera zoom distance
    * @param {number} time seconds
    */
-  update(hour, weather, center, distance, time) {
+  update(hour, weather, center, distance, time, mutatorId = null) {
     if (this.disposed) return;
     const count = this.mesh.geometry.instanceCount;
     if (count <= 0) {
@@ -240,7 +257,7 @@ export class AmbientMotesLayer {
     if (!this.mesh.visible) return;
 
     const U = this.uniforms;
-    const pal = ambientPalette(this.landscape, st.night, _pal);
+    const pal = ambientPalette(this.landscape, st.night, _pal, mutatorId);
     U.uCenter.value.set(center.x, center.y, center.z);
     U.uBox.value = Math.min(54, Math.max(24, distance * 1.25));
     U.uHeight.value = Math.min(10, Math.max(5.5, distance * 0.25));

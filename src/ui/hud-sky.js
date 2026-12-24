@@ -82,8 +82,9 @@ export function weatherKind(w) {
 }
 
 const WEATHER_LABEL = { snow: 'Snowing', rain: 'Raining', mist: 'Misty' };
+const MUTATOR_LABEL = { blood_moon: 'Blood Moon', wrath_titans: 'Wrath of Titans', oracle_storm: "Oracle's Crucible" };
 
-/** The dial's element; update(hour, weather, landscape) moves it when the minute, weather or biome changes. */
+/** The dial's element; update(hour, weather, landscape, mutatorId) moves it when the minute, weather, biome or mutator changes. */
 export class SkyDial {
   constructor(doc = document) {
     this.el = doc.createElement('div');
@@ -100,16 +101,17 @@ export class SkyDial {
     this.shown = '';
   }
 
-  update(hour, weather = null, landscape = null) {
+  update(hour, weather = null, landscape = null, mutatorId = null) {
     if (!Number.isFinite(hour)) return;
     const f = skyFace(hour);
     const wk = weatherKind(weather);
     const landName = landscape ? landscapeInfo(landscape).name : '';
-    const sig = `${f.label}|${wk}|${landName}`;
+    const mut = mutatorId && MUTATOR_LABEL[mutatorId] ? mutatorId : '';
+    const sig = `${f.label}|${wk}|${landName}|${mut}`;
     if (sig === this.shown) return;
     this.shown = sig;
-    this.el.style.setProperty('--sky-top', f.top);
-    this.el.style.setProperty('--sky-bottom', f.bottom);
+    this.el.style.setProperty('--sky-top', mut === 'blood_moon' ? '#240812' : f.top);
+    this.el.style.setProperty('--sky-bottom', mut === 'blood_moon' ? '#7a1c24' : f.bottom);
     // At sunrise and sunset the arm jumps from one horizon to the other with no swing back across the sky.
     const turned = this.bodyShown !== undefined && this.bodyShown !== f.body;
     this.bodyShown = f.body;
@@ -119,7 +121,10 @@ export class SkyDial {
     this.el.classList.toggle('is-rain', wk === 'rain');
     this.el.classList.toggle('is-snow', wk === 'snow');
     this.el.classList.toggle('is-mist', wk === 'mist');
-    const extra = [WEATHER_LABEL[wk], landName].filter(Boolean);
+    this.el.classList.toggle('is-blood-moon', mut === 'blood_moon');
+    this.el.classList.toggle('is-wrath-titans', mut === 'wrath_titans');
+    this.el.classList.toggle('is-oracle-storm', mut === 'oracle_storm');
+    const extra = [WEATHER_LABEL[wk], landName, MUTATOR_LABEL[mut]].filter(Boolean);
     const summary = extra.length ? `${f.label} · ${extra.join(' · ')}` : f.label;
     this.el.title = `${summary}. The day turns every 15 minutes of battle; the time of day can be held in Settings.`;
     this.el.setAttribute('aria-label', `Time of day: ${summary}`);

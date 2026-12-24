@@ -135,7 +135,7 @@ export function updateWorldAmbience(game, now, cam) {
     rain: weather ? weather.rain : 0,
     snow: weather ? weather.snow : 0,
     hidden: typeof document !== 'undefined' && !!document.hidden,
-  }));
+  }), { snow: weather ? weather.snow : 0 });
   // Couple distant rolling thunder to heavy-storm lightning flashes (~1s speed-of-sound delay).
   const flash = game.renderer ? (game.renderer.stormFlash || 0) : 0;
   if (flash > 0.45 && !(game._lastStormFlash > 0.45) && !(typeof document !== 'undefined' && document.hidden)) {

@@ -127,6 +127,59 @@ export function applyBiomeMood(s, landscape) {
   return s;
 }
 
+/** Dramatic worldcraft atmospheric grades for Solo Ascension Mutators. */
+export const MUTATOR_MOODS = Object.freeze({
+  blood_moon: {
+    keyTint: new THREE.Color(1.0, 0.42, 0.34), keyAmt: 0.52,
+    skyTint: new THREE.Color(0.56, 0.16, 0.22), skyAmt: 0.48,
+    horizonTint: new THREE.Color(0.86, 0.24, 0.22), horizonAmt: 0.56,
+    hazeTint: new THREE.Color(0.72, 0.22, 0.24), hazeAmt: 0.44,
+    hemiTint: new THREE.Color(0.76, 0.34, 0.38), hemiAmt: 0.36,
+    bloomMul: 1.24, glowMul: 1.38, contrastMul: 1.07, satMul: 1.1, vignetteAdd: 0.08,
+  },
+  wrath_titans: {
+    keyTint: new THREE.Color(1.0, 0.76, 0.48), keyAmt: 0.22,
+    skyTint: new THREE.Color(0.88, 0.54, 0.34), skyAmt: 0.18,
+    horizonTint: new THREE.Color(1.0, 0.56, 0.28), horizonAmt: 0.32,
+    hazeTint: new THREE.Color(0.96, 0.62, 0.36), hazeAmt: 0.22,
+    hemiTint: new THREE.Color(0.92, 0.68, 0.48), hemiAmt: 0.14,
+    bloomMul: 1.15, glowMul: 1.24, contrastMul: 1.05, satMul: 1.04, vignetteAdd: 0.04,
+  },
+  oracle_storm: {
+    keyTint: new THREE.Color(0.86, 0.78, 1.0), keyAmt: 0.2,
+    skyTint: new THREE.Color(0.58, 0.44, 0.94), skyAmt: 0.24,
+    horizonTint: new THREE.Color(0.76, 0.56, 0.98), horizonAmt: 0.26,
+    hazeTint: new THREE.Color(0.68, 0.56, 0.92), hazeAmt: 0.2,
+    hemiTint: new THREE.Color(0.74, 0.64, 0.96), hemiAmt: 0.16,
+    bloomMul: 1.14, glowMul: 1.18, contrastMul: 1.03, satMul: 1.04, vignetteAdd: 0.03,
+  },
+});
+
+/**
+ * Apply an optional Solo Ascension Mutator atmospheric mood (in place) after biome & weather grading.
+ * Keeps tactical unit contrast readable while giving Blood Moon, Wrath of Titans, and Oracle's Crucible
+ * unmistakable signature skies, light tints, and horizon glows.
+ */
+export function applyMutatorMood(s, mutatorId) {
+  const m = mutatorId ? MUTATOR_MOODS[mutatorId] : null;
+  if (!m || !s) return s;
+  s.keyHue.lerp(m.keyTint, m.keyAmt);
+  s.keyColor.copy(s.keyHue).multiplyScalar(s.keyIntensity);
+  if (s.keyIsMoon) s.moonColor.copy(s.keyColor);
+  tintGrey(s.skyZenith, m.skyTint, m.skyAmt);
+  tintGrey(s.skyHorizon, m.horizonTint, m.horizonAmt);
+  tintGrey(s.haze, m.hazeTint, m.hazeAmt);
+  tintGrey(s.hemiSky, m.hemiTint, m.hemiAmt);
+  s.ambientSky.copy(s.hemiSky).multiplyScalar(s.hemiIntensity);
+  s.background.copy(s.haze).multiplyScalar(0.06);
+  s.bloom *= m.bloomMul;
+  s.glow *= m.glowMul;
+  s.contrast *= m.contrastMul;
+  s.saturation *= m.satMul;
+  s.vignette = Math.min(0.45, (s.vignette || 0) + m.vignetteAdd);
+  return s;
+}
+
 function tintGrey(c, base, k) {
   const l = 0.2126 * c.r + 0.7152 * c.g + 0.0722 * c.b;
   const bl = 0.2126 * base.r + 0.7152 * base.g + 0.0722 * base.b;

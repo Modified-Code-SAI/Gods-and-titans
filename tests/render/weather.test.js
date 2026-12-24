@@ -11,7 +11,7 @@ export async function resolve(spec, ctx, next) {
 }`)}`);
 
 const THREE = await import('three');
-const { WEATHER, CLIMATES, weatherAt, spellOf, forcedWeather, applyWeather, applyBiomeMood, BIOME_MOODS, WeatherLayer } = await import('../../src/render/weather.js');
+const { WEATHER, CLIMATES, weatherAt, spellOf, forcedWeather, applyWeather, applyBiomeMood, applyMutatorMood, BIOME_MOODS, MUTATOR_MOODS, WeatherLayer } = await import('../../src/render/weather.js');
 const { Atmosphere } = await import('../../src/render/atmosphere.js');
 const { LANDSCAPE_IDS } = await import('../../src/data/landscapes.js');
 
@@ -121,4 +121,25 @@ test('applyBiomeMood gives each non-classic landscape a distinct atmospheric sig
   applyBiomeMood(forst, 'forest');
   assert.ok(isl.saturation > base.saturation, 'Islands lifts coastal vibrancy');
   assert.ok(forst.shaft > base.shaft, 'Great Forest deepens sun shafts');
+});
+
+test('applyMutatorMood transforms Blood Moon, Wrath of Titans, and Oracle Crucible while leaving classic untouched', () => {
+  const base = new Atmosphere({ mode: 'night' }).refresh();
+  const none = new Atmosphere({ mode: 'night' }).refresh();
+  applyMutatorMood(none, null);
+  assert.equal(none.keyHue.r, base.keyHue.r);
+  assert.equal(none.bloom, base.bloom);
+
+  const bm = new Atmosphere({ mode: 'night' }).refresh();
+  applyMutatorMood(bm, 'blood_moon');
+  assert.ok(MUTATOR_MOODS.blood_moon);
+  assert.ok(bm.keyHue.r > base.keyHue.r, 'Blood Moon warms moonlight crimson');
+  assert.ok(bm.bloom > base.bloom && bm.glow > base.glow);
+  assert.ok(bm.vignette > base.vignette);
+
+  for (const id of ['wrath_titans', 'oracle_storm']) {
+    const s = new Atmosphere({ mode: 'dusk' }).refresh();
+    applyMutatorMood(s, id);
+    assert.ok(Number.isFinite(s.bloom) && s.bloom > 0 && s.contrast > 0, `valid mutator mood for ${id}`);
+  }
 });

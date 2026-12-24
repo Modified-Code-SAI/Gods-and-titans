@@ -58,4 +58,9 @@ test('the dial element follows the hour and names it', () => {
   assert.equal(d.el.classList.contains('is-rain'), true);
   assert.equal(d.el.classList.contains('is-snow'), false);
   assert.match(d.el.title, /Raining · Islands/);
+  d.update(23, { snow: 0, rain: 0, mist: 0 }, 'highlands', 'blood_moon');
+  assert.equal(d.el.classList.contains('is-blood-moon'), true);
+  assert.match(d.el.title, /Blood Moon/);
+  d.update(12, { snow: 0, rain: 0, mist: 0 }, 'classic', null);
+  assert.equal(d.el.classList.contains('is-blood-moon'), false);
 });

@@ -16,7 +16,7 @@ import { getRelic } from '../data/relics.js';
 import { rankName, RANK_COLORS } from '../data/ranks.js';
 import { wallConnections } from '../data/walls.js';
 import { resolveLandscape } from '../data/landscapes.js';
-import { weatherAt, forcedWeather, applyWeather, applyBiomeMood, WeatherLayer, stormFlashAt } from './weather.js';
+import { weatherAt, forcedWeather, applyWeather, applyBiomeMood, applyMutatorMood, WeatherLayer, stormFlashAt } from './weather.js';
 import { AmbientMotesLayer } from './ambient-motes.js';
 import { WildlifeLayer } from './wildlife.js';
 import { LightPoolLayer, ELEMENT_POOL_COLORS } from './light-pools.js';
@@ -249,6 +249,7 @@ export class GameRenderer {
     const ws = setup || viewState.setup || {};
     this.weatherSeed = ws.seed ?? 0;
     this.weatherLand = resolveLandscape(ws.landscape || 'classic', ws.seed);
+    this.mutatorId = typeof ws.mutator === 'string' && ws.mutator !== 'none' ? ws.mutator : null;
     this.weatherMode = 'auto';
     this.weatherNow = { rain: 0, snow: 0, mist: 0 };
     this.setWeather(weather);
@@ -2718,6 +2719,7 @@ export class GameRenderer {
     this.weatherNow = wm === 'auto' ? weatherAt(clock, this.weatherSeed, this.weatherLand) : forcedWeather(wm);
     applyBiomeMood(s, this.weatherLand);
     applyWeather(s, this.weatherNow);
+    applyMutatorMood(s, this.mutatorId);
     const flash = (this.shakeScale ?? 1) > 0 ? stormFlashAt(clock, this.weatherSeed, this.weatherNow.rain || 0) : 0;
     this.stormFlash = flash;
     if (flash > 0.005) {
@@ -2781,6 +2783,15 @@ export class GameRenderer {
     if (this.env && this.env.update(s, force)) this.scene.environment = this.env.texture;
   }
 
+  /** Switch or clear the Solo Ascension Mutator atmospheric grade (e.g. 'blood_moon', 'wrath_titans', 'oracle_storm', or null). */
+  setMutatorMood(id) {
+    this.mutatorId = typeof id === 'string' && id !== 'none' ? id : null;
+    if (this.sun && this.hemi) {
+      this.updateLook(true);
+      this.updateWeather();
+    }
+  }
+
   /** 'auto' (spells from the seed and the clock), 'off', or 'rain' | 'snow' | 'mist' held (tools). Unknown values are ignored. */
   setWeather(mode) {
     if (!['auto', 'off', 'rain', 'snow', 'mist'].includes(mode)) return;
@@ -2807,7 +2818,7 @@ export class GameRenderer {
     _wc.y = heightAt(this.map, t.x, t.y);
     const light = Math.min(1, s.hemiIntensity * luminanceOf(s.hemiSky) * 0.9 + s.keyIntensity * 0.06);
     layer.update(this.weatherNow, _wc, this.camera.distance, this.time, light);
-    if (this.ambientMotes) this.ambientMotes.update(this.atmo.hour, this.weatherNow, _wc, this.camera.distance, this.time);
+    if (this.ambientMotes) this.ambientMotes.update(this.atmo.hour, this.weatherNow, _wc, this.camera.distance, this.time, this.mutatorId);
     if (this.wildlife) this.wildlife.update(this.atmo.hour, this.weatherNow, _wc, this.camera.distance, this.time);
   }
 
