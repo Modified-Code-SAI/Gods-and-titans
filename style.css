@@ -2272,7 +2272,8 @@ button.mw-mastery-ch:hover {
 .mw-cmap-rings path { fill: none; stroke: var(--ring); stroke-width: 1; }
 .mw-cmap-rings path:nth-child(2n) { fill: var(--land-hi); fill-opacity: 0.22; }
 .mw-cmap-road path { fill: none; stroke: rgba(30, 22, 12, 0.7); stroke-width: 2.4; stroke-dasharray: 1 6; stroke-linecap: round; }
-.mw-cmap-road path.is-walked { stroke: var(--mw-gold, #e0b860); stroke-width: 3; stroke-dasharray: 7 5; filter: drop-shadow(0 0 2px rgba(0, 0, 0, 0.8)); }
+.mw-cmap-road path.is-walked { stroke: var(--mw-gold, #e0b860); stroke-width: 3; stroke-dasharray: 7 5; filter: drop-shadow(0 0 2px rgba(0, 0, 0, 0.8)); animation: mw-cmap-march 18s linear infinite; }
+@keyframes mw-cmap-march { from { stroke-dashoffset: 0; } to { stroke-dashoffset: -120; } }
 .mw-cmap-compass circle { fill: rgba(0, 0, 0, 0.25); stroke: rgba(232, 214, 160, 0.5); stroke-width: 1; }
 .mw-cmap-compass path { fill: rgba(232, 214, 160, 0.55); }
 .mw-cmap-compass path.is-n { fill: #e8c46a; }
@@ -2300,7 +2301,7 @@ button.mw-mastery-ch:hover {
 .mw-cmap-label rect { fill: rgba(16, 12, 8, 0.82); stroke: rgba(200, 160, 80, 0.6); stroke-width: 1; }
 .mw-cmap-title { fill: #f3d68c; font-size: 11px; font-weight: 700; letter-spacing: 0.04em; text-anchor: middle; }
 .mw-cmap-place { fill: #c9bfa6; font: 8.5px var(--mw-font-ui); text-anchor: middle; }
-@media (prefers-reduced-motion: reduce) { .mw-cmap-stop.is-selected .mw-cmap-halo { animation: none; } }
+@media (prefers-reduced-motion: reduce) { .mw-cmap-stop.is-selected .mw-cmap-halo, .mw-cmap-road path.is-walked { animation: none; } }
 @media (max-width: 760px) {
   .mw-campaign-body { grid-template-columns: 1fr; }
 }
@@ -2682,6 +2683,7 @@ button.mw-mastery-ch:hover {
   border: 1px solid rgba(227, 184, 79, 0.55); box-shadow: 0 2px 10px rgba(0, 0, 0, 0.45);
 }
 .mw-ld-badge.is-relic { color: #e2d4ff; background: linear-gradient(180deg, rgba(42, 26, 72, 0.9), rgba(20, 14, 38, 0.95)); border-color: rgba(186, 146, 255, 0.5); }
+.mw-ld-badge.is-wc { color: #d0f8da; background: linear-gradient(180deg, rgba(26, 62, 38, 0.9), rgba(12, 28, 18, 0.95)); border-color: rgba(120, 218, 142, 0.52); }
 @keyframes mw-ld-in-left { from { opacity: 0; transform: translateX(-2.5em); } }
 @keyframes mw-ld-in-right { from { opacity: 0; transform: translateX(2.5em); } }
 @keyframes mw-ld-vs { from { opacity: 0; transform: scale(1.8); } }

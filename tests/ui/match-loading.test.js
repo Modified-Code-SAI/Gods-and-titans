@@ -95,10 +95,12 @@ test('solo Ascension Mutators and Campaign difficulty/relic loadouts render clea
   const m = CHAPTERS[0].missions[0];
   const campCard = buildMissionCard({
     campaign: m.id,
-    campaignDifficulty: 'hard',
-    players: [pl(0, 1, 'greek', { boons: ['wc_forged_bronze', 'crelic_aegis_thera'] })],
+    campaignDiff: 'hard',
+    campaignBoons: ['wc_forged_bronze', 'wc_deep_carts', 'crelic_aegis_thera'],
+    players: [pl(0, 1, 'greek')],
   });
   const badges = campCard.findAll('mw-ld-badge').map((b) => b.textContent);
   assert.ok(badges.some((t) => t.includes('Heroic') && t.includes('1.5×')), 'difficulty badge shown');
-  assert.ok(badges.some((t) => t.includes('Aegis of Thera')), 'equipped chapter relic badge shown');
+  assert.ok(badges.some((t) => t.includes('2 War Council Blessings')), 'War Council count badge read from setup.campaignBoons');
+  assert.ok(badges.some((t) => t.includes('Aegis of Thera')), 'equipped chapter relic badge read from setup.campaignBoons');
 });

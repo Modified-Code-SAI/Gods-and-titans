@@ -17,10 +17,25 @@ import { PANTHEON_EMBLEMS } from './menu-model.js';
 import { displayColor } from '../team-colors.js';
 import { sanitizeName } from '../net/protocol.js';
 import { safeColor } from './hud-dom.js';
-import { ASCENSION_MUTATOR_BY_ID, DIFFICULTY_BY_ID, CHAPTER_RELIC_BY_ID } from '../data/progression.js';
+import { ASCENSION_MUTATOR_BY_ID, DIFFICULTY_BY_ID, CHAPTER_RELIC_BY_ID, WAR_COUNCIL_BY_ID } from '../data/progression.js';
 
 const LEVELS = { easy: 'Easy', normal: 'Normal', hard: 'Hard', brutal: 'Brutal' };
 const SIZES = { small: 'Small map', medium: 'Medium map' };
+
+/** Collect deduplicated War Council upgrades & Chapter Relics from a match setup. */
+function loadoutSummary(setup) {
+  const hero = setup && Array.isArray(setup.players) ? setup.players[0] : null;
+  const ids = new Set();
+  if (setup && Array.isArray(setup.campaignBoons)) for (const id of setup.campaignBoons) ids.add(id);
+  if (hero && Array.isArray(hero.boons)) for (const id of hero.boons) ids.add(id);
+  const relics = [];
+  let councilCount = 0;
+  for (const id of ids) {
+    if (CHAPTER_RELIC_BY_ID[id]) relics.push(CHAPTER_RELIC_BY_ID[id]);
+    else if (WAR_COUNCIL_BY_ID[id]) councilCount++;
+  }
+  return { relics, councilCount };
+}
 
 /**
  * The sides of a setup, in team order: [{ team, players: [{ name, pantheon, emblem, color, who, me }] }].
@@ -103,9 +118,16 @@ export function buildMatchup(setup, myIndex = -1) {
   const terms = matchTerms(setup);
   if (terms) wrap.append(el('div', 'mw-ld-terms', terms));
   const mut = setup && setup.mutator && setup.mutator !== 'none' ? ASCENSION_MUTATOR_BY_ID[setup.mutator] : null;
-  if (mut) {
-    const bonus = mut.mult > 1 ? `+${Math.round((mut.mult - 1) * 100)}% Favor & XP` : 'War Council Active';
-    wrap.append(el('div', 'mw-ld-badge', `${mut.icon} ${mut.name} · ${bonus}`));
+  const { relics, councilCount } = loadoutSummary(setup);
+  if (mut || relics.length || councilCount > 0) {
+    const strip = el('div', 'mw-ld-loadout');
+    if (mut) {
+      const bonus = mut.mult > 1 ? `+${Math.round((mut.mult - 1) * 100)}% Favor & XP` : 'War Council Active';
+      strip.append(el('span', 'mw-ld-badge', `${mut.icon} ${mut.name} · ${bonus}`));
+    }
+    if (councilCount > 0) strip.append(el('span', 'mw-ld-badge is-wc', `⚒️ ${councilCount} War Council Blessing${councilCount === 1 ? '' : 's'}`));
+    for (const r of relics) strip.append(el('span', 'mw-ld-badge is-relic', `${r.icon} ${r.name}`));
+    wrap.append(strip);
   }
   return wrap;
 }
@@ -144,14 +166,14 @@ export function buildMissionCard(setup) {
   wrap.append(el('div', 'mw-ld-kicker', spec.kicker), el('div', 'mw-ld-title', spec.title), el('div', 'mw-ld-place', spec.place));
   const diffId = setup && (setup.campaignDiff || setup.campaignDifficulty);
   const diff = diffId ? DIFFICULTY_BY_ID[diffId] : null;
-  const hero = setup && Array.isArray(setup.players) ? setup.players[0] : null;
-  const relics = (hero && Array.isArray(hero.boons) ? hero.boons : []).map((id) => CHAPTER_RELIC_BY_ID[id]).filter(Boolean);
-  if (diff || relics.length) {
+  const { relics, councilCount } = loadoutSummary(setup);
+  if (diff || relics.length || councilCount > 0) {
     const strip = el('div', 'mw-ld-loadout');
     if (diff) {
       const mText = diff.mult === 1 ? '1.0× Favor & XP' : `${diff.mult.toFixed(1)}× Favor & XP`;
       strip.append(el('span', 'mw-ld-badge', `${diff.icon} ${diff.name} · ${mText}`));
     }
+    if (councilCount > 0) strip.append(el('span', 'mw-ld-badge is-wc', `⚒️ ${councilCount} War Council Blessing${councilCount === 1 ? '' : 's'}`));
     for (const r of relics) strip.append(el('span', 'mw-ld-badge is-relic', `${r.icon} ${r.name}`));
     wrap.append(strip);
   }
