@@ -190,6 +190,21 @@ export function chartSvg(vs, chronicle, metric) {
     path.dataset.player = String(p.i);
     root.appendChild(path);
   }
+  const milestones = (chronicle && Array.isArray(chronicle.milestones)) ? chronicle.milestones : [];
+  for (const ms of milestones) {
+    if (!(ms.t >= 0) || ms.t > tMax) continue;
+    const mp = players.find((p) => p.i === ms.player) || players[ms.player];
+    const col = mp ? displayColor(safeColor(mp.color)) : '#f2c95c';
+    const mx = x(ms.t).toFixed(1);
+    const tip = `${formatClock(ms.t)} · ${mp ? nameOf(mp) : 'Player'}: ${ms.label}`;
+    const line = svg('line', { x1: mx, x2: mx, y1: T, y2: H - B, class: `hud-ch-ms-line is-${ms.kind || 'ev'}`, stroke: col });
+    const dot = svg('circle', { cx: mx, cy: T + 3, r: ms.kind === 'titan' || ms.kind === 'city' ? 3.8 : 2.8, class: `hud-ch-ms-dot is-${ms.kind || 'ev'}`, fill: col });
+    const title = svg('title', {});
+    title.textContent = tip;
+    dot.appendChild(title);
+    root.appendChild(line);
+    root.appendChild(dot);
+  }
   const guide = svg('line', { x1: L, x2: L, y1: T, y2: H - B, class: 'hud-ch-guide', opacity: '0' });
   root.appendChild(guide);
   const readout = el('div', 'hud-ch-readout');
@@ -227,7 +242,11 @@ export function chartSvg(vs, chronicle, metric) {
         return el('span', 'hud-ch-rd-item', dot, `${nameOf(p)}: ${fmt(pt[1])}`);
       }).filter(Boolean);
       if (items.length) {
-        readout.replaceChildren(el('b', 'hud-ch-rd-time', formatClock(best)), ...items);
+        const near = milestones.filter((m) => Math.abs(m.t - best) <= 18).slice(0, 2).map((m) => {
+          const mp = players.find((p) => p.i === m.player) || players[m.player];
+          return el('span', 'hud-ch-rd-ev', `${mp ? nameOf(mp) : ''} · ${m.label}`);
+        });
+        readout.replaceChildren(el('b', 'hud-ch-rd-time', formatClock(best)), ...items, ...near);
         readout.hidden = false;
       }
     });

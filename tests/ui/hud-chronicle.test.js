@@ -132,3 +132,19 @@ test('a column where everyone ties marks no leader', () => {
   const rows = node.findAll('is-defeated');
   assert.equal(rows[0].children[6].className, 'has-bar', 'Research: both have one, so nobody leads');
 });
+
+test('timeline chart renders milestone event pins without altering player curve paths', () => {
+  const vs = view();
+  const ch = chronicleOf(vs);
+  ch.viewState = { time: 180 };
+  ch.noteEvent({ type: 'tierUp', player: 0, tier: 2 });
+  ch.viewState = { time: 360 };
+  ch.noteEvent({ type: 'spawn', o: 0, t: 'greek_zeus' });
+  ch.viewState = { time: 480 };
+  ch.noteEvent({ type: 'boonChosen', player: 0, boon: 'ob_thunder_steel' });
+  assert.equal(ch.milestones.length, 3);
+  const node = chronicleView(vs, 1, ch);
+  node.button('Timeline').click();
+  assert.equal(node.all('path').length, 2, 'still one curve path per player');
+  assert.equal(node.all('circle').length, 3, 'three milestone pins rendered on the timeline');
+});

@@ -1118,6 +1118,9 @@ export class GameRenderer {
       case 'bounty':
       case 'deposit':
       case 'resourceDepleted':
+      case 'boonChosen':
+      case 'relic':
+      case 'godPower':
         break;
       default:
         return;
@@ -1413,6 +1416,14 @@ export class GameRenderer {
           vfx.spawnLevelUp({ x: ev.x, y: ev.y });
           if (this.lightPools) this.lightPools.addPulse(ev.x, this.groundAt(ev.x, ev.y) + 0.06, ev.y, 5.2, ELEMENT_POOL_COLORS.holy, 0.85, 1.0);
           if (ev.player === vs.myIndex) this.showFloatingText(ev.x, ev.y, 'Relic Enshrined!', '#ffe48a', 3.4, 1.08);
+        }
+        break;
+      }
+      case 'godPower': {
+        if (Number.isFinite(ev.x) && Number.isFinite(ev.y) && this.visibleAt(ev.x, ev.y)) {
+          const pc = ELEMENT_POOL_COLORS[ev.el] || ELEMENT_POOL_COLORS.holy;
+          if (this.lightPools) this.lightPools.addPulse(ev.x, this.groundAt(ev.x, ev.y) + 0.06, ev.y, 9.5, pc, 1.25, 1.35);
+          if ((this.shakeScale ?? 1) > 0) vfx.addShake(0.32, ev.x, ev.y);
         }
         break;
       }
@@ -2820,7 +2831,10 @@ export class GameRenderer {
     p.setCanvas(want.canvas);
     const u = this.units.get(want.id);
     if (u) {
-      p.setTarget({ kind: 'unit', id: want.id, root: u.model.root, height: u.height * (u.model.root.scale.y || 1), radius: u.radius, color: this.colorOf(u.e.o) });
+      const hero = u.def && (u.def.class === 'god' || u.def.class === 'titan');
+      const heroEl = hero ? ((u.def.attack && u.def.attack.element) || (u.def.abilities && u.def.abilities[0] && u.def.abilities[0].element) || 'holy') : null;
+      const accent = heroEl && ELEMENT_POOL_COLORS[heroEl] ? ELEMENT_POOL_COLORS[heroEl] : null;
+      p.setTarget({ kind: 'unit', id: want.id, root: u.model.root, height: u.height * (u.model.root.scale.y || 1), radius: u.radius, color: this.colorOf(u.e.o), hero, accent });
       return;
     }
     const b = this.buildings.get(want.id);

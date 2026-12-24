@@ -1475,9 +1475,9 @@
 /* the colour-blind-safe team palette (src/team-colors.js): enemy orange, ally white, as the rings */
 .cb-teams .hi-rel.is-enemy { color: #ff9a5c; }
 .cb-teams .hi-rel.is-ally { color: #f2f2f2; }
-.hi-stats { display: grid; grid-template-columns: repeat(auto-fill, minmax(8.6em, 1fr)); gap: 0.2em 0.6em; margin-top: 0.15em; }
-.hi-stat { display: flex; align-items: center; gap: 0.35em; font-size: 0.92em; white-space: nowrap; }
-.hi-stat.is-wide { grid-column: span 2; }
+.hi-stats { display: flex; flex-wrap: wrap; gap: 0.22em 1.05em; margin-top: 0.15em; }
+.hi-stat { display: inline-flex; align-items: center; gap: 0.35em; font-size: 0.92em; white-space: nowrap; }
+.hi-stat.is-wide { flex-basis: 100%; }
 .hi-stat-i { font-style: normal; font-family: var(--mw-emoji); }
 .hi-stat-l { color: var(--mw-ink-mute); }
 .hi-stat-v { color: #fff4d8; font-variant-numeric: tabular-nums; }
@@ -1748,9 +1748,12 @@
 .hud-ch-chartbox { position: relative; margin-top: 0.6em; }
 .hud-ch-chart { display: block; width: 100%; height: auto; cursor: crosshair; }
 .hud-ch-guide { stroke: rgba(227, 184, 79, 0.7); stroke-width: 1.25; stroke-dasharray: 4 3; pointer-events: none; }
+.hud-ch-ms-line { stroke-width: 1; stroke-dasharray: 2 3; opacity: 0.34; pointer-events: none; }
+.hud-ch-ms-dot { stroke: rgba(8, 10, 18, 0.9); stroke-width: 1.1; opacity: 0.9; }
 .hud-ch-readout { display: flex; flex-wrap: wrap; align-items: center; gap: 0.5em 1em; margin-top: 0.4em; padding: 0.35em 0.7em; font-size: max(0.78em, var(--mw-min-text)); color: var(--mw-ink); background: rgba(12, 16, 30, 0.85); border: 1px solid rgba(196, 146, 72, 0.35); border-radius: 5px; }
 .hud-ch-rd-time { color: var(--mw-gold-hi); font-variant-numeric: tabular-nums; }
 .hud-ch-rd-item { display: inline-flex; align-items: center; gap: 0.35em; font-variant-numeric: tabular-nums; }
+.hud-ch-rd-ev { padding: 0.08em 0.45em; border-radius: 999px; background: rgba(235, 192, 92, 0.16); border: 1px solid rgba(235, 192, 92, 0.38); color: #ffe8a8; font-weight: 600; }
 .hud-ch-grid { stroke: rgba(196, 146, 72, 0.16); stroke-width: 1; }
 .hud-ch-axis { fill: var(--mw-ink-mute); font: 11px var(--mw-font-ui); }
 .hud-ch-line { stroke-width: 2; stroke-linejoin: round; stroke-linecap: round; opacity: 0.9; }

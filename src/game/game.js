@@ -1406,6 +1406,7 @@ export class Game {
 
   onEvent(ev) {
     if (this.disposed || !this.hud) return;
+    if (this.chronicle && typeof this.chronicle.noteEvent === 'function') this.chronicle.noteEvent(ev);
     const vs = this.viewState;
     if (ev.type === 'death' && ev.k === 'b' && typeof vs.teamOf === 'function') {
       if (!this.falls) this.falls = new FallTracker();
@@ -1626,7 +1627,7 @@ export class Game {
         }
         break;
       case 'relic':
-        if (ev.what === 'house' && ev.player === me) this.myRelicsHoused++;
+        if (ev.ev === 'house' && ev.player === me) this.myRelicsHoused++;
         break;
       default:
         break;

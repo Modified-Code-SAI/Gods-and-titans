@@ -685,8 +685,9 @@ export class MarkerLayer {
 // ---------------------------------------------------------------------------
 
 const TEXT_LIFE = 1.5;
-const TEXT_W = 256;
+const TEXT_W = 448;
 const TEXT_H = 64;
+const TEXT_ASPECT = TEXT_W / TEXT_H;
 const TEXT_FONT = '800 40px "Mythic UI", "Trebuchet MS", "Segoe UI", system-ui, sans-serif';
 
 /** Pooled camera-facing text sprites ("+25", "Level 3"). Needs a DOM canvas (no-op in Node). */
@@ -740,14 +741,15 @@ export class FloatingTextLayer {
     ctx.font = TEXT_FONT;
     ctx.textAlign = 'center';
     ctx.textBaseline = 'middle';
-    const str = String(text).slice(0, 18);
-    const w = Math.min(TEXT_W - 8, ctx.measureText(str).width + 16);
+    const str = String(text).slice(0, 24);
+    const maxW = TEXT_W - 18;
+    const w = Math.min(maxW, ctx.measureText(str).width + 16);
     ctx.lineJoin = 'round';
     ctx.lineWidth = 7;
     ctx.strokeStyle = 'rgba(0,0,0,0.85)';
-    ctx.strokeText(str, TEXT_W / 2, TEXT_H / 2 + 2);
+    ctx.strokeText(str, TEXT_W / 2, TEXT_H / 2 + 2, maxW);
     ctx.fillStyle = color;
-    ctx.fillText(str, TEXT_W / 2, TEXT_H / 2 + 2);
+    ctx.fillText(str, TEXT_W / 2, TEXT_H / 2 + 2, maxW);
     it.tex.needsUpdate = true;
     it.live = true;
     it.t = 0;
@@ -774,7 +776,7 @@ export class FloatingTextLayer {
       it.sprite.position.set(it.x, it.y + rise * 1.1, it.z);
       const pop = u < 0.12 ? 0.6 + 0.4 * (u / 0.12) * 1.15 : u < 0.2 ? 1.15 - 0.15 * ((u - 0.12) / 0.08) : 1;
       const s = 0.42 * zoomK * it.scale * pop;
-      it.sprite.scale.set(s * 4, s, 1);
+      it.sprite.scale.set(s * TEXT_ASPECT, s, 1);
       it.mat.opacity = u < 0.7 ? 1 : 1 - (u - 0.7) / 0.3;
     }
   }
